@@ -1,7 +1,0 @@
-site_name: One Card Dungeon
-docs_dir: .
-site_dir: build
-
-nav:
-  - Accueil: README.md
-  - Architecture: architecture.md
