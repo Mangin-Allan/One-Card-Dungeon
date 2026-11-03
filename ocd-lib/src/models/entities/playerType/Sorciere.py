@@ -1,5 +1,6 @@
 from models.entities.AbcPlayer import AbcPlayer
 
+
 class Sorciere(AbcPlayer):
     def __init__(self, pv: int, max_pv: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, moveTotal: int, attackTotal: int, defenseTotal: int):
         

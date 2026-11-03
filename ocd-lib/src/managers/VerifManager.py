@@ -1,6 +1,6 @@
-from pydantic import BaseModel
 from models.board.Map import Map
 from models.entities.AbcEntity import AbcEntity
+from pydantic import BaseModel
 
 
 class VerifManager(BaseModel):

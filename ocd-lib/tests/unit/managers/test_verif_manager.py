@@ -1,5 +1,4 @@
 import pytest
-
 from managers.VerifManager import VerifManager
 from models.board.Grid import Grid
 from models.board.Map import Map

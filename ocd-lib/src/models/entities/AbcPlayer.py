@@ -1,7 +1,8 @@
 from abc import abstractmethod
+
+from models.entities.AbcEntity import AbcEntity
 from pydantic import PrivateAttr, computed_field
 
-from models.entities.AbcEntity import AbcEntity 
 
 class AbcPlayer(AbcEntity):
     

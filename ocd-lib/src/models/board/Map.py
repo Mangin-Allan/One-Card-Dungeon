@@ -1,17 +1,16 @@
-from typing import List
-from pydantic import BaseModel, PrivateAttr, computed_field
+
+from models.board.Grid import Grid
 from models.entities.AbcEntity import AbcEntity
 from models.entities.AbcPlayer import AbcPlayer
-from models.board.Grid import Grid
-
+from pydantic import BaseModel, PrivateAttr, computed_field
 
 
 class Map(BaseModel):
     _grid: Grid = PrivateAttr()
-    _monsters: List[AbcEntity] = PrivateAttr([])
-    _players: List[AbcPlayer] = PrivateAttr([])
+    _monsters: list[AbcEntity] = PrivateAttr([])
+    _players: list[AbcPlayer] = PrivateAttr([])
 
-    def __init__(self, grid: Grid, players: List[AbcPlayer]):
+    def __init__(self, grid: Grid, players: list[AbcPlayer]):
         super().__init__()
 
         self._grid = grid
@@ -38,11 +37,11 @@ class Map(BaseModel):
     
     @computed_field
     @property
-    def monsters(self) -> List[AbcEntity]:
+    def monsters(self) -> list[AbcEntity]:
         return self._monsters
     
     @computed_field
     @property
-    def player(self) -> List[AbcPlayer]:
+    def player(self) -> list[AbcPlayer]:
         return self._players
 

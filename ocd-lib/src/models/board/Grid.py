@@ -1,14 +1,14 @@
-from typing import List
-from pydantic import BaseModel, PrivateAttr, computed_field
-from models.entities.AbcEntity import AbcEntity
+
 from models.board.Tile import Tile
+from models.entities.AbcEntity import AbcEntity
+from pydantic import BaseModel, PrivateAttr, computed_field
 
 
 class Grid(BaseModel):
-    _tiles: List[List[Tile]] = PrivateAttr([])
+    _tiles: list[list[Tile]] = PrivateAttr([])
     _monster: AbcEntity = PrivateAttr()
 
-    def __init__(self, tiles: List[List[Tile]], monster: AbcEntity):
+    def __init__(self, tiles: list[list[Tile]], monster: AbcEntity):
         super().__init__()
 
         self._tiles = tiles
@@ -18,7 +18,7 @@ class Grid(BaseModel):
 
     @computed_field
     @property
-    def tiles(self) -> List[List[Tile]]:
+    def tiles(self) -> list[list[Tile]]:
         return self._tiles
     
 
