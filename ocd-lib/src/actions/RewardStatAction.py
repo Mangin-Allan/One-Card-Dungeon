@@ -1,4 +1,4 @@
-from actions.IAction import IAction
+from interfaces.IAction import IAction
 from models.board.Board import Board
 from models.entities.AbcPlayer import AbcPlayer
 
