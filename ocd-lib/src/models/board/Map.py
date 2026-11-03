@@ -42,6 +42,6 @@ class Map(BaseModel):
     
     @computed_field
     @property
-    def player(self) -> list[AbcPlayer]:
+    def players(self) -> list[AbcPlayer]:
         return self._players
 

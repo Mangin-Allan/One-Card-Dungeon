@@ -1,14 +1,17 @@
-from AbcEntityManager import EntityManager
+from managers.AbcEntityManager import EntityManager
+from managers.VerifManager import VerifManager
+from models.board.Map import Map
+
 
 class MonsterManager(EntityManager):
     
-    def __init__(self, verif_manager):
+    def __init__(self, verif_manager: VerifManager):
         self.verif_manager = verif_manager
 
-    def move(self, map_actuelle) -> None:
+    def move(self, map_actuelle: Map) -> None:
         pass
 
-    def attaque(self, map_actuelle) -> list[int]:
+    def attaque(self, map_actuelle: Map) -> list[int]:
         """
         Évalue les attaques de tous les monstres vers les joueurs.
         Chaque monstre cible le joueur le plus proche de lui.
@@ -20,17 +23,17 @@ class MonsterManager(EntityManager):
         # On initialise une liste de dégâts à 0 pour chaque joueur.
         # S'il y a 2 joueurs, cela crée [0, 0].
         degats_par_joueur = [0] * len(map_actuelle.players)
-        
+
         for monstre in map_actuelle.monsters:
             
             # 1. La on identifie le joueur le plus proche du monstre selectionné, (random si les deux joueurs sont a la meme longueur)
-            id_joueur_cible = self.verif_manager.quiestleplusprochejoueur(monstre, map_actuelle)
+            id_joueur_cible = self.verif_manager.more_close_player(monstre, map_actuelle)
             joueur_cible = map_actuelle.players[id_joueur_cible]
             
             # 2. la c'est le isrange de verifmanager pour voir si le monstre selectionné est a porté du joueur selectionné
-            est_a_portee = self.verif_manager.isInRange(
-                monstre.posx, monstre.posy, 
-                joueur_cible.posx, joueur_cible.posy, 
+            est_a_portee = self.verif_manager.is_in_range(
+                monstre,
+                joueur_cible, 
                 map_actuelle
             )
             

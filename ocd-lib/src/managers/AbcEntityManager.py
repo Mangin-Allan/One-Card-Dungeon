@@ -1,5 +1,5 @@
 from abc import ABC
-from src.models.entities.AbcEntity import AbcEntity
+from models.entities.AbcEntity import AbcEntity
 
 class EntityManager(ABC):
     
