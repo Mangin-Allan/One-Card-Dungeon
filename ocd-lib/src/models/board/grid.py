@@ -1,5 +1,6 @@
 from typing import List
 from pydantic import BaseModel, PrivateAttr, computed_field
+from models.entities.Abc_entity import Entity
 from models.board.tile import Tile
 
 

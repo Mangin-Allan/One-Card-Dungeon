@@ -1,5 +1,6 @@
 from typing import List
 from pydantic import BaseModel, PrivateAttr, computed_field
+from models.entities.Abc_player import PlayerAbs
 from models.board.grid import Grid
 from models.board.map import Map
 
@@ -27,7 +28,7 @@ class Board(BaseModel):
     
     @computed_field
     @property
-    def currentMap(self) -> List[PlayerAbs]:
+    def players(self) -> List[PlayerAbs]:
         return self._players
     
 
