@@ -17,6 +17,9 @@ cache:
     - source venv/bin/activate
     - pip install --upgrade pip
     - pip install -r packages.txt
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
 
 ocb-lib_fast_lint:
   extends: .python-job
@@ -24,6 +27,7 @@ ocb-lib_fast_lint:
   script:
     - pip install ruff
     - ruff check ocd-lib/
+  when: always
 
 ocb-lib_run_tests:
   extends: .python-job
@@ -39,6 +43,7 @@ ocb-lib_run_tests:
     paths:
       - ocd-lib/coverage.xml
     expire_in: 30 days
+  when : always
 
 sonarqube-check:
   image:

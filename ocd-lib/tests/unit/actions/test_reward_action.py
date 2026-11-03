@@ -1,8 +1,9 @@
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 from actions.RewardPvAction import RewardPvAction
-from interfaces.IAction import IAction
 from actions.RewardStatAction import RewardStatAction
+from interfaces.IAction import IAction
 from models.board.Board import Board
 from models.board.Grid import Grid
 from models.board.Tile import Tile
