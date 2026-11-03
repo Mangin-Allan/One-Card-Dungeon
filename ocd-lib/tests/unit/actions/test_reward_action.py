@@ -1,5 +1,6 @@
 import pytest
 from unittest.mock import MagicMock
+from actions.RewardPvAction import RewardPvAction
 from actions.IAction import IAction
 from actions.RewardStatAction import RewardStatAction
 from models.board.Board import Board
@@ -23,9 +24,9 @@ def mock_monster() -> AbcEntity:
     return MagicMock(spec=AbcEntity)
 
 
-def mock_player() -> AbcPlayer:
+def player() -> AbcPlayer:
     """Fixture fournissant un mock d'Entity pour le player."""
-    return PlayerBase(6,1,1,1,1,1,1,1,1,1)
+    return PlayerBase(6,6,1,1,1,1,1,1,1,1,1)
 
 
 def sample_board() -> Board:
@@ -34,7 +35,7 @@ def sample_board() -> Board:
         grids = [
             Grid(sample_tiles(),mock_monster())
         ],
-        players=[mock_player(),mock_player()]
+        players=[player(),player()]
     )
 
 
@@ -68,5 +69,23 @@ def test_add_stat(player: int,range: int,attack: int,defense: int,move: int):
     assert board.players[player].move == current_player.move + move
 
 
+@pytest.mark.parametrize(
+    ("player","base_pv"),
+    [
+        (0,6),
+        (0,3),
+        (1,6),
+        (1,3)
+    ]
+)
+def test_add_hp(player: int, base_pv: int):
+    board: Board = sample_board()
+    board.players[player].pv = base_pv
+    current_player: AbcPlayer = board.players[player].model_copy()
+    action: IAction = RewardPvAction(
+        player=player
+    )
 
+    action.execute(board)
 
+    assert board.players[player].pv == current_player.max_pv
