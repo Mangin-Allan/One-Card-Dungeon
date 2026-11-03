@@ -1,5 +1,6 @@
 from pydantic import BaseModel, PrivateAttr, computed_field
 
+
 class Tile(BaseModel):
     _walkable : bool = PrivateAttr()
     _spawnMonster : bool = PrivateAttr()

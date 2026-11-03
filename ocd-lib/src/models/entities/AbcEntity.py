@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
+
 from pydantic import BaseModel, PrivateAttr, computed_field
+
 
 class AbcEntity(ABC,BaseModel):
 
