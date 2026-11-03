@@ -1,4 +1,4 @@
-from AbcEntity import AbcEntity
+from models.entities.AbcEntity import AbcEntity
 from pydantic import PrivateAttr, computed_field
 
 
