@@ -3,7 +3,7 @@ from pydantic import PrivateAttr, computed_field
 
 from AbcEntity import AbcEntity 
 
-class PlayerAbs(AbcEntity):
+class AbcPlayer(AbcEntity):
     
     _moveTotal: int = PrivateAttr()
     _attackTotal: int = PrivateAttr()
