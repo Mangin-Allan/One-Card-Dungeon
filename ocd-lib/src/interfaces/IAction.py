@@ -24,4 +24,3 @@ class IAction(ABC):
         Args:
             board (Board): The board on which to apply the modifications.
         """
-        pass
