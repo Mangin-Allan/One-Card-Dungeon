@@ -1,4 +1,4 @@
-from abc import ABC
+from abc import ABC, abstractmethod
 from pydantic import BaseModel, PrivateAttr, computed_field
 
 class Entity(ABC,BaseModel):
@@ -11,6 +11,7 @@ class Entity(ABC,BaseModel):
     _posx: int = PrivateAttr()
     _posy: int = PrivateAttr()
 
+    @abstractmethod
     def __init__(self, pv: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int):
         super().__init__()
 
@@ -86,9 +87,3 @@ class Entity(ABC,BaseModel):
         self._posy = valeur
     
 
-
-# --- TEST JSON ---
-hero = Entity(pv=100, move=3, attack=3, defense=3, range=3, posx=3, posy=3)
-
-# Génère un JSON parfait SANS tiret bas !
-print(hero.model_dump_json(indent=2))
