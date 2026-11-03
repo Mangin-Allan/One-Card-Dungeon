@@ -8,7 +8,11 @@ class RewardStatAction(IAction):
     Reward the player by adding the selected amount to his stats.
 
     Attributes:
-        None
+        player (int): The index of the player on which to modify the stats.
+        range (int, optional): The amount to add to his range. Default : 0
+        attack (int, optional): The amount to add to his attack. Default : 0
+        defense (int, optional): The amount to add to his defense. Default : 0
+        move (int, optional): The amount to add to his move. Default : 0
 
     Methods:
         execute(self, board: Board) -> None:

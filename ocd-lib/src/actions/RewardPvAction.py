@@ -7,7 +7,7 @@ class RewardPvAction(IAction):
     Reward the player by filling up his pv
 
     Attributes:
-        None
+        player (int): The index of the player on which to fill up the pv.
 
     Methods:
         execute(self, board: Board) -> None:
