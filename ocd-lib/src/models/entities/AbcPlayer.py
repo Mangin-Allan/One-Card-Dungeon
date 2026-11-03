@@ -32,7 +32,7 @@ class AbcPlayer(AbcEntity):
     _defense_total: int = PrivateAttr()
     _max_hp: int = PrivateAttr()
 
-    def __init__(self, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
+    def __init__(self, name: str, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
         """
         Create a player.
 
@@ -50,7 +50,7 @@ class AbcPlayer(AbcEntity):
             defense_total (int): The remaining defense point, including the base points and extra points.
         """
         
-        super().__init__(hp=hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
+        super().__init__(name=name, hp=hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
         
         self.move_total = move_total
         self.attack_total = attack_total

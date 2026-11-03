@@ -1,26 +1,20 @@
 from abc import ABC, abstractmethod
+from typing import Generic, TypeVar
 
+from pydantic import BaseModel
 
-class ILoader(ABC):
+T = TypeVar("T")
+
+class ILoader(BaseModel, ABC, Generic[T]):
     """
-    A loader that restores a game.
-
-    Attributes:
-        None
-
-    Methods:
-        load(self, partie: str) -> bool:
-            Load the given game.
+    An interface for loading data from files.
     """
 
     @abstractmethod
-    def load(self, partie: str) -> bool:
+    def load(self, file_path: str) -> T:
         """
-        Load the given game.
+        Load data from a file.
 
         Args:
-            partie (str): The name of the game to load.
-
-        Returns:
-            bool: True if the game has been loaded, False otherwise.
+            file_path (str): The path to the file to load.
         """
