@@ -23,8 +23,15 @@ class VerifManager(BaseModel):
     ) -> bool:
         """
         Check whether the entity1 can see Entity2.
-
         Orthogonal steps cost two range points and diagonal steps cost three.
+
+        Args:
+            entity1 (AbcEntity): The first entity.
+            entity2 (AbcEntity): The second entity.
+            map (Map): The game map.
+
+        Returns:
+            bool: True if entity2 is within the range of entity1, False otherwise.
         """
         tiles = map.grid.tiles
 
@@ -61,9 +68,17 @@ class VerifManager(BaseModel):
     def is_valid_movement(self, entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
         """
         Check whether the entity can move to the specified position.
-
         The movement is valid if the target position is within the entity's movement range
         and the target tile is walkable.
+
+        Args:
+            entity (AbcEntity): The entity to check movement for.
+            new_x (int): The x-coordinate of the target position.
+            new_y (int): The y-coordinate of the target position.
+            map (Map): The game map.
+
+        Returns:
+            bool: True if the movement is valid, False otherwise.
         """
         tiles = map.grid.tiles
 
