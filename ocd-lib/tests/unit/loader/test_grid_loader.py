@@ -44,5 +44,5 @@ def test_rejects_invalid_grid_data(tmp_path, content):
     json_path = tmp_path / "invalid.json"
     json_path.write_text(json.dumps(content), encoding="utf-8")
 
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         GridLoader().load(str(json_path))
