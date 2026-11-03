@@ -1,9 +1,9 @@
 from abc import abstractmethod
 from pydantic import PrivateAttr, computed_field
 
-from Abc_entity import Entity 
+from AbcEntity import AbcEntity 
 
-class PlayerAbs(Entity):
+class PlayerAbs(AbcEntity):
     
     _moveTotal: int = PrivateAttr()
     _attackTotal: int = PrivateAttr()

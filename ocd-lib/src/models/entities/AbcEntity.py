@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from pydantic import BaseModel, PrivateAttr, computed_field
 
-class Entity(ABC,BaseModel):
+class AbcEntity(ABC,BaseModel):
 
     _pv: int = PrivateAttr()
     _move: int = PrivateAttr()

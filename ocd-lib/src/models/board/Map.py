@@ -1,14 +1,14 @@
 from typing import List
 from pydantic import BaseModel, PrivateAttr, computed_field
-from models.entities.Abc_entity import Entity
+from models.entities.AbcEntity import AbcEntity
 from models.entities.Abc_player import PlayerAbs
-from models.board.grid import Grid
+from models.board.Grid import Grid
 
 
 
 class Map(BaseModel):
     _grid: Grid = PrivateAttr()
-    _monsters: List[Entity] = PrivateAttr([])
+    _monsters: List[AbcEntity] = PrivateAttr([])
     _players: List[PlayerAbs] = PrivateAttr([])
 
     def __init__(self, grid: Grid, players: List[PlayerAbs]):
@@ -19,7 +19,7 @@ class Map(BaseModel):
         for row in range(len(grid.tiles)):
             for col in range(len(grid.tiles[row])):
                 if(grid.tiles[row][col].spawnMonster):
-                    monster: Entity = grid.monster.model_copy()
+                    monster: AbcEntity = grid.monster.model_copy()
                     monster.posx = row
                     monster.posy = col
                     self._monsters.append(monster)
@@ -38,7 +38,7 @@ class Map(BaseModel):
     
     @computed_field
     @property
-    def monsters(self) -> List[Entity]:
+    def monsters(self) -> List[AbcEntity]:
         return self._monsters
     
     @computed_field

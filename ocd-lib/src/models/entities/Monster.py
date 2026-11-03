@@ -1,8 +1,8 @@
-from Abc_entity import Entity
+from AbcEntity import AbcEntity
 from pydantic import PrivateAttr, computed_field
 
 
-class Monster(Entity):
+class Monster(AbcEntity):
 
     _name: str = PrivateAttr()
 

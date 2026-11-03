@@ -1,8 +1,8 @@
 from typing import List
 from pydantic import BaseModel, PrivateAttr, computed_field
 from models.entities.Abc_player import PlayerAbs
-from models.board.grid import Grid
-from models.board.map import Map
+from models.board.Grid import Grid
+from models.board.Map import Map
 
 class Board(BaseModel):
     _grids: List[Grid] = PrivateAttr()
