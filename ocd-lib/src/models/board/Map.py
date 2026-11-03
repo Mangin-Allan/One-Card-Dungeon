@@ -6,23 +6,43 @@ from pydantic import BaseModel, PrivateAttr, computed_field
 
 
 class Map(BaseModel):
+    """
+    A class that store the current state of the game.
+
+    Attributes:
+        grid (Grid): The current grid.
+        monsters (list[AbcEntity]): The list of monster for this map.
+        players (list[AbcPlayer]): The list of player for this map.
+    
+    Methods:
+        None  
+    """
+
     _grid: Grid = PrivateAttr()
     _monsters: list[AbcEntity] = PrivateAttr([])
     _players: list[AbcPlayer] = PrivateAttr([])
 
     def __init__(self, grid: Grid, players: list[AbcPlayer]):
+        """
+        Create a Map.
+        It will automaticaly instantiate the monsters with the right position.
+
+        Args:
+            grid (Grid): The grid to play on this map.
+            players (list[AbcPlayer]): The list of player for this map.
+        """
         super().__init__()
 
         self._grid = grid
 
         for row in range(len(grid.tiles)):
             for col in range(len(grid.tiles[row])):
-                if(grid.tiles[row][col].spawnMonster):
+                if(grid.tiles[row][col].spawn_monster):
                     monster: AbcEntity = grid.monster.model_copy()
                     monster.posx = row
                     monster.posy = col
                     self._monsters.append(monster)
-                elif(grid.tiles[row][col].spawnPlayer and len(players) != 0):
+                elif(grid.tiles[row][col].spawn_player and len(players) != 0):
                     player: AbcPlayer = players.pop(0)
                     player.posx = row
                     player.posy = col
@@ -33,15 +53,33 @@ class Map(BaseModel):
     @computed_field
     @property
     def grid(self) -> Grid:
+        """
+        The grid played on this map.
+
+        Returns:
+            Grid: The grid played on this map.
+        """
         return self._grid
     
     @computed_field
     @property
     def monsters(self) -> list[AbcEntity]:
+        """
+        The list of monster on this map.
+
+        Returns:
+            Grid: The list of monster on this map.
+        """
         return self._monsters
     
     @computed_field
     @property
-    def players(self) -> list[AbcPlayer]:
+    def player(self) -> list[AbcPlayer]:
+        """
+        The list of player on this map.
+
+        Returns:
+            Grid: The list of player on this map.
+        """
         return self._players
 

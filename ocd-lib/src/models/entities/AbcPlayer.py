@@ -6,18 +6,18 @@ from pydantic import PrivateAttr, computed_field
 
 class AbcPlayer(AbcEntity):
     
-    _moveTotal: int = PrivateAttr()
-    _attackTotal: int = PrivateAttr()
-    _defenseTotal: int = PrivateAttr()
+    _move_total: int = PrivateAttr()
+    _attack_total: int = PrivateAttr()
+    _defense_total: int = PrivateAttr()
     _max_pv: int = PrivateAttr()
 
-    def __init__(self, pv: int, max_pv: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, moveTotal: int, attackTotal: int, defenseTotal: int):
+    def __init__(self, pv: int, max_pv: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
         
         super().__init__(pv=pv, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
         
-        self.moveTotal = moveTotal
-        self.attackTotal = attackTotal
-        self.defenseTotal = defenseTotal
+        self.move_total = move_total
+        self.attack_total = attack_total
+        self.defense_total = defense_total
         self.max_pv = max_pv
 
     @abstractmethod
@@ -27,30 +27,30 @@ class AbcPlayer(AbcEntity):
 
     @computed_field
     @property
-    def moveTotal(self) -> int:
-        return self._moveTotal
+    def move_total(self) -> int:
+        return self._move_total
     
-    @moveTotal.setter
-    def moveTotal(self, valeur: int):
-        self._moveTotal = valeur
+    @move_total.setter
+    def move_total(self, valeur: int):
+        self._move_total = valeur
 
     @computed_field
     @property
-    def attackTotal(self) -> int:
-        return self._attackTotal
+    def attack_total(self) -> int:
+        return self._attack_total
     
-    @attackTotal.setter
-    def attackTotal(self, valeur: int):
-        self._attackTotal = valeur
+    @attack_total.setter
+    def attack_total(self, valeur: int):
+        self._attack_total = valeur
 
     @computed_field
     @property
-    def defenseTotal(self) -> int:
-        return self._defenseTotal
+    def defense_total(self) -> int:
+        return self._defense_total
     
-    @defenseTotal.setter
-    def defenseTotal(self, valeur: int):
-        self._defenseTotal = valeur
+    @defense_total.setter
+    def defense_total(self, valeur: int):
+        self._defense_total = valeur
     
     @computed_field
     @property

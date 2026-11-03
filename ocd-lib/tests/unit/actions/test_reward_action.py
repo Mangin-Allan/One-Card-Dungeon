@@ -15,8 +15,8 @@ from models.entities.playerType.Player_base import PlayerBase
 def sample_tiles():
     """Fixture fournissant une grille 2x2 de cartes Tile."""
     return [
-        [Tile(walkable=True, spawnMonster=False, spawnPlayer=True), Tile(walkable=False, spawnMonster=False, spawnPlayer=False)],
-        [Tile(walkable=True, spawnMonster=True, spawnPlayer=False), Tile(walkable=True, spawnMonster=False, spawnPlayer=False)]
+        [Tile(walkable=True, spawn_monster=False, spawn_player=True), Tile(walkable=False, spawn_monster=False, spawn_player=False)],
+        [Tile(walkable=True, spawn_monster=True, spawn_player=False), Tile(walkable=True, spawn_monster=False, spawn_player=False)]
     ]
 
 

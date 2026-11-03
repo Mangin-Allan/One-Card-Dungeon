@@ -13,8 +13,8 @@ def create_map(
         [
             Tile(
                 walkable=walkable,
-                spawnMonster=(row == 1 and col == 1),
-                spawnPlayer=False,
+                spawn_monster=(row == 1 and col == 1),
+                spawn_player=False,
             )
             for col in range(width)
         ]
@@ -108,7 +108,7 @@ def test_is_in_range_rejects_distance_greater_than_entity_range(
 def test_is_in_range_rejects_blocked_line_of_sight(verif_manager: VerifManager):
     game_map = create_map(entity_range=4)
     game_map.grid.tiles[2][1] = Tile(
-        walkable=False, spawnMonster=False, spawnPlayer=False
+        walkable=False, spawn_monster=False, spawn_player=False
     )
     entity1 = game_map.monsters[0]
     entity2 = create_entity(3, 1)
@@ -143,7 +143,7 @@ def test_is_valid_movement_accepts_position_at_move_range_limit(verif_manager: V
 def test_is_valid_movement_rejects_non_walkable_target_tile(verif_manager: VerifManager):
     game_map = create_map()
     game_map.grid.tiles[2][1] = Tile(
-        walkable=False, spawnMonster=False, spawnPlayer=False
+        walkable=False, spawn_monster=False, spawn_player=False
     )
     entity = game_map.monsters[0]
 
