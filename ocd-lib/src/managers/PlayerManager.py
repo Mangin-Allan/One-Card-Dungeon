@@ -1,4 +1,5 @@
-#from AbcEntityManager import EntityManager
+from AbcEntityManager import EntityManager
 
-#class PlayerManager(EntityManager):
 
+class PlayerManager(EntityManager):
+    pass
