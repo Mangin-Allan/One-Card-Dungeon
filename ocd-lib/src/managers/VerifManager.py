@@ -16,17 +16,18 @@ class VerifManager(BaseModel):
         None
 
     Methods:
-        has_line_of_sight(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
+        has_line_of_sight(entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
             Check if there is a direct line of sight between two entities.
-        is_in_range(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
+        is_in_range(entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
             Check if the second entity is in range and in line of sight of the first one.
-        is_valid_movement(self, entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
+        is_valid_movement(entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
             Check if an entity can move to the given tile.
-        more_close_player(self, entity: AbcEntity, map: Map) -> int:
+        more_close_player(entity: AbcEntity, map: Map) -> int:
             Find the index of the player closest to the entity.
     """
 
-    def has_line_of_sight(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
+    @staticmethod
+    def has_line_of_sight(entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
         """
         Check if there is a direct line of sight (without wall or obstacle) between two entities.
         It uses the Bresenham line algorithm on the grid.
@@ -76,7 +77,8 @@ class VerifManager(BaseModel):
                 error += delta_x
                 current_y += step_y
 
-    def is_in_range(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
+    @staticmethod
+    def is_in_range(entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
         """
         Check if entity2 is both in the attack range of entity1 AND in its line of sight.
         Costs: 2 points for an orthogonal step, 3 points for a diagonal step.
@@ -103,9 +105,10 @@ class VerifManager(BaseModel):
             return False
 
         # --- 3. Vérification de l'absence d'obstacles sur le trajet ---
-        return self.has_line_of_sight(entity1, entity2, map)
+        return VerifManager.has_line_of_sight(entity1, entity2, map)
 
-    def is_valid_movement(self, entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
+    @staticmethod
+    def is_valid_movement(entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
         """
         Check if an entity is allowed to move to the tile (new_x, new_y).
         The tile must be in the grid, in the move range, walkable and free.
@@ -150,7 +153,8 @@ class VerifManager(BaseModel):
             and not occupied
         )
 
-    def _get_shortest_paths(self, start_x: int, start_y: int, map: Map) -> dict[tuple[int, int], int]:
+    @staticmethod
+    def _get_shortest_paths(start_x: int, start_y: int, map: Map) -> dict[tuple[int, int], int]:
         """
         Compute the minimal move cost from (start_x, start_y) to every reachable tile
         of the map, using the Dijkstra algorithm.
@@ -205,7 +209,8 @@ class VerifManager(BaseModel):
 
         return distances
 
-    def more_close_player(self, entity: AbcEntity, map: Map) -> int:
+    @staticmethod
+    def more_close_player(entity: AbcEntity, map: Map) -> int:
         """
         Find the index of the player closest to the entity, by real move cost (Dijkstra).
         In case of a tie, the player in direct line of sight has the priority.
@@ -223,7 +228,7 @@ class VerifManager(BaseModel):
         #on aura jamais 0 player 
         
         # --- 2. Génération de la carte globale des coûts de trajet depuis l'entité ---
-        path_costs = self._get_shortest_paths(entity.posx, entity.posy, map)
+        path_costs = VerifManager._get_shortest_paths(entity.posx, entity.posy, map)
 
         closest_index = -1
         min_cost = float('inf')
@@ -235,7 +240,7 @@ class VerifManager(BaseModel):
 
             #le coût est celui du player i, puis voir si y a pas de mur niveau de la visé
             cost = path_costs[player_pos]
-            los = self.has_line_of_sight(entity, player, map)
+            los = VerifManager.has_line_of_sight(entity, player, map)
 
             # Sélection : coût plus faible OU égalité de coût avec avantage ligne de mire
             if cost < min_cost or (cost == min_cost and los and not has_los_priority):

@@ -35,6 +35,7 @@ class Map(BaseModel):
 
         self._grid = grid
 
+        player_number = 0
         for row in range(len(grid.tiles)):
             for col in range(len(grid.tiles[row])):
                 if(grid.tiles[row][col].spawn_monster):
@@ -43,7 +44,8 @@ class Map(BaseModel):
                     monster.posy = col
                     self._monsters.append(monster)
                 elif(grid.tiles[row][col].spawn_player and len(players) != 0):
-                    player: AbcPlayer = players.pop(0)
+                    player: AbcPlayer = players[player_number]
+                    player_number += 1
                     player.posx = row
                     player.posy = col
                     self._players.append(player)

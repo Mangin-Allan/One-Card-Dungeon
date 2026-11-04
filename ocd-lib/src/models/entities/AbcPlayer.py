@@ -31,6 +31,7 @@ class AbcPlayer(AbcEntity):
     _attack_total: int = PrivateAttr()
     _defense_total: int = PrivateAttr()
     _max_hp: int = PrivateAttr()
+    _dices: tuple[int,int,int] = PrivateAttr((0,0,0))
 
     def __init__(self, name: str, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
         """
@@ -126,3 +127,19 @@ class AbcPlayer(AbcEntity):
     @max_hp.setter
     def max_hp(self, valeur: int):
         self._max_hp = valeur
+
+    
+    @computed_field
+    @property
+    def dices(self) -> tuple[int,int,int]:
+        """
+        The dices of the player.
+
+        Returns:
+            tuple[int,int,int]: A tuple represeting the 3 dices.
+        """
+        return self._dices
+    
+    @dices.setter
+    def dices(self, valeur: tuple[int,int,int]):
+        self._dices = valeur
