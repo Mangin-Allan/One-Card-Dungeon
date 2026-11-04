@@ -20,9 +20,15 @@ class Board(BaseModel):
     """
     _grids: list[Grid] = PrivateAttr()
     _current_map: Map | None = PrivateAttr(None)
+    _current_map_index: int | None = PrivateAttr(None)
     _players: list[AbcPlayer] = PrivateAttr()
 
-    def __init__(self, grids: list[Grid], players: list[AbcPlayer]):
+    def __init__(
+        self,
+        grids: list[Grid],
+        players: list[AbcPlayer],
+        current_map_index: int | None = None,
+    ):
         """
         Create a board.
 
@@ -34,6 +40,7 @@ class Board(BaseModel):
 
         self._grids = grids
         self._players = players
+        self._set_current_map_index(current_map_index)
 
     
     @computed_field
@@ -58,7 +65,12 @@ class Board(BaseModel):
             Map | None: The map currently played.
         """
         return self._current_map
-    
+
+    @computed_field
+    @property
+    def current_map_index(self) -> int | None:
+        return self._current_map_index
+
     @computed_field
     @property
     def players(self) -> list[AbcPlayer]:
@@ -78,6 +90,10 @@ class Board(BaseModel):
         Args:
             level (int): The level of the map to create
         """
-        self._current_map = Map(self.grids[level],self._players) # type: ignore -> AbcPlayer est bien fille de AbcEntity
-    
+        self._set_current_map_index(level)
+        self._current_map = Map(self.grids[level], self._players) # type: ignore -> AbcPlayer est bien fille de AbcEntity
 
+    def _set_current_map_index(self, level: int | None):
+        if level is not None and not 0 <= level < len(self._grids):
+            raise ValueError(f"Unknown grid index: {level}.")
+        self._current_map_index = level

@@ -20,6 +20,7 @@ class AbcEntity(ABC,BaseModel):
         None      
     """
 
+    _name: str = PrivateAttr()
     _hp: int = PrivateAttr()
     _move: int = PrivateAttr()
     _attack: int = PrivateAttr()
@@ -27,9 +28,10 @@ class AbcEntity(ABC,BaseModel):
     _range: int = PrivateAttr()
     _posx: int = PrivateAttr()
     _posy: int = PrivateAttr()
+    
 
     @abstractmethod
-    def __init__(self, hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int):
+    def __init__(self, name: str, hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int):
         """
         Base creator of the entity.
 
@@ -45,6 +47,7 @@ class AbcEntity(ABC,BaseModel):
         """
         super().__init__()
 
+        self.name = name
         self.hp = hp
         self.move = move
         self.attack = attack
@@ -157,5 +160,13 @@ class AbcEntity(ABC,BaseModel):
     @posy.setter
     def posy(self, valeur: int):
         self._posy = valeur
+
+    @computed_field
+    @property
+    def name(self) -> str:
+        return self._name
     
+    @name.setter
+    def name(self, valeur: str):
+        self._name = valeur
 

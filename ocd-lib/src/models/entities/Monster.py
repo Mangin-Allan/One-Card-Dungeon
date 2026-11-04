@@ -1,5 +1,4 @@
 from models.entities.AbcEntity import AbcEntity
-from pydantic import PrivateAttr, computed_field
 
 
 class Monster(AbcEntity):
@@ -20,7 +19,6 @@ class Monster(AbcEntity):
         None 
     """
 
-    _name: str = PrivateAttr()
 
     def __init__(self, hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, name: str):
         """
@@ -38,21 +36,6 @@ class Monster(AbcEntity):
         
         """
 
-        super().__init__(hp=hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
-
-        self.name = name
+        super().__init__(name=name, hp=hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
     
-    @computed_field
-    @property
-    def name(self) -> str:
-        """
-        The name of the monster.
-
-        Returns:
-            str: The name of the monster.
-        """
-        return self._name
-    
-    @name.setter
-    def name(self, valeur: str):
-        self._name = valeur
+ 
