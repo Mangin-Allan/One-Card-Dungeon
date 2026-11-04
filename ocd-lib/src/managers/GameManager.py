@@ -5,6 +5,7 @@ from loaders.GridLoader import GridLoader
 from managers.MonsterManager import MonsterManager
 from managers.PlayerManager import PlayerManager
 from models.board.Board import Board
+from models.board.Grid import Grid
 
 
 class GameManager:
@@ -35,7 +36,8 @@ class GameManager:
         self,
         board: Board,
         gamers: list[IGamer],
-        loader: ILoader,
+        loader_new_game: ILoader[Board],
+        loader_maps: ILoader[list[Grid]],
         saver: ISaver,
         player_manager: PlayerManager,
         monster_manager: MonsterManager,
@@ -55,7 +57,8 @@ class GameManager:
         """
         self.board = board
         self.gamers = gamers
-        self.loader = loader
+        self.loader_new_game = loader_new_game
+        self.loader_maps = loader_maps
         self.saver = saver
         self.player_manager = player_manager
         self.monster_manager = monster_manager
