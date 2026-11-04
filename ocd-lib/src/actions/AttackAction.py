@@ -1,7 +1,8 @@
 from interfaces.IAction import IAction
 from managers.MonsterManager import MonsterManager
-from models.board.Map import Map
 from managers.VerifManager import VerifManager
+from models.board.Map import Map
+
 
 class AttackAction(IAction):
     """

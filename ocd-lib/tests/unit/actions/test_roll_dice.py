@@ -1,5 +1,6 @@
 
 from unittest.mock import MagicMock
+
 from actions.DefinedRollDiceAction import DefinedRollDiceAction
 from actions.RollDiceAction import RollDiceAction
 from models.board.Grid import Grid
