@@ -1,0 +1,133 @@
+{
+  "grids": [
+    {
+      "tiles": [
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": true},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": true, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ]
+      ],
+      "monster": {
+        "pv": 10,
+        "move": 2,
+        "attack": 2,
+        "defense": 2,
+        "range": 1,
+        "posx": 2,
+        "posy": 2,
+        "name": "Goblin"
+      }
+    },
+    {
+      "tiles": [
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": true, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ],
+        [
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": true, "spawnMonster": false, "spawnPlayer": true},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
+          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+        ]
+      ],
+      "monster": {
+        "pv": 12,
+        "move": 2,
+        "attack": 3,
+        "defense": 1,
+        "range": 1,
+        "posx": 2,
+        "posy": 2,
+        "name": "Orc"
+      }
+    }
+  ],
+  "currentMapIndex": 0,
+  "players": [
+    {
+      "pv": 20,
+      "move": 3,
+      "attack": 4,
+      "defense": 2,
+      "range": 1,
+      "posx": 1,
+      "posy": 1,
+      "name": "Barbare",
+      "moveTotal": 3,
+      "attackTotal": 4,
+      "defenseTotal": 2,
+      "max_pv": 20
+    },
+    {
+      "pv": 15,
+      "move": 4,
+      "attack": 3,
+      "defense": 1,
+      "range": 2,
+      "posx": 4,
+      "posy": 2,
+      "name": "Ranger",
+      "moveTotal": 4,
+      "attackTotal": 3,
+      "defenseTotal": 1,
+      "max_pv": 15
+    }
+  ]
+}

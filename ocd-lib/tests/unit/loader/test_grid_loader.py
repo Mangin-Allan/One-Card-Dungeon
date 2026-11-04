@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 from loader.GridLoader import GridLoader
 
-TEST_DATA_PATH = Path(__file__).parent / "test.json"
+TEST_DATA_PATH = Path(__file__).parent / "grid.json"
+INVALID_GRID_DATA: list[object] = [
+    {},
+    {"grids": {}},
+    {"grids": [None]},
+    {"grids": [{"tiles": []}]},
+]
 
 
 def test_loads_all_grids_from_test_json():
@@ -33,14 +39,9 @@ def test_loads_tiles_and_monster_attributes():
 
 @pytest.mark.parametrize(
     "content",
-    [
-        {},
-        {"grids": {}},
-        {"grids": [None]},
-        {"grids": [{"tiles": []}]},
-    ],
+    INVALID_GRID_DATA,
 )
-def test_rejects_invalid_grid_data(tmp_path, content):
+def test_rejects_invalid_grid_data(tmp_path: Path, content: object):
     json_path = tmp_path / "invalid.json"
     json_path.write_text(json.dumps(content), encoding="utf-8")
 
