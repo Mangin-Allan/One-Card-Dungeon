@@ -1,4 +1,5 @@
 from ctypes import ArgumentError
+
 import pytest
 from actions.AssigneDice import AssigneDice
 from utils.create_map import sample_map

@@ -1,4 +1,5 @@
 from ctypes import ArgumentError
+
 from interfaces.IAction import IAction
 from models.board.Map import Map
 
@@ -15,7 +16,7 @@ class AssigneDice(IAction):
             raise ArgumentError("Index for defense should be betwin 0 and 2")
         
 
-        if len(set((move_dice_index,attack_dice_index,defense_dice_index))) != 3:
+        if len({move_dice_index,attack_dice_index,defense_dice_index}) != 3:
             raise ArgumentError("Can't have multiple time the same index")
 
         self.player = player
