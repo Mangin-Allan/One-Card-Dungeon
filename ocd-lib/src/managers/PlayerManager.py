@@ -1,4 +1,4 @@
-from AbcEntityManager import EntityManager
+from managers.AbcEntityManager import EntityManager
 
 
 class PlayerManager(EntityManager):
