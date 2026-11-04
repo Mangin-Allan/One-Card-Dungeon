@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from loader.GridLoader import GridLoader
+from loaders.GridLoader import GridLoader
 
 TEST_DATA_PATH = Path(__file__).parent / "grid.json"
 INVALID_GRID_DATA: list[object] = [
