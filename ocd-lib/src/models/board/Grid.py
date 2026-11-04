@@ -6,7 +6,7 @@ from pydantic import BaseModel, PrivateAttr, computed_field
 
 class Grid(BaseModel):
     """
-    A class that store data about a tile.
+    A class that store data about a grid.
 
     Attributes:
         tiles (list[list[Tile]]): The 2D list that represents the grid.

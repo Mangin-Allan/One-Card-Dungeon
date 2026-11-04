@@ -4,21 +4,48 @@ from models.board.Map import Map
 
 
 class MonsterManager(EntityManager):
-    
+    """
+    The manager that handles the actions of the monsters.
+
+    Attributes:
+        verif_manager (VerifManager): The manager used to check ranges and find targets.
+
+    Methods:
+        move(self, map_actuelle: Map) -> None:
+            Move the monsters on the map.
+        attaque(self, map_actuelle: Map) -> list[int]:
+            Compute the damage dealt by the monsters to each player.
+    """
+
     def __init__(self, verif_manager: VerifManager):
+        """
+        Create a monster manager.
+
+        Args:
+            verif_manager (VerifManager): The manager used to check ranges and find targets.
+        """
         self.verif_manager = verif_manager
 
     def move(self, map_actuelle: Map) -> None:
+        """
+        Move the monsters on the map.
+        Not implemented yet.
+
+        Args:
+            map_actuelle (Map): The map containing the monsters to move.
+        """
         pass
 
     def attaque(self, map_actuelle: Map) -> list[int]:
         """
-        Évalue les attaques de tous les monstres vers les joueurs.
-        Chaque monstre cible le joueur le plus proche de lui.
-        
-        :param map_actuelle: La map contenant les monstres et la liste des joueurs.
-        :return: Une liste d'entiers représentant le total des dégâts accumulés
-                 pour chaque joueur (selon son index). Ex: [2, 1]
+        Compute the damage dealt by all the monsters to the players.
+        Each monster targets the closest player.
+
+        Args:
+            map_actuelle (Map): The map containing the monsters and the players.
+
+        Returns:
+            list[int]: The total damage accumulated for each player, indexed like map.players. Ex: [2, 1]
         """
         # On initialise une liste de dégâts à 0 pour chaque joueur.
         # S'il y a 2 joueurs, cela crée [0, 0].
@@ -38,7 +65,7 @@ class MonsterManager(EntityManager):
             )
             
             # 3. on calcule les degats du monstre pour le joueur selectionné, on regarde si c'est pas 0 car sinon pas besoin de faire un + 
-            defense = joueur_cible.defenseTotal
+            defense = joueur_cible.defense_total
             degats_potentiels = monstre.attack // defense
             
             # 4. Si tout est ok on ajoute les dégâts au compteur du joueur ciblé

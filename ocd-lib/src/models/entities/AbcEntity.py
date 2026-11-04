@@ -9,12 +9,12 @@ class AbcEntity(ABC,BaseModel):
 
     Attributes:
         hp (int): The health point of the entity.
-        move (int): The number of move point, it represents it's move range.
+        move (int): The number of move point, it represents its move range.
         attack (int): The number of attack point.
         defense (int): The number of defense point.
-        range (int): The number of range point, it represents it's attack range.
-        posx (int): His x position on the map.
-        posy (int): His y position on the map.
+        range (int): The number of range point, it represents its attack range.
+        posx (int): Its x position on the map.
+        posy (int): Its y position on the map.
 
     Methods:
         None      
@@ -35,12 +35,12 @@ class AbcEntity(ABC,BaseModel):
 
         Args:
             hp (int): The health point of the entity.
-            move (int): The number of move point, it represents it's move range.
+            move (int): The number of move point, it represents its move range.
             attack (int): The number of attack point.
             defense (int): The number of defense point.
-            range (int): The number of range point, it represents it's attack range.
-            posx (int): His x position on the map.
-            posy (int): His y position on the map.
+            range (int): The number of range point, it represents its attack range.
+            posx (int): Its x position on the map.
+            posy (int): Its y position on the map.
         
         """
         super().__init__()
@@ -58,6 +58,9 @@ class AbcEntity(ABC,BaseModel):
     def hp(self) -> int:
         """
         The health point of the entity.
+
+        Returns:
+            int: The health point of the entity.
         """
         return self._hp
     
@@ -69,7 +72,10 @@ class AbcEntity(ABC,BaseModel):
     @property
     def move(self) -> int:
         """
-        The number of move point, it represents it's move range.
+        The number of move point, it represents its move range.
+
+        Returns:
+            int: The number of move point, it represents its move range.
         """
         return self._move
     
@@ -82,6 +88,9 @@ class AbcEntity(ABC,BaseModel):
     def attack(self) -> int:
         """
         The number of attack point.
+
+        Returns:
+            int: The number of attack point.
         """
         return self._attack
     
@@ -94,6 +103,9 @@ class AbcEntity(ABC,BaseModel):
     def defense(self) -> int:
         """
         The number of defense point.
+
+        Returns:
+            int: The number of defense point.
         """
         return self._defense
     
@@ -105,7 +117,10 @@ class AbcEntity(ABC,BaseModel):
     @property
     def range(self) -> int:
         """
-        The number of range point, it represents it's attack range.
+        The number of range point, it represents its attack range.
+
+        Returns:
+            int: The number of range point, it represents its attack range.
         """
         return self._range
     
@@ -117,7 +132,10 @@ class AbcEntity(ABC,BaseModel):
     @property
     def posx(self) -> int:
         """
-        His x position on the map.
+        Its x position on the map.
+
+        Returns:
+            int: Its x position on the map.
         """
         return self._posx
     
@@ -129,7 +147,10 @@ class AbcEntity(ABC,BaseModel):
     @property
     def posy(self) -> int:
         """
-        His y position on the map.
+        Its y position on the map.
+
+        Returns:
+            int: Its y position on the map.
         """
         return self._posy
     

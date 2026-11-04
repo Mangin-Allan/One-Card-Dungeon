@@ -11,11 +11,11 @@ class Board(BaseModel):
 
     Attributes:
         grids (list[Grid]): The list of grid to play.
-        current_map (list[AbcEntity] | None): The map currently played. None when not selected.
+        current_map (Map | None): The map currently played. None when not selected.
         players (list[AbcPlayer]): The list of player in the game.
     
     Methods:
-        createMap(level: int):
+        createMap(level: int) -> None:
             Wipe the current map and replace it with the one of the level. 
     """
     _grids: list[Grid] = PrivateAttr()
@@ -71,7 +71,7 @@ class Board(BaseModel):
         return self._players
     
 
-    def createMap(self, level: int):
+    def createMap(self, level: int) -> None:
         """
         Wipe the current map and replace it with the one of the level.
 

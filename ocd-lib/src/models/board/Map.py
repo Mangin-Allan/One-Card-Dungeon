@@ -68,7 +68,7 @@ class Map(BaseModel):
         The list of monster on this map.
 
         Returns:
-            Grid: The list of monster on this map.
+            list[AbcEntity]: The list of monster on this map.
         """
         return self._monsters
     
@@ -79,7 +79,7 @@ class Map(BaseModel):
         The list of player on this map.
 
         Returns:
-            Grid: The list of player on this map.
+            list[AbcPlayer]: The list of player on this map.
         """
         return self._players
 

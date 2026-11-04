@@ -5,7 +5,7 @@ from actions.RewardHpAction import RewardHpAction
 from actions.RewardStatAction import RewardStatAction
 from interfaces.IAction import IAction
 from interfaces.IAction import IAction
-from models.board.Board import Board
+from models.board.Map import Map
 from models.board.Grid import Grid
 from models.board.Tile import Tile
 from models.entities.AbcEntity import AbcEntity
@@ -17,7 +17,8 @@ def sample_tiles():
     """Fixture fournissant une grille 2x2 de cartes Tile."""
     return [
         [Tile(walkable=True, spawn_monster=False, spawn_player=True), Tile(walkable=False, spawn_monster=False, spawn_player=False)],
-        [Tile(walkable=True, spawn_monster=True, spawn_player=False), Tile(walkable=True, spawn_monster=False, spawn_player=False)]
+        [Tile(walkable=True, spawn_monster=True, spawn_player=False), Tile(walkable=True, spawn_monster=False, spawn_player=True)]
+    
     ]
 
 
@@ -31,14 +32,10 @@ def player() -> AbcPlayer:
     return PlayerBase(6,6,1,1,1,1,1,1,1,1,1)
 
 
-def sample_board() -> Board:
+def sample_map() -> Map:
     """Fixture fournissant une grille 2x2 de cartes Tile."""
-    return Board(
-        grids = [
-            Grid(sample_tiles(),mock_monster())
-        ],
-        players=[player(),player()]
-    )
+    return Map(
+        grid = Grid(sample_tiles(),mock_monster()),players=[player(),player()])
 
 
 @pytest.mark.parametrize(
@@ -53,8 +50,8 @@ def sample_board() -> Board:
     ]
 )
 def test_add_stat(player: int,range: int,attack: int,defense: int,move: int):
-    board: Board = sample_board()
-    current_player: AbcPlayer = board.players[player].model_copy()
+    map: Map = sample_map()
+    current_player: AbcPlayer = map.players[player].model_copy()
     action: IAction = RewardStatAction(
         player=player,
         range=range,
@@ -63,12 +60,12 @@ def test_add_stat(player: int,range: int,attack: int,defense: int,move: int):
         move=move
     )
 
-    action.execute(board)
+    action.execute(map)
 
-    assert board.players[player].attack == current_player.attack + attack
-    assert board.players[player].defense == current_player.defense + defense
-    assert board.players[player].range == current_player.range + range
-    assert board.players[player].move == current_player.move + move
+    assert map.players[player].attack == current_player.attack + attack
+    assert map.players[player].defense == current_player.defense + defense
+    assert map.players[player].range == current_player.range + range
+    assert map.players[player].move == current_player.move + move
 
 
 @pytest.mark.parametrize(
@@ -81,13 +78,13 @@ def test_add_stat(player: int,range: int,attack: int,defense: int,move: int):
     ]
 )
 def test_add_hp(player: int, base_hp: int):
-    board: Board = sample_board()
-    board.players[player].hp = base_hp
-    current_player: AbcPlayer = board.players[player].model_copy()
+    map: Map = sample_map()
+    map.players[player].hp = base_hp
+    current_player: AbcPlayer = map.players[player].model_copy()
     action: IAction = RewardHpAction(
         player=player
     )
 
-    action.execute(board)
+    action.execute(map)
 
-    assert board.players[player].hp == current_player.max_hp
+    assert map.players[player].hp == current_player.max_hp

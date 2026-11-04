@@ -11,20 +11,20 @@ class AbcPlayer(AbcEntity):
 
     Attributes:
         hp (int): The health point of the player.
-        move (int): The number of move point, it represents it's move range.
+        move (int): The number of move point, it represents its move range.
         attack (int): The number of attack point.
         defense (int): The number of defense point.
-        range (int): The number of range point, it represents it's attack range.
-        posx (int): His x position on the map.
-        posy (int): His y position on the map.
-        move_total (int): The remaining move point, including the base points and extra points
-        attack_total (int): The remaining attack point, including the base points and extra points
-        defense_total (int): The remaining defense point, including the base points and extra points
+        range (int): The number of range point, it represents its attack range.
+        posx (int): Its x position on the map.
+        posy (int): Its y position on the map.
+        move_total (int): The remaining move point, including the base points and extra points.
+        attack_total (int): The remaining attack point, including the base points and extra points.
+        defense_total (int): The remaining defense point, including the base points and extra points.
         max_hp (int): The maximum health point of the player.
 
     Methods:
         skill(self) -> IAction | None:
-            Give the corresponding skill action, or None if it havn't one.    
+            Give the corresponding skill action, or None if it doesn't have one.    
     """
     
     _move_total: int = PrivateAttr()
@@ -34,21 +34,20 @@ class AbcPlayer(AbcEntity):
 
     def __init__(self, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
         """
-        Creata a player.
+        Create a player.
 
         Args:
             hp (int): The health point of the player.
-            move (int): The number of move point, it represents it's move range.
+            max_hp (int): The maximum health point of the player.
+            move (int): The number of move point, it represents its move range.
             attack (int): The number of attack point.
             defense (int): The number of defense point.
-            range (int): The number of range point, it represents it's attack range.
-            posx (int): His x position on the map.
-            posy (int): His y position on the map.
+            range (int): The number of range point, it represents its attack range.
+            posx (int): Its x position on the map.
+            posy (int): Its y position on the map.
             move_total (int): The remaining move point, including the base points and extra points.
             attack_total (int): The remaining attack point, including the base points and extra points.
             defense_total (int): The remaining defense point, including the base points and extra points.
-            max_hp (int): The maximum health point of the player.
-        
         """
         
         super().__init__(hp=hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
@@ -61,7 +60,7 @@ class AbcPlayer(AbcEntity):
     @abstractmethod
     def skill(self) -> IAction | None:
         """
-        Give the corresponding skill action of the player, or None if it havn't one.
+        Give the corresponding skill action of the player, or None if it doesn't have one.
 
         Returns:
             IAction|None: The action of the player or None.
@@ -73,6 +72,9 @@ class AbcPlayer(AbcEntity):
     def move_total(self) -> int:
         """
         The remaining move point, including the base points and extra points.
+
+        Returns:
+            int: The remaining move point, including the base points and extra points.
         """
         return self._move_total
     
@@ -85,6 +87,9 @@ class AbcPlayer(AbcEntity):
     def attack_total(self) -> int:
         """
         The remaining attack point, including the base points and extra points.
+
+        Returns:
+            int: The remaining attack point, including the base points and extra points.
         """
         return self._attack_total
     
@@ -97,6 +102,9 @@ class AbcPlayer(AbcEntity):
     def defense_total(self) -> int:
         """
         The remaining defense point, including the base points and extra points.
+
+        Returns:
+            int: The remaining defense point, including the base points and extra points.
         """
         return self._defense_total
     
@@ -109,6 +117,9 @@ class AbcPlayer(AbcEntity):
     def max_hp(self) -> int:
         """
         The maximum health point of the player.
+
+        Returns:
+            int: The maximum health point of the player.
         """
         return self._max_hp
     

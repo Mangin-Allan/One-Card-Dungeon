@@ -4,7 +4,7 @@ from models.board.Map import Map
 
 class RewardHpAction(IAction):
     """
-    Reward the player by filling up his hp
+    Reward the player by filling up their hp.
 
     Attributes:
         player (int): The index of the player on which to fill up the hp.
@@ -24,7 +24,7 @@ class RewardHpAction(IAction):
 
         self.player = player
     
-    def execute(self, map: Map):
+    def execute(self, map: Map) -> None:
         """
         Apply the modification to the map.
 

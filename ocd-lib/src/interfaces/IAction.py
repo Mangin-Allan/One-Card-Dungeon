@@ -10,9 +10,9 @@ if TYPE_CHECKING:
 class IAction(ABC):
     """
     An action by the player that will affect the board.
-    It's implementation should be a single action.
-    The parameters should be given in it's constructor.
-    The execution part is located in the execute fonction.
+    Its implementation should be a single action.
+    The parameters should be given in its constructor.
+    The execution part is located in the execute function.
 
     Attributes:
         None
@@ -26,7 +26,7 @@ class IAction(ABC):
     def execute(self, map: Map) -> None:
         """
         Apply the modification to the map.
-        It's implementation should be a single action, with it's parameters given in the class's constructor.
+        Its implementation should be a single action, with its parameters given in the class's constructor.
 
         Args:
             map (Map): The board on which to apply the modifications.

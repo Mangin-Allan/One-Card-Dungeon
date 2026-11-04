@@ -8,12 +8,12 @@ class Monster(AbcEntity):
 
     Attributes:
         hp (int): The health point of the monster.
-        move (int): The number of move point, it represents it's move range.
+        move (int): The number of move point, it represents its move range.
         attack (int): The number of attack point.
         defense (int): The number of defense point.
-        range (int): The number of range point, it represents it's attack range.
-        posx (int): His x position on the map.
-        posy (int): His y position on the map.
+        range (int): The number of range point, it represents its attack range.
+        posx (int): Its x position on the map.
+        posy (int): Its y position on the map.
         name (str): The name of the monster.
 
     Methods:
@@ -28,12 +28,12 @@ class Monster(AbcEntity):
 
         Args:
             hp (int): The health point of the monster.
-            move (int): The number of move point, it represents it's move range.
+            move (int): The number of move point, it represents its move range.
             attack (int): The number of attack point.
             defense (int): The number of defense point.
-            range (int): The number of range point, it represents it's attack range.
-            posx (int): His x position on the map.
-            posy (int): His y position on the map.
+            range (int): The number of range point, it represents its attack range.
+            posx (int): Its x position on the map.
+            posy (int): Its y position on the map.
             name (str): The name of the monster.
         
         """
@@ -47,6 +47,9 @@ class Monster(AbcEntity):
     def name(self) -> str:
         """
         The name of the monster.
+
+        Returns:
+            str: The name of the monster.
         """
         return self._name
     
