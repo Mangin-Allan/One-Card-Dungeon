@@ -2,4 +2,12 @@ from AbcEntityManager import EntityManager
 
 
 class PlayerManager(EntityManager):
-    pass
+    """
+    The manager that handles the actions of the players.
+
+    Attributes:
+        None
+
+    Methods:
+        None
+    """

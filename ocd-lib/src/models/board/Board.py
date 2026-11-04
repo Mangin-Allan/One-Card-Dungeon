@@ -6,11 +6,30 @@ from pydantic import BaseModel, PrivateAttr, computed_field
 
 
 class Board(BaseModel):
+    """
+    A class that store the whole game.
+
+    Attributes:
+        grids (list[Grid]): The list of grid to play.
+        current_map (Map | None): The map currently played. None when not selected.
+        players (list[AbcPlayer]): The list of player in the game.
+    
+    Methods:
+        createMap(level: int) -> None:
+            Wipe the current map and replace it with the one of the level. 
+    """
     _grids: list[Grid] = PrivateAttr()
-    _currentMap: Map | None = PrivateAttr(None)
+    _current_map: Map | None = PrivateAttr(None)
     _players: list[AbcPlayer] = PrivateAttr()
 
     def __init__(self, grids: list[Grid], players: list[AbcPlayer]):
+        """
+        Create a board.
+
+        Args:
+            grids (list[Grid]): The list of grid to play.
+            players (list[AbcPlayer]): The list of player for this game.
+        """
         super().__init__()
 
         self._grids = grids
@@ -20,20 +39,45 @@ class Board(BaseModel):
     @computed_field
     @property
     def grids(self) -> list[Grid]:
+        """
+        The list of grid to play.
+
+        Returns:
+            list[Grid]: The list of grid to play.
+        """
         return self._grids
     
     @computed_field
     @property
-    def currentMap(self) -> Map | None:
-        return self._currentMap
+    def current_map(self) -> Map | None:
+        """
+        The map currently played. 
+        None when not selected.
+
+        Returns:
+            Map | None: The map currently played.
+        """
+        return self._current_map
     
     @computed_field
     @property
     def players(self) -> list[AbcPlayer]:
+        """
+        The list of player in the game.
+
+        Returns:
+            list[AbcPlayer]: The list of player in the game.
+        """
         return self._players
     
 
-    def createMap(self, level: int):
-        self._currentMap = Map(self.grids[level],self._players)
+    def createMap(self, level: int) -> None:
+        """
+        Wipe the current map and replace it with the one of the level.
+
+        Args:
+            level (int): The level of the map to create
+        """
+        self._current_map = Map(self.grids[level],self._players) # type: ignore -> AbcPlayer est bien fille de AbcEntity
     
 

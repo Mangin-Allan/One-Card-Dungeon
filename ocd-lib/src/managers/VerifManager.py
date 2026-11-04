@@ -7,17 +7,37 @@ from pydantic import BaseModel
 
 class VerifManager(BaseModel):
     """
-    Gestionnaire des vérifications géométriques et de trajectoires.
-    Incorpore la ligne de mire (Bresenham), la portée d'attaque, la validité
-    des déplacements et le ciblage intelligent par plus court chemin (Dijkstra).
+    The manager of geometric and trajectory checks.
+    It handles the line of sight (Bresenham), the attack range, the validity
+    of the moves and the smart targeting by shortest path (Dijkstra).
+
+    Attributes:
+        None
+
+    Methods:
+        has_line_of_sight(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
+            Check if there is a direct line of sight between two entities.
+        is_in_range(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
+            Check if the second entity is in range and in line of sight of the first one.
+        is_valid_movement(self, entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
+            Check if an entity can move to the given tile.
+        more_close_player(self, entity: AbcEntity, map: Map) -> int:
+            Find the index of the player closest to the entity.
     """
 
     def has_line_of_sight(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
         """
-        Vérifie s'il existe une ligne de vue directe (sans mur ni obstacle) entre deux entités.
-        Utilise l'algorithme de tracé de ligne de Bresenham sur la grille.
-        La ligne de mire (has_line_of_sight) agit comme les "yeux" du monstre : 
-        un tracé direct qui vérifie si le regard bute sur un obstacle
+        Check if there is a direct line of sight (without wall or obstacle) between two entities.
+        It uses the Bresenham line algorithm on the grid.
+        It acts as the "eyes" of the monster: a direct line that checks if the sight is blocked by an obstacle.
+
+        Args:
+            entity1 (AbcEntity): The entity that looks.
+            entity2 (AbcEntity): The entity that is looked at.
+            map (Map): The map on which the entities are.
+
+        Returns:
+            bool: True if the line of sight is clear, False otherwise.
         """
         # --- 1. Récupération de la grille et des coordonnées de départ/arrivée ---
         tiles = map.grid.tiles
@@ -57,11 +77,18 @@ class VerifManager(BaseModel):
 
     def is_in_range(self, entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
         """
-        Vérifie si entity2 est à la fois dans le rayon d'attaque de entity1 ET en ligne de vue.
-        Coûts : 2 points pour un pas orthogonal, 3 points pour un pas diagonal.
+        Check if entity2 is both in the attack range of entity1 AND in its line of sight.
+        Costs: 2 points for an orthogonal step, 3 points for a diagonal step.
+        It acts as the "arm" of the entity: it checks if the weapon reaches far enough,
+        and if the hit can be done without hitting a wall.
 
-        is_in_range agit comme son "bras" : elle vérifie si l'arme va assez loin physiquement, 
-        et si le coup peut partir sans percuter un mur.
+        Args:
+            entity1 (AbcEntity): The attacking entity.
+            entity2 (AbcEntity): The targeted entity.
+            map (Map): The map on which the entities are.
+
+        Returns:
+            bool: True if entity2 can be hit by entity1, False otherwise.
         """
         # --- 1. Calcul de la distance géométrique pondérée ---
         delta_x = abs(entity2.posx - entity1.posx)
@@ -79,8 +106,17 @@ class VerifManager(BaseModel):
 
     def is_valid_movement(self, entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
         """
-        Vérifie si une entité a le droit de se déplacer sur la case (new_x, new_y).
-        Valide si la case est dans la grille, dans le rayon de déplacement et marchable.
+        Check if an entity is allowed to move to the tile (new_x, new_y).
+        The tile must be in the grid, in the move range and walkable.
+
+        Args:
+            entity (AbcEntity): The entity that wants to move.
+            new_x (int): The x position of the destination.
+            new_y (int): The y position of the destination.
+            map (Map): The map on which the entity is.
+
+        Returns:
+            bool: True if the move is valid, False otherwise.
         """
         tiles = map.grid.tiles
 
@@ -98,13 +134,19 @@ class VerifManager(BaseModel):
 
     def _get_shortest_paths(self, start_x: int, start_y: int, map: Map) -> dict[tuple[int, int], int]:
         """
-        Calcule le coût réel minimal de déplacement depuis (start_x, start_y)
-        vers toutes les cases traversables de la carte via l'algorithme de Dijkstra.
-        Coûts de déplacement : Orthogonal = 2, Diagonal = 3.
+        Compute the minimal move cost from (start_x, start_y) to every reachable tile
+        of the map, using the Dijkstra algorithm.
+        Move costs: Orthogonal = 2, Diagonal = 3.
+        It acts as the "GPS" of the legs: it finds the cheapest path, going around the
+        non walkable tiles.
 
-        Dijkstra (_get_shortest_paths) est son "GPS" pour les jambes : 
-        il trouve le trajet le plus économe en énergie, en contournant 
-        consciencieusement les cases infranchissables grâce à .walkable
+        Args:
+            start_x (int): The x position of the start.
+            start_y (int): The y position of the start.
+            map (Map): The map on which to compute the paths.
+
+        Returns:
+            dict[tuple[int, int], int]: The minimal cost to reach each (x, y) tile.
         """
         # --- 1. Initialisation de la carte et des structures Dijkstra ---
         tiles = map.grid.tiles
@@ -147,14 +189,17 @@ class VerifManager(BaseModel):
 
     def more_close_player(self, entity: AbcEntity, map: Map) -> int:
         """
-        Trouve l'index (ID) du joueur le plus proche en coût réel de déplacement (Dijkstra).
-        En cas d'égalité de coût, donne la priorité au joueur en ligne de vue directe.
+        Find the index of the player closest to the entity, by real move cost (Dijkstra).
+        In case of a tie, the player in direct line of sight has the priority.
+        It acts as the "tactical brain" of the entity: it reads the GPS to target the easiest prey,
+        and uses the line of sight to break ties.
+
+        Args:
+            entity (AbcEntity): The entity that looks for a target.
+            map (Map): The map on which the entities are.
 
         Returns:
-            int: L'index du joueur dans map.players, ou -1 si aucun joueur n'est accessible.
-        
-        more_close_player est son "cerveau tactique" : il lit le GPS pour cibler la proie la plus facile 
-        (la moins coûteuse en déplacements), en gardant la ligne de mire comme atout pour départager les cibles à distance égale.
+            int: The index of the player in map.players, or -1 if no player is reachable.
         """
         # --- 1. Garde de sécurité : Liste de joueurs vide ---
         #on aura jamais 0 player 
