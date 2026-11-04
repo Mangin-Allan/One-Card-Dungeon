@@ -1,9 +1,9 @@
 import pytest
-from src.managers.VerifManager import VerifManager
-from src.models.board.Grid import Grid
-from src.models.board.Map import Map
-from src.models.board.Tile import Tile
-from src.models.entities.Monster import Monster
+from managers.VerifManager import VerifManager
+from models.board.Grid import Grid
+from models.board.Map import Map
+from models.board.Tile import Tile
+from models.entities.Monster import Monster
 
 
 def create_map(
