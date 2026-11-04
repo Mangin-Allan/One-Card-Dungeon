@@ -1,4 +1,4 @@
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 from models.entities.AbcPlayer import AbcPlayer
 from models.entities.playerType.Barbare import Barbare
@@ -20,12 +20,15 @@ class PlayerFactory:
     }
 
     @classmethod
-    def create(cls, data: Any) -> AbcPlayer:
+    def create(cls, data: object) -> AbcPlayer:
         if not isinstance(data, dict):
             raise TypeError("Each player must be represented by a JSON object.")
+        data = cast(dict[str, Any], data)
 
-        player_type: AbcPlayer = data.get("name")
-        player_class = cls._player_types.get(player_type) # pyright: ignore[reportArgumentType]
+        player_type = data.get("name")
+        if not isinstance(player_type, str):
+            raise TypeError("Each player must contain a string 'name' field.")
+        player_class = cls._player_types.get(player_type)
         if player_class is None:
             raise ValueError(f"Unknown player type: {player_type!r}.")
 
@@ -43,7 +46,9 @@ class PlayerFactory:
             "defenseTotal",
         )
         try:
-            player_values = {field: data[field] for field in fields}
+            player_values: dict[str, Any] = {
+                field: data[field] for field in fields
+            }
         except KeyError as error:
             raise TypeError(
                 f"Each player must contain the '{error.args[0]}' field."
