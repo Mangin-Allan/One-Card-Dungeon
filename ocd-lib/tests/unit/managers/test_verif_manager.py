@@ -61,7 +61,7 @@ def verif_manager():
 
 ### test is_in_range ###
 
-def test_is_in_range_for_adjacent_tiles(verif_manager, origin, target):
+def test_is_in_range_for_adjacent_tiles(verif_manager: VerifManager, origin: tuple[int, int], target: tuple[int, int]):
     game_map = create_map()
     entity1 = game_map.monsters[0]
     entity2 = create_entity(*target)
@@ -70,7 +70,7 @@ def test_is_in_range_for_adjacent_tiles(verif_manager, origin, target):
     assert verif_manager.is_in_range(entity1, entity2, game_map) is True
 
 
-def test_is_in_range_for_diagonal_tiles(verif_manager):
+def test_is_in_range_for_diagonal_tiles(verif_manager: VerifManager):
     game_map = create_map()
     entity1 = game_map.monsters[0]
     entity2 = create_entity(2, 2)
@@ -78,7 +78,7 @@ def test_is_in_range_for_diagonal_tiles(verif_manager):
     assert verif_manager.is_in_range(entity1, entity2, game_map) is True
 
 
-def test_is_in_range_accepts_distance_equal_to_entity_range(verif_manager):
+def test_is_in_range_accepts_distance_equal_to_entity_range(verif_manager: VerifManager):
     game_map = create_map()
     entity1 = game_map.monsters[0]
     entity2 = create_entity(2, 2)
@@ -95,7 +95,7 @@ def test_is_in_range_accepts_distance_equal_to_entity_range(verif_manager):
     ],
 )
 def test_is_in_range_rejects_distance_greater_than_entity_range(
-    verif_manager, origin, target
+    verif_manager: VerifManager, origin: tuple[int, int], target: tuple[int, int]
 ):
     game_map = create_map()
     entity1 = game_map.monsters[0]
@@ -105,7 +105,7 @@ def test_is_in_range_rejects_distance_greater_than_entity_range(
     assert verif_manager.is_in_range(entity1, entity2, game_map) is False
 
 
-def test_is_in_range_rejects_blocked_line_of_sight(verif_manager):
+def test_is_in_range_rejects_blocked_line_of_sight(verif_manager: VerifManager):
     game_map = create_map(entity_range=4)
     game_map.grid.tiles[2][1] = Tile(
         walkable=False, spawnMonster=False, spawnPlayer=False
@@ -118,21 +118,21 @@ def test_is_in_range_rejects_blocked_line_of_sight(verif_manager):
 ### test is_valid_movement ###
 
 
-def test_is_valid_movement_accepts_walkable_adjacent_tile(verif_manager):
+def test_is_valid_movement_accepts_walkable_adjacent_tile(verif_manager: VerifManager):
     game_map = create_map()
     entity = game_map.monsters[0]
 
     assert verif_manager.is_valid_movement(entity, 2, 1, game_map) is True
 
 
-def test_is_valid_movement_rejects_diagonal_tile_outside_move_range(verif_manager):
+def test_is_valid_movement_rejects_diagonal_tile_outside_move_range(verif_manager: VerifManager):
     game_map = create_map()
     entity = game_map.monsters[0]
 
     assert verif_manager.is_valid_movement(entity, 2, 2, game_map) is False
 
 
-def test_is_valid_movement_accepts_position_at_move_range_limit(verif_manager):
+def test_is_valid_movement_accepts_position_at_move_range_limit(verif_manager: VerifManager):
     game_map = create_map()
     entity = game_map.monsters[0]
     entity.move = 4
@@ -140,7 +140,7 @@ def test_is_valid_movement_accepts_position_at_move_range_limit(verif_manager):
     assert verif_manager.is_valid_movement(entity, 3, 1, game_map) is True
 
 
-def test_is_valid_movement_rejects_non_walkable_target_tile(verif_manager):
+def test_is_valid_movement_rejects_non_walkable_target_tile(verif_manager: VerifManager):
     game_map = create_map()
     game_map.grid.tiles[2][1] = Tile(
         walkable=False, spawnMonster=False, spawnPlayer=False
@@ -152,7 +152,7 @@ def test_is_valid_movement_rejects_non_walkable_target_tile(verif_manager):
 
 @pytest.mark.parametrize("position", [(-1, 1), (5, 1), (1, -1), (1, 5)])
 def test_is_valid_movement_rejects_position_outside_map(
-    verif_manager, position
+    verif_manager: VerifManager, position: tuple[int, int]
 ):
     game_map = create_map()
     entity = game_map.monsters[0]
