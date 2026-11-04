@@ -3,7 +3,7 @@ from typing import Any, cast
 
 from factory.PlayerFactory import PlayerFactory
 from interfaces.ILoader import ILoader
-from loader.GridLoader import GridLoader
+from loaders.GridLoader import GridLoader
 from models.board.Board import Board
 from models.entities.AbcPlayer import AbcPlayer
 from pydantic import PrivateAttr

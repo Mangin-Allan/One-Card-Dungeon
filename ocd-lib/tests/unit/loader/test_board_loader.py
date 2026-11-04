@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from loader.BoardLoader import BoardLoader
+from loaders.BoardLoader import BoardLoader
 
 TEST_DATA_PATH = Path(__file__).parent / "board.json"
 
