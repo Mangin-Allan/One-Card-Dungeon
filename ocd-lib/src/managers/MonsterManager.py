@@ -8,7 +8,7 @@ class MonsterManager(EntityManager):
     The manager that handles the actions of the monsters.
 
     Attributes:
-        verif_manager (VerifManager): The manager used to check ranges and find targets.
+        None
 
     Methods:
         move(self, map_actuelle: Map) -> None:
@@ -16,15 +16,6 @@ class MonsterManager(EntityManager):
         attaque(self, map_actuelle: Map) -> list[int]:
             Compute the damage dealt by the monsters to each player.
     """
-
-    def __init__(self, verif_manager: VerifManager):
-        """
-        Create a monster manager.
-
-        Args:
-            verif_manager (VerifManager): The manager used to check ranges and find targets.
-        """
-        self.verif_manager = verif_manager
 
     def move(self, map_actuelle: Map) -> None:
         """
@@ -53,11 +44,11 @@ class MonsterManager(EntityManager):
         for monstre in map_actuelle.monsters:
             
             # 1. La on identifie le joueur le plus proche du monstre selectionné, (random si les deux joueurs sont a la meme longueur)
-            id_joueur_cible = self.verif_manager.more_close_player(monstre, map_actuelle)
+            id_joueur_cible = VerifManager.more_close_player(monstre, map_actuelle)
             joueur_cible = map_actuelle.players[id_joueur_cible]
             
             # 2. la c'est le isrange de verifmanager pour voir si le monstre selectionné est a porté du joueur selectionné
-            est_a_portee = self.verif_manager.is_in_range(
+            est_a_portee = VerifManager.is_in_range(
                 monstre,
                 joueur_cible, 
                 map_actuelle
