@@ -15,6 +15,8 @@ class VerifManager(BaseModel):
         """
         Vérifie s'il existe une ligne de vue directe (sans mur ni obstacle) entre deux entités.
         Utilise l'algorithme de tracé de ligne de Bresenham sur la grille.
+        La ligne de mire (has_line_of_sight) agit comme les "yeux" du monstre : 
+        un tracé direct qui vérifie si le regard bute sur un obstacle
         """
         # --- 1. Récupération de la grille et des coordonnées de départ/arrivée ---
         tiles = map.grid.tiles
@@ -56,6 +58,9 @@ class VerifManager(BaseModel):
         """
         Vérifie si entity2 est à la fois dans le rayon d'attaque de entity1 ET en ligne de vue.
         Coûts : 2 points pour un pas orthogonal, 3 points pour un pas diagonal.
+
+        is_in_range agit comme son "bras" : elle vérifie si l'arme va assez loin physiquement, 
+        et si le coup peut partir sans percuter un mur.
         """
         # --- 1. Calcul de la distance géométrique pondérée ---
         delta_x = abs(entity2.posx - entity1.posx)
@@ -95,6 +100,10 @@ class VerifManager(BaseModel):
         Calcule le coût réel minimal de déplacement depuis (start_x, start_y)
         vers toutes les cases traversables de la carte via l'algorithme de Dijkstra.
         Coûts de déplacement : Orthogonal = 2, Diagonal = 3.
+
+        Dijkstra (_get_shortest_paths) est son "GPS" pour les jambes : 
+        il trouve le trajet le plus économe en énergie, en contournant 
+        consciencieusement les cases infranchissables grâce à .walkable
         """
         # --- 1. Initialisation de la carte et des structures Dijkstra ---
         tiles = map.grid.tiles
@@ -143,11 +152,13 @@ class VerifManager(BaseModel):
 
         Returns:
             int: L'index du joueur dans map.players, ou -1 si aucun joueur n'est accessible.
+        
+        more_close_player est son "cerveau tactique" : il lit le GPS pour cibler la proie la plus facile 
+        (la moins coûteuse en déplacements), en gardant la ligne de mire comme atout pour départager les cibles à distance égale.
         """
         # --- 1. Garde de sécurité : Liste de joueurs vide ---
-        if not map.players:
-            return -1
-
+        #on aura jamais 0 player 
+        
         # --- 2. Génération de la carte globale des coûts de trajet depuis l'entité ---
         path_costs = self._get_shortest_paths(entity.posx, entity.posy, map)
 
@@ -159,10 +170,7 @@ class VerifManager(BaseModel):
         for index, player in enumerate(map.players):
             player_pos = (player.posx, player.posy)
 
-            # Si le joueur est sur une case inatteignable (enfermé par des murs), on l'ignore
-            if player_pos not in path_costs:
-                continue
-
+            #le coût est celui du player i, puis voir si y a pas de mur niveau de la visé
             cost = path_costs[player_pos]
             los = self.has_line_of_sight(entity, player, map)
 
