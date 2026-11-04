@@ -33,6 +33,4 @@ class RollDiceAction(IAction):
         """
         player = map.players[self.player]
 
-        player.move_total = player.move + randint(1,6)
-        player.attack_total = player.attack + randint(1,6)
-        player.defense_total = player.defense + randint(1,6)
+        player.dices = (randint(1,6),randint(1,6),randint(1,6))
