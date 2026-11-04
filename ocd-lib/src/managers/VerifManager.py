@@ -1,7 +1,8 @@
 import heapq
-from pydantic import BaseModel
+
 from models.board.Map import Map
 from models.entities.AbcEntity import AbcEntity
+from pydantic import BaseModel
 
 
 class VerifManager(BaseModel):
@@ -134,14 +135,13 @@ class VerifManager(BaseModel):
                 nx, ny = x + dx, y + dy
 
                 # Contrôle que le voisin est dans la carte et traversable
-                if 0 <= nx < width and 0 <= ny < height:
-                    if tiles[nx][ny].walkable:
-                        new_cost = current_cost + move_cost
+                if 0 <= nx < width and 0 <= ny < height and tiles[nx][ny].walkable:
+                    new_cost = current_cost + move_cost
                         
-                        # Mise à jour si un chemin plus économique est découvert
-                        if new_cost < distances.get((nx, ny), float('inf')):
-                            distances[(nx, ny)] = new_cost
-                            heapq.heappush(pq, (new_cost, nx, ny))
+                    # Mise à jour si un chemin plus économique est découvert
+                    if new_cost < distances.get((nx, ny), float('inf')):
+                        distances[(nx, ny)] = new_cost
+                        heapq.heappush(pq, (new_cost, nx, ny))
 
         return distances
 
