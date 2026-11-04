@@ -4,6 +4,7 @@ from models.board.Grid import Grid
 from models.board.Map import Map
 from models.board.Tile import Tile
 from models.entities.Monster import Monster
+from models.entities.playerType.Player_base import PlayerBase
 
 
 def create_map(
@@ -140,12 +141,40 @@ def test_is_valid_movement_accepts_position_at_move_range_limit(verif_manager: V
     assert verif_manager.is_valid_movement(entity, 3, 1, game_map) is True
 
 
+def test_is_valid_movement_uses_player_move_total(verif_manager: VerifManager):
+    game_map = create_map()
+    player = PlayerBase(
+        hp=10,
+        max_hp=10,
+        move=2,
+        attack=2,
+        defense=2,
+        range=3,
+        posx=1,
+        posy=1,
+        move_total=4,
+        attack_total=2,
+        defense_total=2,
+    )
+    game_map.players.append(player)
+
+    assert verif_manager.is_valid_movement(player, 3, 1, game_map) is True
+
+
 def test_is_valid_movement_rejects_non_walkable_target_tile(verif_manager: VerifManager):
     game_map = create_map()
     game_map.grid.tiles[2][1] = Tile(
         walkable=False, spawn_monster=False, spawn_player=False
     )
     entity = game_map.monsters[0]
+
+    assert verif_manager.is_valid_movement(entity, 2, 1, game_map) is False
+
+
+def test_is_valid_movement_rejects_occupied_target_tile(verif_manager: VerifManager):
+    game_map = create_map()
+    entity = game_map.monsters[0]
+    game_map.monsters.append(create_entity(2, 1))
 
     assert verif_manager.is_valid_movement(entity, 2, 1, game_map) is False
 
