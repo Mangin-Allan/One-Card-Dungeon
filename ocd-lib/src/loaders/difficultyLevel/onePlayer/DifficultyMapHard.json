@@ -141,9 +141,9 @@
       "monster": {
         "hp": 4,
         "move": 6,
-        "attack": 5,
-        "defense": 5,
-        "range": 4,
+        "attack": 3,
+        "defense": 3,
+        "range": 3,
         "posx": 0,
         "posy": 0,
         "name": "Spider"
@@ -288,11 +288,11 @@
         ]
       ],
       "monster": {
-        "hp": 5,
-        "move": 5,
+        "hp": 3,
+        "move": 4,
         "attack": 6,
         "defense": 5,
-        "range": 5,
+        "range": 4,
         "posx": 0,
         "posy": 0,
         "name": "Skeleton"
@@ -439,8 +439,8 @@
       "monster": {
         "hp": 7,
         "move": 4,
-        "attack": 8,
-        "defense": 8,
+        "attack": 6,
+        "defense": 6,
         "range": 3,
         "posx": 0,
         "posy": 0,
@@ -1633,7 +1633,7 @@
         "move": 4,
         "attack": 8,
         "defense": 8,
-        "range": 3,
+        "range": 2,
         "posx": 0,
         "posy": 0,
         "name": "Orc"
