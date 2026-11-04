@@ -34,7 +34,6 @@ class MonsterManager(EntityManager):
         Args:
             map_actuelle (Map): The map containing the monsters to move.
         """
-        pass
 
     def attaque(self, map_actuelle: Map) -> list[int]:
         """

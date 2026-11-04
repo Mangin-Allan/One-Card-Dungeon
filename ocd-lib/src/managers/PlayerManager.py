@@ -11,4 +11,3 @@ class PlayerManager(EntityManager):
     Methods:
         None
     """
-    pass

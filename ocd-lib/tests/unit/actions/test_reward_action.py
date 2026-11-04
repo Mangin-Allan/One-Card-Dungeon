@@ -4,9 +4,8 @@ import pytest
 from actions.RewardHpAction import RewardHpAction
 from actions.RewardStatAction import RewardStatAction
 from interfaces.IAction import IAction
-from interfaces.IAction import IAction
-from models.board.Map import Map
 from models.board.Grid import Grid
+from models.board.Map import Map
 from models.board.Tile import Tile
 from models.entities.AbcEntity import AbcEntity
 from models.entities.AbcPlayer import AbcPlayer
