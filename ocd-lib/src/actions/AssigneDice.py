@@ -2,7 +2,7 @@ from interfaces.IAction import IAction
 from models.board.Map import Map
 
 
-class AttributDice(IAction):
+class AssigneDice(IAction):
     def __init__(self, player: int, move_dice_index: int, attack_dice_index: int, defense_dice_index: int):
         self.player = player
         self.move_dice_index = move_dice_index
