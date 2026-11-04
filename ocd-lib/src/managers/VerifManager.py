@@ -2,6 +2,7 @@ import heapq
 
 from models.board.Map import Map
 from models.entities.AbcEntity import AbcEntity
+from models.entities.AbcPlayer import AbcPlayer
 from pydantic import BaseModel
 
 
@@ -107,7 +108,7 @@ class VerifManager(BaseModel):
     def is_valid_movement(self, entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
         """
         Check if an entity is allowed to move to the tile (new_x, new_y).
-        The tile must be in the grid, in the move range and walkable.
+        The tile must be in the grid, in the move range, walkable and free.
 
         Args:
             entity (AbcEntity): The entity that wants to move.
@@ -128,9 +129,26 @@ class VerifManager(BaseModel):
         delta_x = abs(new_x - entity.posx)
         delta_y = abs(new_y - entity.posy)
         distance = min(delta_x, delta_y) * 3 + abs(delta_x - delta_y) * 2
+        available_move = (
+            entity.move_total if isinstance(entity, AbcPlayer) else entity.move
+        )
 
-        # --- 3. Validation : coût <= points de mouvement ET case marchable ---
-        return distance <= entity.move and tiles[new_x][new_y].walkable
+        # --- 3. Validation : coût <= points de mouvement, case marchable et libre ---
+        occupied = any(
+            other.posx == new_x
+            and other.posy == new_y
+            for other in map.monsters
+        ) or any(
+            other.posx == new_x
+            and other.posy == new_y
+            for other in map.players
+        )
+
+        return (
+            distance <= available_move
+            and tiles[new_x][new_y].walkable
+            and not occupied
+        )
 
     def _get_shortest_paths(self, start_x: int, start_y: int, map: Map) -> dict[tuple[int, int], int]:
         """
