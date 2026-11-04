@@ -1,15 +1,15 @@
 from unittest.mock import MagicMock
 
 import pytest
-from actions.RewardPvAction import RewardPvAction
-from actions.RewardStatAction import RewardStatAction
-from interfaces.IAction import IAction
-from models.board.Board import Board
-from models.board.Grid import Grid
-from models.board.Tile import Tile
-from models.entities.AbcEntity import AbcEntity
-from models.entities.AbcPlayer import AbcPlayer
-from models.entities.playerType.Player_base import PlayerBase
+from src.actions.RewardPvAction import RewardPvAction
+from src.actions.RewardStatAction import RewardStatAction
+from src.interfaces.IAction import IAction
+from src.models.board.Board import Board
+from src.models.board.Grid import Grid
+from src.models.board.Tile import Tile
+from src.models.entities.AbcEntity import AbcEntity
+from src.models.entities.AbcPlayer import AbcPlayer
+from src.models.entities.playerType.Player_base import PlayerBase
 
 
 def sample_tiles():
