@@ -1,8 +1,9 @@
 from unittest.mock import MagicMock
 
 import pytest
-from actions.RewardPvAction import RewardPvAction
+from actions.RewardHpAction import RewardHpAction
 from actions.RewardStatAction import RewardStatAction
+from interfaces.IAction import IAction
 from interfaces.IAction import IAction
 from models.board.Board import Board
 from models.board.Grid import Grid
@@ -71,7 +72,7 @@ def test_add_stat(player: int,range: int,attack: int,defense: int,move: int):
 
 
 @pytest.mark.parametrize(
-    ("player","base_pv"),
+    ("player","base_hp"),
     [
         (0,6),
         (0,3),
@@ -79,14 +80,14 @@ def test_add_stat(player: int,range: int,attack: int,defense: int,move: int):
         (1,3)
     ]
 )
-def test_add_hp(player: int, base_pv: int):
+def test_add_hp(player: int, base_hp: int):
     board: Board = sample_board()
-    board.players[player].pv = base_pv
+    board.players[player].hp = base_hp
     current_player: AbcPlayer = board.players[player].model_copy()
-    action: IAction = RewardPvAction(
+    action: IAction = RewardHpAction(
         player=player
     )
 
     action.execute(board)
 
-    assert board.players[player].pv == current_player.max_pv
+    assert board.players[player].hp == current_player.max_hp

@@ -21,7 +21,7 @@ def create_map(
         for row in range(height)
     ]
     monster = Monster(
-        pv=10,
+        hp=10,
         move=2,
         attack=2,
         defense=2,
@@ -35,7 +35,7 @@ def create_map(
 
 def create_entity(posx: int, posy: int) -> Monster:
     return Monster(
-        pv=10,
+        hp=10,
         move=2,
         attack=2,
         defense=2,

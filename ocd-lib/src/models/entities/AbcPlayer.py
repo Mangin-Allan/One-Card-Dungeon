@@ -1,33 +1,79 @@
 from abc import abstractmethod
 
+from interfaces.IAction import IAction
 from models.entities.AbcEntity import AbcEntity
 from pydantic import PrivateAttr, computed_field
 
 
 class AbcPlayer(AbcEntity):
+    """
+    A class that represents a player in the game.
+
+    Attributes:
+        hp (int): The health point of the player.
+        move (int): The number of move point, it represents it's move range.
+        attack (int): The number of attack point.
+        defense (int): The number of defense point.
+        range (int): The number of range point, it represents it's attack range.
+        posx (int): His x position on the map.
+        posy (int): His y position on the map.
+        move_total (int): The remaining move point, including the base points and extra points
+        attack_total (int): The remaining attack point, including the base points and extra points
+        defense_total (int): The remaining defense point, including the base points and extra points
+        max_hp (int): The maximum health point of the player.
+
+    Methods:
+        skill(self) -> IAction | None:
+            Give the corresponding skill action, or None if it havn't one.    
+    """
     
     _move_total: int = PrivateAttr()
     _attack_total: int = PrivateAttr()
     _defense_total: int = PrivateAttr()
-    _max_pv: int = PrivateAttr()
+    _max_hp: int = PrivateAttr()
 
-    def __init__(self, pv: int, max_pv: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
+    def __init__(self, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
+        """
+        Creata a player.
+
+        Args:
+            hp (int): The health point of the player.
+            move (int): The number of move point, it represents it's move range.
+            attack (int): The number of attack point.
+            defense (int): The number of defense point.
+            range (int): The number of range point, it represents it's attack range.
+            posx (int): His x position on the map.
+            posy (int): His y position on the map.
+            move_total (int): The remaining move point, including the base points and extra points.
+            attack_total (int): The remaining attack point, including the base points and extra points.
+            defense_total (int): The remaining defense point, including the base points and extra points.
+            max_hp (int): The maximum health point of the player.
         
-        super().__init__(pv=pv, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
+        """
+        
+        super().__init__(hp=hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy)
         
         self.move_total = move_total
         self.attack_total = attack_total
         self.defense_total = defense_total
-        self.max_pv = max_pv
+        self.max_hp = max_hp
 
     @abstractmethod
-    def skill(self) -> None:
-        pass
+    def skill(self) -> IAction | None:
+        """
+        Give the corresponding skill action of the player, or None if it havn't one.
+
+        Returns:
+            IAction|None: The action of the player or None.
+        """
 
 
     @computed_field
     @property
     def move_total(self) -> int:
+        """
+        The remaining move point, including the base points and extra points.
+        """
         return self._move_total
     
     @move_total.setter
@@ -37,6 +83,9 @@ class AbcPlayer(AbcEntity):
     @computed_field
     @property
     def attack_total(self) -> int:
+        """
+        The remaining attack point, including the base points and extra points.
+        """
         return self._attack_total
     
     @attack_total.setter
@@ -46,6 +95,9 @@ class AbcPlayer(AbcEntity):
     @computed_field
     @property
     def defense_total(self) -> int:
+        """
+        The remaining defense point, including the base points and extra points.
+        """
         return self._defense_total
     
     @defense_total.setter
@@ -54,9 +106,12 @@ class AbcPlayer(AbcEntity):
     
     @computed_field
     @property
-    def max_pv(self) -> int:
-        return self._max_pv
+    def max_hp(self) -> int:
+        """
+        The maximum health point of the player.
+        """
+        return self._max_hp
     
-    @max_pv.setter
-    def max_pv(self, valeur: int):
-        self._max_pv = valeur
+    @max_hp.setter
+    def max_hp(self, valeur: int):
+        self._max_hp = valeur

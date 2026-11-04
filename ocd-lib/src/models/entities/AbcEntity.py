@@ -4,8 +4,23 @@ from pydantic import BaseModel, PrivateAttr, computed_field
 
 
 class AbcEntity(ABC,BaseModel):
+    """
+    A class that represents an live entity in the game.
 
-    _pv: int = PrivateAttr()
+    Attributes:
+        hp (int): The health point of the entity.
+        move (int): The number of move point, it represents it's move range.
+        attack (int): The number of attack point.
+        defense (int): The number of defense point.
+        range (int): The number of range point, it represents it's attack range.
+        posx (int): His x position on the map.
+        posy (int): His y position on the map.
+
+    Methods:
+        None      
+    """
+
+    _hp: int = PrivateAttr()
     _move: int = PrivateAttr()
     _attack: int = PrivateAttr()
     _defense: int = PrivateAttr()
@@ -14,10 +29,23 @@ class AbcEntity(ABC,BaseModel):
     _posy: int = PrivateAttr()
 
     @abstractmethod
-    def __init__(self, pv: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int):
+    def __init__(self, hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int):
+        """
+        Base creator of the entity.
+
+        Args:
+            hp (int): The health point of the entity.
+            move (int): The number of move point, it represents it's move range.
+            attack (int): The number of attack point.
+            defense (int): The number of defense point.
+            range (int): The number of range point, it represents it's attack range.
+            posx (int): His x position on the map.
+            posy (int): His y position on the map.
+        
+        """
         super().__init__()
 
-        self.pv = pv
+        self.hp = hp
         self.move = move
         self.attack = attack
         self.defense = defense
@@ -27,16 +55,22 @@ class AbcEntity(ABC,BaseModel):
 
     @computed_field
     @property
-    def pv(self) -> int:
-        return self._pv
+    def hp(self) -> int:
+        """
+        The health point of the entity.
+        """
+        return self._hp
     
-    @pv.setter
-    def pv(self, valeur: int):
-        self._pv = valeur
+    @hp.setter
+    def hp(self, valeur: int):
+        self._hp = valeur
     
     @computed_field
     @property
     def move(self) -> int:
+        """
+        The number of move point, it represents it's move range.
+        """
         return self._move
     
     @move.setter
@@ -46,6 +80,9 @@ class AbcEntity(ABC,BaseModel):
     @computed_field
     @property
     def attack(self) -> int:
+        """
+        The number of attack point.
+        """
         return self._attack
     
     @attack.setter
@@ -55,6 +92,9 @@ class AbcEntity(ABC,BaseModel):
     @computed_field
     @property
     def defense(self) -> int:
+        """
+        The number of defense point.
+        """
         return self._defense
     
     @defense.setter
@@ -64,6 +104,9 @@ class AbcEntity(ABC,BaseModel):
     @computed_field
     @property
     def range(self) -> int:
+        """
+        The number of range point, it represents it's attack range.
+        """
         return self._range
     
     @range.setter
@@ -73,6 +116,9 @@ class AbcEntity(ABC,BaseModel):
     @computed_field
     @property
     def posx(self) -> int:
+        """
+        His x position on the map.
+        """
         return self._posx
     
     @posx.setter
@@ -82,6 +128,9 @@ class AbcEntity(ABC,BaseModel):
     @computed_field
     @property
     def posy(self) -> int:
+        """
+        His y position on the map.
+        """
         return self._posy
     
     @posy.setter

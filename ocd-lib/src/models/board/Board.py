@@ -78,6 +78,6 @@ class Board(BaseModel):
         Args:
             level (int): The level of the map to create
         """
-        self._current_map = Map(self.grids[level],self._players)
+        self._current_map = Map(self.grids[level],self._players) # type: ignore -> AbcPlayer est bien fille de AbcEntity
     
 

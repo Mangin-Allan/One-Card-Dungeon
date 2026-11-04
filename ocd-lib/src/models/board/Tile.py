@@ -1,4 +1,5 @@
 from ctypes import ArgumentError
+
 from pydantic import BaseModel, PrivateAttr, computed_field
 
 

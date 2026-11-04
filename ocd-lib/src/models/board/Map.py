@@ -74,7 +74,7 @@ class Map(BaseModel):
     
     @computed_field
     @property
-    def player(self) -> list[AbcPlayer]:
+    def players(self) -> list[AbcPlayer]:
         """
         The list of player on this map.
 
