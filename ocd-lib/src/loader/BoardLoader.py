@@ -39,7 +39,7 @@ class BoardLoader(ILoader[Board]):
         player_data = cast(list[object], player_data)
 
         players = [self._load_player(item) for item in player_data]
-        current_map_index = data.get("currentMapIndex")
+        current_map_index = data.get("current_map_index")
         if current_map_index is not None and (
             not isinstance(current_map_index, int) or isinstance(current_map_index, bool)
         ):
@@ -48,7 +48,7 @@ class BoardLoader(ILoader[Board]):
         return Board(
             grids=grids,
             players=players,
-            currentMapIndex=current_map_index,
+            current_map_index=current_map_index,
         )
 
     @staticmethod

@@ -39,7 +39,7 @@
         ]
       ],
       "monster": {
-        "pv": 10,
+        "hp": 10,
         "move": 2,
         "attack": 2,
         "defense": 2,
@@ -88,7 +88,7 @@
         ]
       ],
       "monster": {
-        "pv": 12,
+        "hp": 12,
         "move": 2,
         "attack": 3,
         "defense": 1,
@@ -99,24 +99,24 @@
       }
     }
   ],
-  "currentMapIndex": 0,
+  "current_map_index": 0,
   "players": [
     {
-      "pv": 20,
+      "hp": 20,
       "move": 3,
       "attack": 4,
       "defense": 2,
       "range": 1,
       "posx": 1,
       "posy": 1,
-      "name": "Barbare",
-      "moveTotal": 3,
-      "attackTotal": 4,
-      "defenseTotal": 2,
-      "max_pv": 20
+      "name": "Barbarian",
+      "move_total": 3,
+      "attack_total": 4,
+      "defense_total": 2,
+      "max_hp": 20
     },
     {
-      "pv": 15,
+      "hp": 15,
       "move": 4,
       "attack": 3,
       "defense": 1,
@@ -124,10 +124,10 @@
       "posx": 4,
       "posy": 2,
       "name": "Ranger",
-      "moveTotal": 4,
-      "attackTotal": 3,
-      "defenseTotal": 1,
-      "max_pv": 15
+      "move_total": 4,
+      "attack_total": 3,
+      "defense_total": 1,
+      "max_hp": 15
     }
   ]
 }

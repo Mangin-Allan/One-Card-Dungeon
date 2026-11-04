@@ -1,5 +1,6 @@
 from models.entities.AbcEntity import AbcEntity
 
+
 class Monster(AbcEntity):
     """
     A class that represents a monster in the game.

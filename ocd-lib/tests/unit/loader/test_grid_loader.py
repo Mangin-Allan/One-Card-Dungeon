@@ -24,13 +24,13 @@ def test_loads_all_grids_from_test_json():
 def test_loads_tiles_and_monster_attributes():
     grid = GridLoader().load(str(TEST_DATA_PATH))[0]
 
-    assert grid.tiles[1][1].spawnPlayer is True
-    assert grid.tiles[2][2].spawnMonster is True
+    assert grid.tiles[1][1].spawn_player is True
+    assert grid.tiles[2][2].spawn_monster is True
     assert grid.tiles[0][0].walkable is False
     assert grid.tiles[1][2].walkable is True
 
     assert grid.monster.name == "Goblin"
-    assert grid.monster.pv == 10
+    assert grid.monster.hp == 10
     assert grid.monster.move == 2
     assert grid.monster.attack == 2
     assert grid.monster.defense == 2

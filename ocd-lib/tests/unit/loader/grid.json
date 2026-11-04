@@ -8,7 +8,7 @@
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":10,"move":2,"attack":2,"defense":2,"range":1,"posx":0,"posy":0,"name":"Goblin"}
+      "monster": {"hp":10,"move":2,"attack":2,"defense":2,"range":1,"posx":0,"posy":0,"name":"Goblin"}
     },
     {
       "tiles": [
@@ -18,7 +18,7 @@
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":12,"move":2,"attack":3,"defense":1,"range":1,"posx":0,"posy":0,"name":"Orc"}
+      "monster": {"hp":12,"move":2,"attack":3,"defense":1,"range":1,"posx":0,"posy":0,"name":"Orc"}
     },
     {
       "tiles": [
@@ -28,7 +28,7 @@
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":8,"move":3,"attack":2,"defense":0,"range":2,"posx":0,"posy":0,"name":"Skeleton Archer"}
+      "monster": {"hp":8,"move":3,"attack":2,"defense":0,"range":2,"posx":0,"posy":0,"name":"Skeleton Archer"}
     },
     {
       "tiles": [
@@ -38,7 +38,7 @@
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":9,"move":2,"attack":2,"defense":2,"range":1,"posx":0,"posy":0,"name":"Rat Swarm"}
+      "monster": {"hp":9,"move":2,"attack":2,"defense":2,"range":1,"posx":0,"posy":0,"name":"Rat Swarm"}
     },
     {
       "tiles": [
@@ -48,7 +48,7 @@
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":14,"move":1,"attack":4,"defense":3,"range":1,"posx":0,"posy":0,"name":"Troll"}
+      "monster": {"hp":14,"move":1,"attack":4,"defense":3,"range":1,"posx":0,"posy":0,"name":"Troll"}
     },
     {
       "tiles": [
@@ -58,7 +58,7 @@
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":7,"move":3,"attack":2,"defense":1,"range":3,"posx":0,"posy":0,"name":"Cultist"}
+      "monster": {"hp":7,"move":3,"attack":2,"defense":1,"range":3,"posx":0,"posy":0,"name":"Cultist"}
     },
     {
       "tiles": [
@@ -68,7 +68,7 @@
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":11,"move":2,"attack":3,"defense":2,"range":2,"posx":0,"posy":0,"name":"Dark Knight"}
+      "monster": {"hp":11,"move":2,"attack":3,"defense":2,"range":2,"posx":0,"posy":0,"name":"Dark Knight"}
     },
     {
       "tiles": [
@@ -78,7 +78,7 @@
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":10,"move":2,"attack":2,"defense":2,"range":4,"posx":0,"posy":0,"name":"Mage"}
+      "monster": {"hp":10,"move":2,"attack":2,"defense":2,"range":4,"posx":0,"posy":0,"name":"Mage"}
     },
     {
       "tiles": [
@@ -88,7 +88,7 @@
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":13,"move":2,"attack":3,"defense":3,"range":1,"posx":0,"posy":0,"name":"Minotaur"}
+      "monster": {"hp":13,"move":2,"attack":3,"defense":3,"range":1,"posx":0,"posy":0,"name":"Minotaur"}
     },
     {
       "tiles": [
@@ -98,7 +98,7 @@
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":8,"move":3,"attack":2,"defense":1,"range":2,"posx":0,"posy":0,"name":"Bat"}
+      "monster": {"hp":8,"move":3,"attack":2,"defense":1,"range":2,"posx":0,"posy":0,"name":"Bat"}
     },
     {
       "tiles": [
@@ -108,7 +108,7 @@
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":15,"move":1,"attack":4,"defense":4,"range":1,"posx":0,"posy":0,"name":"Ogre"}
+      "monster": {"hp":15,"move":1,"attack":4,"defense":4,"range":1,"posx":0,"posy":0,"name":"Ogre"}
     },
     {
       "tiles": [
@@ -118,7 +118,7 @@
         [{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false}],
         [{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":true,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false},{"walkable":false,"spawnMonster":false,"spawnPlayer":false}]
       ],
-      "monster": {"pv":6,"move":4,"attack":1,"defense":0,"range":2,"posx":0,"posy":0,"name":"Imp"}
+      "monster": {"hp":6,"move":4,"attack":1,"defense":0,"range":2,"posx":0,"posy":0,"name":"Imp"}
     }
   ]
 }

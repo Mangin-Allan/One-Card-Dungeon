@@ -68,7 +68,7 @@ class Board(BaseModel):
 
     @computed_field
     @property
-    def currentMapIndex(self) -> int | None:
+    def current_map_index(self) -> int | None:
         return self._current_map_index
 
     @computed_field
@@ -96,4 +96,4 @@ class Board(BaseModel):
     def _set_current_map_index(self, level: int | None):
         if level is not None and not 0 <= level < len(self._grids):
             raise ValueError(f"Unknown grid index: {level}.")
-        self._currentMapIndex = level
+        self._current_map_index = level

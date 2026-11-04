@@ -1,21 +1,21 @@
 from typing import Any, ClassVar, cast
 
 from models.entities.AbcPlayer import AbcPlayer
-from models.entities.playerType.Barbare import Barbare
+from models.entities.playerType.Barbarian import Barbarian
 from models.entities.playerType.Paladin import Paladin
 from models.entities.playerType.Player_base import PlayerBase
 from models.entities.playerType.Ranger import Ranger
-from models.entities.playerType.Sorciere import Sorciere
+from models.entities.playerType.Witch import Witch
 
 
 class PlayerFactory:
     """Create concrete players from their serialized representation."""
 
     _player_types: ClassVar[dict[str, type[AbcPlayer]]] = {
-        "Barbare": Barbare,
+        "Barbarian": Barbarian,
         "Paladin": Paladin,
         "Ranger": Ranger,
-        "Sorciere": Sorciere,
+        "Witch": Witch,
         "PlayerBase": PlayerBase,
     }
 
@@ -33,17 +33,17 @@ class PlayerFactory:
             raise ValueError(f"Unknown player type: {player_type!r}.")
 
         fields = (
-            "pv",
-            "max_pv",
+            "hp",
+            "max_hp",
             "move",
             "attack",
             "defense",
             "range",
             "posx",
             "posy",
-            "moveTotal",
-            "attackTotal",
-            "defenseTotal",
+            "move_total",
+            "attack_total",
+            "defense_total",
         )
         try:
             player_values: dict[str, Any] = {

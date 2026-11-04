@@ -40,7 +40,7 @@ class Witch(AbcPlayer):
             defense_total (int): The remaining defense point, including the base points and extra points.
         """
 
-        super().__init__(hp=hp, max_hp=max_hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy, move_total=move_total, attack_total=attack_total, defense_total=defense_total)
+        super().__init__(name="Witch", hp=hp, max_hp=max_hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy, move_total=move_total, attack_total=attack_total, defense_total=defense_total)
 
     def skill(self):
         """
