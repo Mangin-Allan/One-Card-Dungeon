@@ -4,7 +4,7 @@ from actions.RewardStatAction import RewardStatAction
 from interfaces.IAction import IAction
 from models.board.Map import Map
 from models.entities.AbcPlayer import AbcPlayer
-from tests.utils.create_map import sample_map
+from utils.create_map import sample_map
 
 
 @pytest.mark.parametrize(

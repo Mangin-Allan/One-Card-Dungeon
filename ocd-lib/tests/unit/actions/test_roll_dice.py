@@ -1,7 +1,7 @@
 
 from actions.DefinedRollDiceAction import DefinedRollDiceAction
 from actions.RollDiceAction import RollDiceAction
-from tests.utils.create_map import sample_map
+from utils.create_map import sample_map
 
 
 def test_defined_roll_dice():
