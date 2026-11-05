@@ -70,18 +70,61 @@ class GameManager:
         """
         Start the game on the first level.
         """
-        self.level = 0
-        self.board.createMap(self.level)
+        self.level = -1
+
+        while not self._gameOver() and not self._gameWin():
+            self.level += 1
+            self.board.createMap(self.level)
+            if self.board.current_map is None:
+                raise RuntimeError(f"Something whent wrong in createMap({self.level}) in Board")
+            
+            while not self._endLevel() and not self._gameOver():
+
+                # tour des joueurs
+                for gamer in self.gamers:
+                    gamer.rollDice().execute(self.board.current_map)
+                    gamer.selectDice().execute(self.board.current_map)
+                    while True:
+                        action = gamer.selectAction()
+                        if action is None:
+                            break
+                        action.execute(self.board.current_map)
+                
+                # tour des monstres
+                monster_dammage = self.monster_manager.attaque(self.board.current_map)
+                for index, dammage in enumerate(monster_dammage):
+                    player = self.board.current_map.players[index]
+                    self.player_manager.takeDamage(dammage,player.defense_total,player)
+                
+            
+        for gamer in self.gamers:
+            gamer.game_ended(self._gameWin(),self.level)
+                    
+
+
         # TODO: game loop (gamers' turns, then monsters' turn)
 
-    def _gameOver(self) -> None:
+    def _gameOver(self) -> bool:
         """
         End the game when the players lose.
         """
-        # TODO
+        return all(
+            player.hp == 0
+            for player in self.board.players
+        )
 
-    def _endLevel(self) -> None:
+    def _endLevel(self) -> bool:
         """
         End the current level when the players win.
         """
-        # TODO
+        if self.board.current_map is None:
+            return True
+        
+        return all(
+            monster.hp == 0
+            for monster in self.board.current_map.monsters
+        )
+
+    def _gameWin(self) -> bool:
+        return len(self.board.grids) == self.level
+        

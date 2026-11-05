@@ -236,6 +236,10 @@ class VerifManager(BaseModel):
 
         # --- 3. Évaluation comparative de chaque joueur présent ---
         for index, player in enumerate(map.players):
+            # cas où le joueur n'a plus de hp
+            if player.hp <= 0:
+                continue
+
             player_pos = (player.posx, player.posy)
 
             #le coût est celui du player i, puis voir si y a pas de mur niveau de la visé
