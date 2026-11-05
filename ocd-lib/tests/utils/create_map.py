@@ -34,15 +34,24 @@ def sample_player() -> AbcPlayer:
     """Fixture fournissant une Entity pour le player."""
     return PlayerBase(6,6,1,1,1,1,1,1,1,1,1)
 
+def sample_grid() -> Grid:
+    return Grid(sample_tiles(), sample_monster())
+
+def sample_grid_bis() -> Grid:
+    return Grid(sample_tiles_bis(), sample_monster())
+    
+
 
 def sample_map() -> Map:
     """Fixture fournissant la map."""
     return Map(
-        grid = Grid(sample_tiles(),sample_monster()),players=[sample_player(),sample_player()])
+        grid = sample_grid(),
+        players=[sample_player(),sample_player()]
+    )
 
 
 def sample_board() -> Board:
     return Board(
-        grids=[Grid(sample_tiles(),sample_monster()),Grid(sample_tiles_bis(),sample_monster())],
+        grids=[sample_grid(),sample_grid_bis()],
         players=[sample_player(),sample_player()]
     )
