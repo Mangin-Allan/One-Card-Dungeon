@@ -1,7 +1,8 @@
 import json
-from savers.GridSaver import GridSaver
-from utils.create_map import sample_grid, sample_grid_bis 
 from pathlib import Path
+
+from savers.GridSaver import GridSaver
+from utils.create_map import sample_grid, sample_grid_bis
 
 TEST_DATA_PATH = Path(__file__).parent / "grid.json"
 

@@ -1,7 +1,8 @@
 import json
-from pydantic import TypeAdapter
+
 from interfaces.ISaver import ISaver
 from models.board.Grid import Grid
+from pydantic import TypeAdapter
 
 
 class GridSaver(ISaver[list[Grid]]):

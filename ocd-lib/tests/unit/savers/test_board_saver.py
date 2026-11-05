@@ -1,7 +1,8 @@
 import json
+from pathlib import Path
+
 from savers.BoardSaver import BoardSaver
 from utils.create_map import sample_board
-from pathlib import Path
 
 TEST_DATA_PATH = Path(__file__).parent / "board.json"
 
