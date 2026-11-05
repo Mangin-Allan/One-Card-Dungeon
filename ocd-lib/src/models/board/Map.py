@@ -1,4 +1,6 @@
 
+from ctypes import ArgumentError
+
 from models.board.Grid import Grid
 from models.entities.AbcEntity import AbcEntity
 from models.entities.AbcPlayer import AbcPlayer
@@ -40,16 +42,18 @@ class Map(BaseModel):
             for col in range(len(grid.tiles[row])):
                 if(grid.tiles[row][col].spawn_monster):
                     monster: AbcEntity = grid.monster.model_copy()
-                    monster.posx = row
-                    monster.posy = col
+                    monster.posx = col
+                    monster.posy = row
                     self._monsters.append(monster)
-                elif(grid.tiles[row][col].spawn_player and len(players) != 0):
+                elif(grid.tiles[row][col].spawn_player and len(players) != player_number):
                     player: AbcPlayer = players[player_number]
                     player_number += 1
-                    player.posx = row
-                    player.posy = col
+                    player.posx = col
+                    player.posy = row
                     self._players.append(player)
-                    
+        
+        if len(self.players) != len(players):
+            raise ArgumentError("not enough player spawn tile")
 
 
     @computed_field

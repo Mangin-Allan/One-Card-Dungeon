@@ -88,12 +88,19 @@ class Board(BaseModel):
         Wipe the current map and replace it with the one of the level.
 
         Args:
-            level (int): The level of the map to create
+            level (int): The index/level of the map to create. It start at 0.
+        
+        Raises:
+            ValueError: If the grid index is unknown
         """
+        if not 0 <= level < len(self._grids):
+            raise ValueError(f"Unknown grid index: {level}.")
+        
         self._set_current_map_index(level)
         self._current_map = Map(self.grids[level], self._players) # type: ignore -> AbcPlayer est bien fille de AbcEntity
 
     def _set_current_map_index(self, level: int | None):
+        # ne charge pas la grile si pas none ?
         if level is not None and not 0 <= level < len(self._grids):
             raise ValueError(f"Unknown grid index: {level}.")
         self._current_map_index = level
