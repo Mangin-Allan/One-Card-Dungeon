@@ -17,4 +17,4 @@ class BoardSaver(ISaver[Board]):
             file.write(json)
 
     def serialise(self, data: Board) -> str:
-        return data.model_dump_json()
+        return data.model_dump_json(exclude={"current_map": True})

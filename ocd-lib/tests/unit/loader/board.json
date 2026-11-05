@@ -3,39 +3,39 @@
     {
       "tiles": [
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": true},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": true},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": true, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": true, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ]
       ],
       "monster": {
@@ -52,39 +52,39 @@
     {
       "tiles": [
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": true, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": true, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ],
         [
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": true, "spawnMonster": false, "spawnPlayer": true},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false},
-          {"walkable": false, "spawnMonster": false, "spawnPlayer": false}
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": true, "spawn_monster": false, "spawn_player": true},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false},
+          {"walkable": false, "spawn_monster": false, "spawn_player": false}
         ]
       ],
       "monster": {
@@ -113,7 +113,12 @@
       "move_total": 3,
       "attack_total": 4,
       "defense_total": 2,
-      "max_hp": 20
+      "max_hp": 20,
+      "dices": [
+        0,
+        0,
+        0
+      ]
     },
     {
       "hp": 15,
@@ -127,7 +132,12 @@
       "move_total": 4,
       "attack_total": 3,
       "defense_total": 1,
-      "max_hp": 15
+      "max_hp": 15,
+      "dices": [
+        0,
+        0,
+        0
+      ]
     }
   ]
 }
