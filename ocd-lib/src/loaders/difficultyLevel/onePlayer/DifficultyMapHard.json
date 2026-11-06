@@ -5,136 +5,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ]
       ],
@@ -154,136 +154,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           }
         ]
       ],
@@ -303,136 +303,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
-          }
-        ],
-        [
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          }
-        ],
-        [
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
+          }
+        ],
+        [
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": false,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          }
+        ],
+        [
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": true
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ]
       ],
@@ -452,136 +452,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           }
         ]
       ],
@@ -601,136 +601,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ]
       ],
@@ -750,136 +750,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           }
         ]
       ],
@@ -899,136 +899,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          }
-        ],
-        [
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          }
-        ],
-        [
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
+          }
+        ],
+        [
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": false,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": true,
+            "spawn_player": false
+          }
+        ],
+        [
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": true
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ]
       ],
@@ -1048,136 +1048,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           }
         ]
       ],
@@ -1197,136 +1197,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ]
       ],
@@ -1346,136 +1346,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           }
         ]
       ],
@@ -1495,136 +1495,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          }
-        ],
-        [
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
-          }
-        ],
-        [
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
-          },
-          {
-            "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
+          }
+        ],
+        [
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": false,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          }
+        ],
+        [
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": true
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
+          },
+          {
+            "walkable": true,
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ]
       ],
@@ -1644,136 +1644,136 @@
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": false,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": true,
-            "spawnPlayer": false
+            "spawn_monster": true,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           }
         ],
         [
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": false
+            "spawn_monster": false,
+            "spawn_player": false
           },
           {
             "walkable": true,
-            "spawnMonster": false,
-            "spawnPlayer": true
+            "spawn_monster": false,
+            "spawn_player": true
           }
         ]
       ],
