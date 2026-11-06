@@ -95,6 +95,12 @@ class GameManager:
                 for index, dammage in enumerate(monster_dammage):
                     player = self.board.current_map.players[index]
                     self.player_manager.takeDamage(dammage,player.defense_total,player)
+
+                for player in self.board.players:
+                    if player.hp > 0:
+                        continue
+                    self.board.players.remove(player)
+                    self.board.current_map.players.remove(player)
                 
             
         for gamer in self.gamers:
