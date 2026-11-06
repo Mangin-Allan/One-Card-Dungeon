@@ -1,0 +1,94 @@
+{
+    "grids": 
+    [
+        {
+            "tiles": [
+            [
+                {
+                "walkable": true,
+                "spawn_monster": false,
+                "spawn_player": true
+                },
+                {
+                "walkable": false,
+                "spawn_monster": false,
+                "spawn_player": false
+                }
+            ],
+            [
+                {
+                "walkable": true,
+                "spawn_monster": true,
+                "spawn_player": false
+                },
+                {
+                "walkable": true,
+                "spawn_monster": false,
+                "spawn_player": true
+                }
+            ]
+            ],
+            "monster": {
+            "hp": 6,
+            "move": 1,
+            "attack": 1,
+            "defense": 1,
+            "range": 1,
+            "posx": 0,
+            "posy": 0,
+            "name": "sample monster"
+            }
+        },
+        {
+            "tiles": [
+            [
+                {
+                "walkable": true,
+                "spawn_monster": false,
+                "spawn_player": true
+                },
+                {
+                "walkable": false,
+                "spawn_monster": false,
+                "spawn_player": false
+                }
+            ],
+            [
+                {
+                "walkable": true,
+                "spawn_monster": true,
+                "spawn_player": false
+                },
+                {
+                "walkable": true,
+                "spawn_monster": false,
+                "spawn_player": true
+                }
+            ],
+            [
+                {
+                "walkable": false,
+                "spawn_monster": false,
+                "spawn_player": false
+                },
+                {
+                "walkable": true,
+                "spawn_monster": false,
+                "spawn_player": true
+                }
+            ]
+            ],
+            "monster": {
+            "hp": 6,
+            "move": 1,
+            "attack": 1,
+            "defense": 1,
+            "range": 1,
+            "posx": 0,
+            "posy": 0,
+            "name": "sample monster"
+            }
+        }
+    ]
+    
+}

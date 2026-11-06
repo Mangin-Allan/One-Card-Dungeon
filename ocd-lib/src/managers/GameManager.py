@@ -38,7 +38,7 @@ class GameManager:
         gamers: list[IGamer],
         loader_new_game: ILoader[Board],
         loader_maps: ILoader[list[Grid]],
-        saver: ISaver,
+        saver: ISaver[Board],
         player_manager: PlayerManager,
         monster_manager: MonsterManager,
         grid_loader: GridLoader,

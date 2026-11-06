@@ -61,8 +61,8 @@ class GridLoader(ILoader[list[Grid]]):
                     tile_row.append(
                         Tile(
                             walkable=tile["walkable"],
-                            spawn_monster=tile["spawnMonster"],
-                            spawn_player=tile["spawnPlayer"],
+                            spawn_monster=tile["spawn_monster"],
+                            spawn_player=tile["spawn_player"],
                         )
                     )
                 tiles.append(tile_row)
