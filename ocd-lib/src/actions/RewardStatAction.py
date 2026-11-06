@@ -1,9 +1,9 @@
-from interfaces.IAction import IAction
+from interfaces.IRewardAction import IRewardAction
 from models.board.Map import Map
 from models.entities.AbcPlayer import AbcPlayer
 
 
-class RewardStatAction(IAction):
+class RewardStatAction(IRewardAction):
     """
     Reward the player by adding the selected amount to their stats.
 

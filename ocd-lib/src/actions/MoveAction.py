@@ -1,4 +1,5 @@
-from typing import Callable
+from collections.abc import Callable
+
 from interfaces.IAction import IAction
 from managers.VerifManager import VerifManager
 from models.board.Map import Map

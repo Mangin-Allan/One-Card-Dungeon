@@ -1,9 +1,7 @@
-from actions.AttackAction import AttackAction
-from utils.create_map import close_player_map, far_player_map
-from pytest_mock import MockerFixture
 import pytest
-
-
+from actions.AttackAction import AttackAction
+from pytest_mock import MockerFixture
+from utils.create_map import close_player_map, far_player_map
 
 
 def test_nominal(mocker: MockerFixture):

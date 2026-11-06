@@ -2,6 +2,9 @@ from pytest_mock import MockerFixture
 from actions.MoveAction import MoveAction
 from utils.create_map import close_player_map, far_player_map
 import pytest
+from pytest_mock import MockerFixture
+from utils.create_map import close_player_map, far_player_map
+
 
 def test_nominal(mocker: MockerFixture):
     map = far_player_map()

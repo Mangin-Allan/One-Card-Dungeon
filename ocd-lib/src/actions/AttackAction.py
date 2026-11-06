@@ -1,4 +1,4 @@
-from typing import Callable
+from collections.abc import Callable
 
 from interfaces.IAction import IAction
 from managers.MonsterManager import MonsterManager

@@ -1,10 +1,10 @@
 from ctypes import ArgumentError
 
-from interfaces.IAction import IAction
+from interfaces.IAssigneDiceAction import IAssigneDiceAction
 from models.board.Map import Map
 
 
-class AssigneDice(IAction):
+class AssigneDice(IAssigneDiceAction):
     def __init__(self, player: int, move_dice_index: int, attack_dice_index: int, defense_dice_index: int):
         if move_dice_index < 0 or move_dice_index > 2:
             raise ArgumentError("Index for move should be betwin 0 and 2")
