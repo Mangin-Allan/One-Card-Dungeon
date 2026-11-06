@@ -11,6 +11,8 @@ class IGamer(ABC):
         None
 
     Methods:
+        game_ended(self, win: bool) -> None:
+            Notify when the game ended.
         selectReward(self) -> IAction:
             Choose the reward to take.
         selectAction(self) -> IAction:
@@ -21,22 +23,35 @@ class IGamer(ABC):
             Roll the dice.
     """
 
+
+    @abstractmethod
+    def game_ended(self, win: bool, level: int) -> None:
+        """
+        Notify when the game ended.
+
+        Args:
+            win (bool): If the game is won.
+            level (int): The level where the game ended.
+        """
+
     @abstractmethod
     def selectReward(self) -> IAction:
         """
         Choose the reward to take.
+        It also tell that the level in ended.
 
         Returns:
             IAction: The action of the chosen reward.
         """
 
     @abstractmethod
-    def selectAction(self) -> IAction:
+    def selectAction(self) -> IAction | None:
         """
         Choose the action to play.
 
         Returns:
             IAction: The chosen action.
+            None: When to stop choosing actions;
         """
 
     @abstractmethod
