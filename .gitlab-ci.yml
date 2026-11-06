@@ -33,7 +33,7 @@ ocb-lib_run_tests:
   extends: .python-job
   stage: test
   script:
-    - pip install pytest pytest-cov
+    - pip install pytest pytest-cov pytest-mock
     - pytest ocd-lib/tests --cov=ocd-lib/src --cov-report=term-missing --cov-report=xml:ocd-lib/coverage.xml
   artifacts:
     reports:
