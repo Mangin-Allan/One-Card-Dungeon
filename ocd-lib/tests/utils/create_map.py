@@ -27,12 +27,12 @@ def sample_tiles_bis():
 
 def sample_monster() -> AbcEntity:
     """Fixture fournissant une Entity pour le monstre."""
-    return Monster(6,1,1,1,1,0,0,"sample monster")
+    return Monster(6,2,1,1,2,0,0,"sample monster")
 
 
 def sample_player() -> AbcPlayer:
     """Fixture fournissant une Entity pour le player."""
-    return PlayerBase(6,6,1,1,1,1,1,1,1,1,1)
+    return PlayerBase(6,6,2,1,1,2,0,0,2,1,1)
 
 def sample_grid() -> Grid:
     return Grid(sample_tiles(), sample_monster())
@@ -54,4 +54,26 @@ def sample_board() -> Board:
     return Board(
         grids=[sample_grid(),sample_grid_bis()],
         players=[sample_player(),sample_player()]
+    )
+
+def close_player_map():
+    return Map(
+        grid=Grid(
+            [[Tile(True,True,False),Tile(True,False,True)],
+             [Tile(False,False,False),Tile(False,False,False)]],
+            sample_monster()
+        ),
+        players=[sample_player()]
+    )
+
+
+def far_player_map():
+    return Map(
+        grid=Grid(
+            [[Tile(True,True,False),Tile(True,False,False),Tile(True,False,True)],
+             [Tile(False,False,False),Tile(True,False,False),Tile(True,False,False)],
+             [Tile(False,False,False),Tile(False,False,False),Tile(True,False,False)]],
+            sample_monster()
+        ),
+        players=[sample_player()]
     )

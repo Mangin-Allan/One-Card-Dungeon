@@ -30,10 +30,10 @@
             ],
             "monster": {
             "hp": 6,
-            "move": 1,
+            "move": 2,
             "attack": 1,
             "defense": 1,
-            "range": 1,
+            "range": 2,
             "posx": 0,
             "posy": 0,
             "name": "sample monster"
@@ -80,10 +80,10 @@
             ],
             "monster": {
             "hp": 6,
-            "move": 1,
+            "move": 2,
             "attack": 1,
             "defense": 1,
-            "range": 1,
+            "range": 2,
             "posx": 0,
             "posy": 0,
             "name": "sample monster"
