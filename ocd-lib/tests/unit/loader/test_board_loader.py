@@ -1,5 +1,7 @@
+import json
 from pathlib import Path
 
+import pytest
 from loaders.BoardLoader import BoardLoader
 
 TEST_DATA_PATH = Path(__file__).parent / "board.json"
@@ -15,3 +17,37 @@ def test_loads_board_and_reuses_grid_loader():
     assert len(board.players) == 2
     assert board.players[0].name == "Barbarian"
     assert board.players[1].name == "Ranger"
+
+
+def write_board(tmp_path: Path, **changes: object) -> str:
+    data = json.loads(TEST_DATA_PATH.read_text(encoding="utf-8"))
+    data.update(changes)
+    path = tmp_path / "board.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+def test_rejects_a_file_that_is_not_an_object(tmp_path: Path):
+    path = tmp_path / "list.json"
+    path.write_text("[]", encoding="utf-8")
+
+    with pytest.raises(TypeError):
+        BoardLoader().load(str(path))
+
+
+@pytest.mark.parametrize("players", [None, {}, "Barbarian"])
+def test_rejects_players_that_are_not_a_list(tmp_path: Path, players: object):
+    with pytest.raises(TypeError):
+        BoardLoader().load(write_board(tmp_path, players=players))
+
+
+@pytest.mark.parametrize("index", ["0", 1.5, True, []])
+def test_rejects_a_current_map_index_that_is_not_an_integer(tmp_path: Path, index: object):
+    with pytest.raises(TypeError):
+        BoardLoader().load(write_board(tmp_path, current_map_index=index))
+
+
+def test_accepts_a_board_without_current_map(tmp_path: Path):
+    board = BoardLoader().load(write_board(tmp_path, current_map_index=None))
+
+    assert board.current_map_index is None

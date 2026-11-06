@@ -61,7 +61,7 @@ class VerifManager(BaseModel):
         # --- 3. Traçage du rayon case par case ---
         while True:
             # Si la case actuelle n'est pas traversable (ex: mur), le rayon est bloqué
-            if not tiles[current_x][current_y].walkable:
+            if not tiles[current_y][current_x].walkable:
                 return False
             
             # Si le rayon atteint la cible sans encombre, la vue est dégagée
@@ -125,7 +125,7 @@ class VerifManager(BaseModel):
         tiles = map.grid.tiles
 
         # --- 1. Sécurité : Vérification du respect des limites de la grille ---
-        if not (0 <= new_x < len(tiles) and 0 <= new_y < len(tiles[0])):
+        if not (0 <= new_x < len(tiles[0]) and 0 <= new_y < len(tiles)):
             return False
 
         # --- 2. Calcul du coût de déplacement vers la cible ---
@@ -149,7 +149,7 @@ class VerifManager(BaseModel):
 
         return (
             distance <= available_move
-            and tiles[new_x][new_y].walkable
+            and tiles[new_y][new_x].walkable
             and not occupied
         )
 
@@ -172,7 +172,7 @@ class VerifManager(BaseModel):
         """
         # --- 1. Initialisation de la carte et des structures Dijkstra ---
         tiles = map.grid.tiles
-        width, height = len(tiles), len(tiles[0])
+        width, height = len(tiles[0]), len(tiles)
 
         # File de priorité (heapq) : éléments sous la forme (coût_cumulé, x, y)
         pq: list[tuple[int, int, int]] = [(0, start_x, start_y)]
@@ -199,7 +199,7 @@ class VerifManager(BaseModel):
                 nx, ny = x + dx, y + dy
 
                 # Contrôle que le voisin est dans la carte et traversable
-                if 0 <= nx < width and 0 <= ny < height and tiles[nx][ny].walkable:
+                if 0 <= nx < width and 0 <= ny < height and tiles[ny][nx].walkable:
                     new_cost = current_cost + move_cost
                         
                     # Mise à jour si un chemin plus économique est découvert
@@ -243,6 +243,9 @@ class VerifManager(BaseModel):
             player_pos = (player.posx, player.posy)
 
             #le coût est celui du player i, puis voir si y a pas de mur niveau de la visé
+            # un joueur muré (hors du chemin du monstre) ne peut pas être ciblé
+            if player_pos not in path_costs:
+                continue
             cost = path_costs[player_pos]
             los = VerifManager.has_line_of_sight(entity, player, map)
 

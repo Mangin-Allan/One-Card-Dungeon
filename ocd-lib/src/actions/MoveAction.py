@@ -3,7 +3,7 @@ from managers.VerifManager import VerifManager
 from models.board.Map import Map
 
 
-class MoveAcion(IAction):
+class MoveAction(IAction):
     """
     Move the player to a new tile.
 
@@ -39,7 +39,7 @@ class MoveAcion(IAction):
         player = map.players[self.player]
 
         # TODO: à changer, la méthode de vérif ne prends pas compte de move_total
-        if not VerifManager.is_valid_movement(player,self.new_x,self.new_x,map):
+        if not VerifManager.is_valid_movement(player,self.new_x,self.new_y,map):
             return
         
         player.posx = self.new_x

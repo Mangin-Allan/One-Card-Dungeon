@@ -42,9 +42,15 @@ class MonsterManager(EntityManager):
         degats_par_joueur = [0] * len(map_actuelle.players)
 
         for monstre in map_actuelle.monsters:
-            
+            # un monstre mort n'attaque pas
+            if monstre.hp <= 0:
+                continue
+
             # 1. La on identifie le joueur le plus proche du monstre selectionné, (random si les deux joueurs sont a la meme longueur)
             id_joueur_cible = VerifManager.more_close_player(monstre, map_actuelle)
+            # plus aucun joueur vivant et atteignable : rien à attaquer
+            if id_joueur_cible == -1:
+                continue
             joueur_cible = map_actuelle.players[id_joueur_cible]
             
             # 2. la c'est le isrange de verifmanager pour voir si le monstre selectionné est a porté du joueur selectionné
