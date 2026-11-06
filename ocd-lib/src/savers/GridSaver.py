@@ -9,7 +9,7 @@ class GridSaver(ISaver[list[Grid]]):
     def save(self, file_path: str, data: list[Grid]) -> None:
         json = self.serialise(data)
         
-        with open(file_path, encoding="utf-8") as file:
+        with open(file_path, "w", encoding="utf-8") as file:
             file.write(json)
 
     def serialise(self, data: list[Grid]) -> str:

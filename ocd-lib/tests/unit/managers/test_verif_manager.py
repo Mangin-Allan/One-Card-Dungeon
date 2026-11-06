@@ -108,7 +108,7 @@ def test_is_in_range_rejects_distance_greater_than_entity_range(
 
 def test_is_in_range_rejects_blocked_line_of_sight(verif_manager: VerifManager):
     game_map = create_map(entity_range=4)
-    game_map.grid.tiles[2][1] = Tile(
+    game_map.grid.tiles[1][2] = Tile(
         walkable=False, spawn_monster=False, spawn_player=False
     )
     entity1 = game_map.monsters[0]
@@ -163,7 +163,7 @@ def test_is_valid_movement_uses_player_move_total(verif_manager: VerifManager):
 
 def test_is_valid_movement_rejects_non_walkable_target_tile(verif_manager: VerifManager):
     game_map = create_map()
-    game_map.grid.tiles[2][1] = Tile(
+    game_map.grid.tiles[1][2] = Tile(
         walkable=False, spawn_monster=False, spawn_player=False
     )
     entity = game_map.monsters[0]

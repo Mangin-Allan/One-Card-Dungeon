@@ -96,7 +96,7 @@ class GameManager:
                     player = self.board.current_map.players[index]
                     self.player_manager.takeDamage(dammage,player.defense_total,player)
 
-                for player in self.board.players:
+                for player in list(self.board.players):
                     if player.hp > 0:
                         continue
                     self.board.players.remove(player)
@@ -115,7 +115,7 @@ class GameManager:
         End the game when the players lose.
         """
         return all(
-            player.hp == 0
+            player.hp <= 0
             for player in self.board.players
         )
 
@@ -127,10 +127,13 @@ class GameManager:
             return True
         
         return all(
-            monster.hp == 0
+            monster.hp <= 0
             for monster in self.board.current_map.monsters
         )
 
     def _gameWin(self) -> bool:
-        return len(self.board.grids) == self.level
+        """
+        The game is won when the last level is cleared.
+        """
+        return self.level == len(self.board.grids) - 1 and self._endLevel()
         

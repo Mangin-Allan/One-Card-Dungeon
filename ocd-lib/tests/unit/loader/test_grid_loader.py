@@ -10,6 +10,9 @@ INVALID_GRID_DATA: list[object] = [
     {"grids": {}},
     {"grids": [None]},
     {"grids": [{"tiles": []}]},
+    [],
+    {"grids": [{"tiles": [3], "monster": {}}]},
+    {"grids": [{"tiles": [[3]], "monster": {}}]},
 ]
 
 
