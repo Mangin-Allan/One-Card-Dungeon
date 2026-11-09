@@ -1,3 +1,4 @@
+from interfaces.IActionError import IActionError
 from interfaces.IGamer import IGamer
 from interfaces.ILoader import ILoader
 from interfaces.ISaver import ISaver
@@ -82,13 +83,24 @@ class GameManager:
 
                 # tour des joueurs
                 for gamer in self.gamers:
-                    gamer.rollDice().execute(self.board.current_map)
-                    gamer.selectDice().execute(self.board.current_map)
                     while True:
-                        action = gamer.selectAction()
-                        if action is None:
+                        try:
+                            gamer.rollDice().execute(self.board.current_map)
+                            gamer.selectDice().execute(self.board.current_map)
+                        except IActionError as e:
+                            gamer.action_error(e)
+                        else:
                             break
-                        action.execute(self.board.current_map)
+                    
+
+                    while True:
+                        try:
+                            action = gamer.selectAction()
+                            if action is None:
+                                break
+                            action.execute(self.board.current_map)
+                        except IActionError as e:
+                            gamer.action_error(e)
                 
                 # tour des monstres
                 monster_dammage = self.monster_manager.attaque(self.board.current_map)

@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 
 
-class IActionError(ABC):
+class IActionError(ABC,Exception):
     """
     An interface that represent the errors that ocures in the action execution.
 
