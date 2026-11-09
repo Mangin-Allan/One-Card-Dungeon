@@ -13,6 +13,8 @@ def test_saver():
     with open(TEST_DATA_PATH) as file:
         attended_json = file.read()
 
-    assert json.loads(receved_json) == json.loads(attended_json)
+    a = json.loads(receved_json) 
+    b = json.loads(attended_json)
+    assert a == b
 
 

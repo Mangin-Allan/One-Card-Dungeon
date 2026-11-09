@@ -1,35 +1,74 @@
+import pytest
+from actions.errors.MoveNotValid import MoveNotValid
+from actions.errors.PlayerNotExiste import PlayerNotExiste
 from actions.MoveAction import MoveAction
-from utils.ascii_map import ascii_map, make_player
+from models.board.Map import Map
+from models.entities.AbcPlayer import AbcPlayer
+from utils.create_map import close_player_map, far_player_map
 
 
-def make_map():
-    player = make_player()
-    player.move_total = 10  # type: ignore
-    return ascii_map(["P......", "......."], [player])
+def test_nominal() -> None:
+    map: Map = far_player_map()
+    player: AbcPlayer = map.players[0]
+
+    action: MoveAction = MoveAction(0, 2, 1)
+    action.execute(map)
+
+    assert player.posx == 2
+    assert player.posy == 1
 
 
-def test_move_action_moves_the_player_to_the_given_column_and_row():
-    game_map = make_map()
+@pytest.mark.parametrize(
+    ("index"),
+    [10, -1],
+)
+def test_error_player_not_in_list(index: int) -> None:
+    map: Map = far_player_map()
 
-    MoveAction(0, 3, 1).execute(game_map)
-
-    player = game_map.players[0]
-    assert (player.posx, player.posy) == (3, 1)
-
-
-def test_move_action_checks_the_row_too():
-    game_map = make_map()
-
-    MoveAction(0, 3, 5).execute(game_map)  # row 5 does not exist
-
-    player = game_map.players[0]
-    assert (player.posx, player.posy) == (0, 0)
+    with pytest.raises(PlayerNotExiste) as error:
+        MoveAction(index, 1, 2).execute(map)
+    assert error.value.get_info() == f"Player {index} not in list"
 
 
-def test_move_action_ignores_an_invalid_move():
-    game_map = make_map()
+def test_error_move_out_bound() -> None:
+    map: Map = far_player_map()
+    player: AbcPlayer = map.players[0]
 
-    MoveAction(0, 9, 0).execute(game_map)  # past the last column
+    with pytest.raises(MoveNotValid) as error:
+        MoveAction(0, 3, 1).execute(map)
+    assert error.value.get_info() == "Move of player 0 to (3,1) not valid"
+    assert player.posx == 2
+    assert player.posy == 0
 
-    player = game_map.players[0]
-    assert (player.posx, player.posy) == (0, 0)
+
+def test_error_not_enough_move() -> None:
+    map: Map = far_player_map()
+    player: AbcPlayer = map.players[0]
+
+    with pytest.raises(MoveNotValid) as error:
+        MoveAction(0, 2, 2).execute(map)
+    assert error.value.get_info() == "Move of player 0 to (2,2) not valid"
+    assert player.posx == 2
+    assert player.posy == 0
+
+
+def test_error_move_to_wall() -> None:
+    map: Map = close_player_map()
+    player: AbcPlayer = map.players[0]
+
+    with pytest.raises(MoveNotValid) as error:
+        MoveAction(0, 1, 1).execute(map)
+    assert error.value.get_info() == "Move of player 0 to (1,1) not valid"
+    assert player.posx == 1
+    assert player.posy == 0
+
+
+def test_error_move_to_monster() -> None:
+    map: Map = close_player_map()
+    player: AbcPlayer = map.players[0]
+
+    with pytest.raises(MoveNotValid) as error:
+        MoveAction(0, 0, 0).execute(map)
+    assert error.value.get_info() == "Move of player 0 to (0,0) not valid"
+    assert player.posx == 1
+    assert player.posy == 0

@@ -1,6 +1,10 @@
 from abc import ABC, abstractmethod
 
 from interfaces.IAction import IAction
+from interfaces.IActionError import IActionError
+from interfaces.IAssigneDiceAction import IAssigneDiceAction
+from interfaces.IRewardAction import IRewardAction
+from interfaces.IRollDiceAction import IRollDiceAction
 
 
 class IGamer(ABC):
@@ -23,6 +27,14 @@ class IGamer(ABC):
             Roll the dice.
     """
 
+    @abstractmethod
+    def action_error(self, error: IActionError) -> None:
+        """
+        Notify when an error occure in the action execution.
+
+        Args:
+            error (IActionError): The error that occurred.
+        """
 
     @abstractmethod
     def game_ended(self, win: bool, level: int) -> None:
@@ -35,7 +47,7 @@ class IGamer(ABC):
         """
 
     @abstractmethod
-    def selectReward(self) -> IAction:
+    def selectReward(self) -> IRewardAction:
         """
         Choose the reward to take.
         It also tell that the level in ended.
@@ -55,7 +67,7 @@ class IGamer(ABC):
         """
 
     @abstractmethod
-    def selectDice(self) -> IAction:
+    def selectDice(self) -> IAssigneDiceAction:
         """
         Choose the dice to use.
 
@@ -64,7 +76,7 @@ class IGamer(ABC):
         """
 
     @abstractmethod
-    def rollDice(self) -> IAction:
+    def rollDice(self) -> IRollDiceAction:
         """
         Roll the dice.
 

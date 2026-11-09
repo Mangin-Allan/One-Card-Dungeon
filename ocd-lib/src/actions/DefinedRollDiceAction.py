@@ -1,8 +1,8 @@
-from interfaces.IAction import IAction
+from interfaces.IRollDiceAction import IRollDiceAction
 from models.board.Map import Map
 
 
-class DefinedRollDiceAction(IAction):
+class DefinedRollDiceAction(IRollDiceAction):
     """
     Roll the dice to a defined value for a player.
 

@@ -1,3 +1,5 @@
+from actions.errors.MoveNotValid import MoveNotValid
+from actions.errors.PlayerNotExiste import PlayerNotExiste
 from interfaces.IAction import IAction
 from managers.VerifManager import VerifManager
 from models.board.Map import Map
@@ -10,37 +12,44 @@ class MoveAction(IAction):
     Attributes:
         player (int): The index of the player to move.
         new_x (int): The x axis of the new tile.
-        new_y (int): The y axix of the new tile.
-
+        new_y (int): The y axis of the new tile.
     Methods:
         execute(self, map: Map) -> None:
-            Apply the modification to the map.    
+            Apply the modification to the map.
     """
-    def __init__(self, player: int, new_x: int, new_y: int):
+    def __init__(
+        self,
+        player: int,
+        new_x: int,
+        new_y: int,
+    ):
         """
-        Create an action that will verify is the request is valid, then move the player.
+        Create an action that validates the request, then moves the player.
 
         Args:
             player (int): The index of the player to move.
             new_x (int): The x axis of the new tile.
-            new_y (int): The y axix of the new tile.
+            new_y (int): The y axis of the new tile.
         """
         self.player = player
         self.new_x = new_x
         self.new_y = new_y
-    
+
     def execute(self, map: Map) -> None:
         """
-        Apply the modification to the map.
+        Apply the movement to the map or raise the first validation error.
 
         Args:
             map (Map): The map on which to apply the modifications.
         """
+
+        if self.player < 0 or self.player >= len(map.players):
+            raise PlayerNotExiste(self.player)
+
         player = map.players[self.player]
 
-        # TODO: à changer, la méthode de vérif ne prends pas compte de move_total
-        if not VerifManager.is_valid_movement(player,self.new_x,self.new_y,map):
-            return
-        
+        if not VerifManager.is_valid_movement(player, self.new_x, self.new_y, map):
+            raise MoveNotValid(self.player, self.new_x, self.new_y)
+
         player.posx = self.new_x
         player.posy = self.new_y

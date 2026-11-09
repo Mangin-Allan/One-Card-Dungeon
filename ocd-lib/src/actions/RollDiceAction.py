@@ -1,10 +1,10 @@
 from random import randint
 
-from interfaces.IAction import IAction
+from interfaces.IRollDiceAction import IRollDiceAction
 from models.board.Map import Map
 
 
-class RollDiceAction(IAction):
+class RollDiceAction(IRollDiceAction):
     """
     Roll the dice to a random value for a player.
 

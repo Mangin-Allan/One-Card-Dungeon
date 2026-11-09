@@ -1,4 +1,5 @@
 from interfaces.IAction import IAction
+from interfaces.IActionError import IActionError
 from interfaces.IGamer import IGamer
 from loaders.BoardLoader import BoardLoader
 from loaders.GridLoader import GridLoader
@@ -26,6 +27,19 @@ class KillMonsters(IAction):
             monster.hp = 0
 
 
+class TestActionError(IActionError):
+    def get_info(self) -> str:
+        return "test action error"
+
+
+class FailingAction(IAction):
+    def __init__(self, error: IActionError):
+        self.error = error
+
+    def execute(self, map: Map) -> None:
+        raise self.error
+
+
 class FakeGamer(IGamer):
     """A gamer that plays `actions` once per turn, then stops."""
 
@@ -33,6 +47,7 @@ class FakeGamer(IGamer):
         self.actions = actions or []
         self.pending: list[IAction] = list(self.actions)
         self.ended: list[tuple[bool, int]] = []
+        self.errors: list[IActionError] = []
 
     def game_ended(self, win: bool, level: int) -> None:
         self.ended.append((win, level))
@@ -51,6 +66,9 @@ class FakeGamer(IGamer):
 
     def rollDice(self) -> IAction:
         return NoAction()
+    
+    def action_error(self, error: IActionError) -> None:
+        self.errors.append(error)
 
 
 def make_manager(mocker: MockerFixture, grids: list[list[str]], gamer: FakeGamer, player_hp: int = 3, monster_attack: int = 5) -> GameManager:
@@ -153,6 +171,16 @@ def test_start_game_plays_the_actions_chosen_by_the_gamer(mocker: MockerFixture)
     manager.startGame()
 
     assert recorder.maps == [manager.board.current_map]
+
+
+def test_start_game_relays_action_errors_to_the_gamer(mocker: MockerFixture):
+    error = TestActionError()
+    gamer = FakeGamer([FailingAction(error)])
+    manager = make_manager(mocker, [LOSE_GRID], gamer, player_hp=3, monster_attack=5)
+
+    manager.startGame()
+
+    assert gamer.errors == [error]
 
 
 def test_start_game_is_won_when_the_last_level_is_cleared(mocker: MockerFixture):

@@ -1,8 +1,8 @@
-from interfaces.IAction import IAction
+from interfaces.IRewardAction import IRewardAction
 from models.board.Map import Map
 
 
-class RewardHpAction(IAction):
+class RewardHpAction(IRewardAction):
     """
     Reward the player by filling up their hp.
 

@@ -1,0 +1,11 @@
+from interfaces.IActionError import IActionError
+
+
+class PlayerNotAlive(IActionError):
+
+    def __init__(self, player: int) -> None:
+        super().__init__()
+        self.player = player
+
+    def get_info(self) -> str:
+        return f"Player {self.player} is not alive anymore"
