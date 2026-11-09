@@ -1,9 +1,9 @@
 from typing import cast
 
 import pytest
-from actions.MoveAction import MoveAction
 from actions.errors.MoveNotValid import MoveNotValid
 from actions.errors.PlayerNotExiste import PlayerNotExiste
+from actions.MoveAction import MoveAction
 from interfaces.IActionError import IActionError
 from models.board.Map import Map
 from models.entities.AbcPlayer import AbcPlayer

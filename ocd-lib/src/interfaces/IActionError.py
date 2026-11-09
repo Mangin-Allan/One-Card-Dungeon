@@ -18,4 +18,3 @@ class IActionError(ABC):
         Returns:
             str: information about the error.
         """
-        pass
