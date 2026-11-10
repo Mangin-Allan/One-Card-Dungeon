@@ -8,8 +8,8 @@ from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.PlayerManager import PlayerManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Map import Map
-from pytest_mock import MockerFixture
 from ocd_lib.savers.BoardSaver import BoardSaver
+from pytest_mock import MockerFixture
 from utils.ascii_map import make_grid, make_monster, make_player
 
 LOSE_GRID = ["PM.", "...", "..."]  # the monster is next to the player

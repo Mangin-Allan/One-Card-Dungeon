@@ -17,6 +17,7 @@ cache:
     - source venv/bin/activate
     - pip install --upgrade pip
     - pip install -r packages.txt
+    - pip install -e ./ocd_lib
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -26,7 +27,7 @@ ocb-lib_fast_lint:
   stage: lint
   script:
     - pip install ruff
-    - ruff check ocd-lib/
+    - ruff check ocd_lib/
   when: always
 
 ocb-lib_run_tests:
@@ -34,14 +35,14 @@ ocb-lib_run_tests:
   stage: test
   script:
     - pip install pytest pytest-cov pytest-mock
-    - pytest ocd-lib/tests --cov=ocd-lib/src --cov-report=term-missing --cov-report=xml:ocd-lib/coverage.xml
+    - pytest ocd_lib/tests --cov=ocd_lib --cov-report=term-missing --cov-report=xml:ocd_lib/coverage.xml
   artifacts:
     reports:
       coverage_report:
         coverage_format: cobertura
-        path: ocd-lib/coverage.xml
+        path: ocd_lib/coverage.xml
     paths:
-      - ocd-lib/coverage.xml
+      - ocd_lib/coverage.xml
     expire_in: 30 days
   when : always
 
