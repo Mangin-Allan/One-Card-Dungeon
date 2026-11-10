@@ -10,13 +10,14 @@ from pygame.surface import Surface
 class EntitySurface(Surface):
     """A surface that represents an entity in the game."""
 
-    def __init__(self, entity: AbcEntity) -> None:
+    def __init__(self, entity: AbcEntity, liste: list[pygame.Rect]) -> None:
         image = self._get_image(entity)
 
         super().__init__(image.get_size(), image.get_flags())
         self._entity = entity
         self._entity.add_change_listener(self.redraw)
         self._draw(image)
+        self.liste = liste
 
     @property
     def entity(self) -> AbcEntity:
@@ -27,6 +28,7 @@ class EntitySurface(Surface):
         """Redraw the surface using the current state of its entity."""
         image = self._get_image(self._entity)
         self._draw(image)
+        self.liste.append(self.get_rect())
 
     @staticmethod
     def _get_image(entity: AbcEntity) -> Surface:

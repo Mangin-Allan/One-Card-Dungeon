@@ -34,20 +34,26 @@ class RandomMapDisplayTest:
         game_map = Map(grids[level_index], [])
 
         pygame.init()
-        AssetManager.initialize(self.ASSETS_DIRECTORY)
-        map_surface = MapSurface(game_map, level)
+        AssetManager.instance(self.ASSETS_DIRECTORY)
+        changed: list[pygame.Rect] = []
+        map_surface = MapSurface(game_map, level, changed)
         window = pygame.display.set_mode(map_surface.get_size())
         pygame.display.set_caption(f"Niveau {level}")
 
         running = True
+        map_surface.draw()
+        window.blit(map_surface, (0, 0))
+        pygame.display.flip()
         while running:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
 
-            map_surface.draw()
-            window.blit(map_surface, (0, 0))
-            pygame.display.flip()
+            changed = map_surface.draw_changed()
+            for rect in changed:
+                window.blit(map_surface, rect, rect)
+            if changed:
+                pygame.display.update(changed)
 
         pygame.quit()
 

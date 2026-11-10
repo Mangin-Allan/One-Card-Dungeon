@@ -15,31 +15,28 @@ class AssetManager:
         {".bmp", ".jpg", ".jpeg", ".png", ".webp"}
     )
 
-    def __init__(self, assets_directory: str | Path) -> None:
+    def _initialize(self, assets_directory: str | Path) -> None:
         self._assets_directory = Path(assets_directory)
         self._assets: dict[str, Surface] = {}
         self._loaded = False
 
+
     @classmethod
-    def initialize(cls, assets_directory: str | Path) -> "AssetManager":
-        """Create the shared manager and load assets from ``assets_directory``."""
-        directory = Path(assets_directory)
+    def instance(cls, assets_directory: str | Path | None = None) -> "AssetManager":
+        """Return the singleton, initializing it when necessary."""
         if cls._instance is None:
+            if assets_directory is None:
+                raise ValueError("AssetManager must be initialized with a directory.")
             cls._instance = super().__new__(cls)
-            cls._instance.__init__(directory)
-        elif cls._instance._assets_directory != directory:
+            cls._instance._initialize(assets_directory)
+            cls._instance.load()
+        elif (
+            assets_directory is not None
+            and cls._instance._assets_directory != Path(assets_directory)
+        ):
             raise ValueError(
                 "AssetManager is already configured with another directory."
             )
-
-        cls._instance.load()
-        return cls._instance
-
-    @classmethod
-    def instance(cls) -> "AssetManager":
-        """Return the initialized application-wide manager."""
-        if cls._instance is None:
-            raise RuntimeError("AssetManager must be initialized before use.")
         return cls._instance
 
     def load(self) -> None:
