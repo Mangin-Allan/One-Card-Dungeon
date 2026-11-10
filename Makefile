@@ -3,7 +3,7 @@ VENV = .venv
 PYTHON = $(VENV)/bin/python
 PIP = $(VENV)/bin/pip
 
-.PHONY: all setup install-library clean
+.PHONY: all setup install-library clean demo-end-game
 
 # Règle par défaut
 all: setup
@@ -31,3 +31,7 @@ install-library: $(VENV)/bin/activate
 clean:
 	@echo "Suppression de l'environnement virtuel..."
 	rm -rf $(VENV)
+
+# Démo de la popup Victoire / Défaite (make demo-end-game WIN=0 pour la défaite)
+demo-end-game: $(VENV)/bin/activate
+	PYTHONPATH=ocd_app/src $(PYTHON) -m ocd_app.demo_end_game $(if $(filter 0,$(WIN)),defeat,victory)
