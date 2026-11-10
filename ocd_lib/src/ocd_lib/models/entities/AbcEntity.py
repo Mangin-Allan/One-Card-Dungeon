@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 
 from pydantic import BaseModel, PrivateAttr, computed_field
 
@@ -28,6 +29,20 @@ class AbcEntity(ABC,BaseModel):
     _range: int = PrivateAttr()
     _posx: int = PrivateAttr()
     _posy: int = PrivateAttr()
+    _change_listeners: list[Callable[[], None]] = PrivateAttr(default_factory=list)
+
+    def add_change_listener(self, listener: Callable[[], None]) -> None:
+        """Register a callback called after one of the entity values changes."""
+        self._change_listeners.append(listener)
+
+    def remove_change_listener(self, listener: Callable[[], None]) -> None:
+        """Unregister a previously registered change callback."""
+        if listener in self._change_listeners:
+            self._change_listeners.remove(listener)
+
+    def _notify_change(self) -> None:
+        for listener in tuple(self._change_listeners):
+            listener()
     
 
     @abstractmethod
@@ -70,6 +85,7 @@ class AbcEntity(ABC,BaseModel):
     @hp.setter
     def hp(self, valeur: int):
         self._hp = valeur
+        self._notify_change()
     
     @computed_field
     @property
@@ -85,6 +101,7 @@ class AbcEntity(ABC,BaseModel):
     @move.setter
     def move(self, valeur : int):
         self._move = valeur
+        self._notify_change()
 
     @computed_field
     @property
@@ -100,6 +117,7 @@ class AbcEntity(ABC,BaseModel):
     @attack.setter
     def attack(self, valeur : int):
         self._attack = valeur
+        self._notify_change()
 
     @computed_field
     @property
@@ -115,6 +133,7 @@ class AbcEntity(ABC,BaseModel):
     @defense.setter
     def defense(self, valeur: int):
         self._defense = valeur
+        self._notify_change()
 
     @computed_field
     @property
@@ -130,6 +149,7 @@ class AbcEntity(ABC,BaseModel):
     @range.setter
     def range(self, valeur: int):
         self._range = valeur
+        self._notify_change()
     
     @computed_field
     @property
@@ -145,6 +165,7 @@ class AbcEntity(ABC,BaseModel):
     @posx.setter
     def posx(self, valeur: int):
         self._posx = valeur
+        self._notify_change()
     
     @computed_field
     @property
@@ -160,6 +181,7 @@ class AbcEntity(ABC,BaseModel):
     @posy.setter
     def posy(self, valeur: int):
         self._posy = valeur
+        self._notify_change()
 
     @computed_field
     @property
@@ -169,4 +191,4 @@ class AbcEntity(ABC,BaseModel):
     @name.setter
     def name(self, valeur: str):
         self._name = valeur
-
+        self._notify_change()
