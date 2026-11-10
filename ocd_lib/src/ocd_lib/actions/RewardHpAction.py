@@ -1,8 +1,8 @@
-from ocd_lib.interfaces.IRewardAction import IRewardAction
+from ocd_lib.actions.Interfaces.IEndLvlAction import IEndLVLAction
 from ocd_lib.models.board.Map import Map
 
 
-class RewardHpAction(IRewardAction):
+class RewardHpAction(IEndLVLAction):
     """
     Reward the player by filling up their hp.
 
@@ -20,9 +20,7 @@ class RewardHpAction(IRewardAction):
         Args:
             player (int): The index of the player on which to fill up the hp.
         """
-        super().__init__()
-
-        self.player = player
+        super().__init__(player)
     
     def execute(self, map: Map) -> None:
         """

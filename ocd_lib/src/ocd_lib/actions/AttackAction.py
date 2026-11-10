@@ -3,13 +3,13 @@ from ocd_lib.actions.errors.NotEnoughAttack import NotEnoughAttack
 from ocd_lib.actions.errors.NotInRange import NotInRange
 from ocd_lib.actions.errors.PlayerNotAlive import PlayerNotAlive
 from ocd_lib.actions.errors.PlayerNotExiste import PlayerNotExiste
-from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.actions.Interfaces.IPlayerAction import IPlayerAction
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
 
 
-class AttackAction(IAction):
+class AttackAction(IPlayerAction):
     """
     Make a player attack a monster.
 
