@@ -3,13 +3,13 @@ VENV = .venv
 PYTHON = $(VENV)/bin/python
 PIP = $(VENV)/bin/pip
 
-.PHONY: all setup clean
+.PHONY: all setup install-library clean
 
 # Règle par défaut
 all: setup
 
 # Création du venv et installation des paquets
-setup: $(VENV)/bin/activate
+setup: $(VENV)/bin/activate install-library
 
 $(VENV)/bin/activate: packages.txt
 	@echo "Création de l'environnement virtuel..."
@@ -19,6 +19,11 @@ $(VENV)/bin/activate: packages.txt
 	@echo "Installation des dépendances à partir de packages.txt..."
 	$(PIP) install -r packages.txt
 	@touch $(VENV)/bin/activate
+
+# Installation de la librairie locale en mode editable
+install-library: $(VENV)/bin/activate
+	@echo "Installation de ocd_lib..."
+	$(PIP) install -e ./ocd_lib
 
 # Nettoyage de l'environnement virtuel
 clean:
