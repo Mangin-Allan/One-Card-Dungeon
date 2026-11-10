@@ -1,7 +1,6 @@
 """Centralized loading and access to the game's graphical assets."""
 
 from pathlib import Path
-from random import choice
 from typing import ClassVar
 
 import pygame
@@ -19,7 +18,6 @@ class AssetManager:
     def __init__(self, assets_directory: str | Path) -> None:
         self._assets_directory = Path(assets_directory)
         self._assets: dict[str, Surface] = {}
-        self._assets_by_folder: dict[str, list[Surface]] = {}
         self._loaded = False
 
     @classmethod
@@ -60,18 +58,10 @@ class AssetManager:
             asset_name = path.stem
             if asset_name in self._assets:
                 raise ValueError(f"Duplicate asset name: {asset_name}")
-            image = pygame.image.load(str(path))
-            self._assets[asset_name] = image
-            folder_name = path.parent.name
-            self._assets_by_folder.setdefault(folder_name, []).append(image)
+            self._assets[asset_name] = pygame.image.load(str(path))
 
         self._loaded = True
 
     def get(self, asset_name: str) -> Surface | None:
         """Return the asset identified by its filename stem, if it exists."""
         return self._assets.get(asset_name)
-
-    def get_random_from_folder(self, folder_name: str) -> Surface | None:
-        """Return a random cached asset from a folder, if one is available."""
-        assets = self._assets_by_folder.get(folder_name, [])
-        return choice(assets) if assets else None

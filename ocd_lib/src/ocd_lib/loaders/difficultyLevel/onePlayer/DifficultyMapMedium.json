@@ -1361,12 +1361,12 @@
           },
           {
             "walkable": true,
-            "spawn_monster": true,
+            "spawn_monster": false,
             "spawn_player": false
           },
           {
             "walkable": true,
-            "spawn_monster": false,
+            "spawn_monster": true,
             "spawn_player": false
           }
         ],
