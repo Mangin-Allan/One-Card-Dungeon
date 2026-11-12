@@ -1,0 +1,49 @@
+from ocd_lib.actions.interfaces.IMonsterAction import IMonsterAction
+from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.managers.MonsterManager import MonsterManager
+from ocd_lib.managers.PlayerManager import PlayerManager
+from ocd_lib.models.board.Board import Board
+from ocd_lib.state.AbcState import AbcState
+
+
+class StateMonster(AbcState):
+    """
+    Represent the phase in which monsters attack the active players.
+
+    Attributes:
+        monster_manager (MonsterManager): The manager that handle the monsters behavior.
+        player_manager (PlayerManager): The manager that handle the players behavior.
+    """
+
+    monster_manager = MonsterManager()
+    player_manager = PlayerManager()
+
+    def _execute(self, board: Board):
+        """Apply monster damage and remove players whose health reaches zero."""
+        if board.current_map == None:
+            raise ValueError("The board's current map is empty durring the StateMonster phase")
+        monster_dammage = self.monster_manager.attaque(board.current_map)
+        for index, dammage in enumerate(monster_dammage):
+            player = board.current_map.players[index]
+            self.player_manager.takeDamage(dammage,player.defense_total,player)
+
+        for player in list(board.players):
+            if player.hp > 0:
+                continue
+            board.players.remove(player)
+            board.current_map.players.remove(player)
+    
+
+    def isValidAction(self, action: IAction) -> bool:
+        """Return whether ``action`` is a monster action."""
+        return isinstance(action, IMonsterAction)
+    
+    def next(self, board: Board) -> type[AbcState]:
+        """Return the dice-rolling phase that follows the monster attack."""
+        from ocd_lib.state.StateRollDice import StateRollDice
+
+        return StateRollDice
+    
+    def after_action_execution(self, board: Board, action: IAction):
+        """Handle a completed monster action."""
+        return

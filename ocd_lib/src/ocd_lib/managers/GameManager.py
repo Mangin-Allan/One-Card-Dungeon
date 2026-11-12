@@ -1,5 +1,6 @@
-from ocd_lib.interfaces.IActionError import IActionError
-from ocd_lib.interfaces.IGamer import IGamer
+from ctypes import ArgumentError
+
+from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.interfaces.ILoader import ILoader
 from ocd_lib.interfaces.ISaver import ISaver
 from ocd_lib.loaders.GridLoader import GridLoader
@@ -7,6 +8,8 @@ from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.PlayerManager import PlayerManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Grid import Grid
+from ocd_lib.state.AbcState import AbcState
+from ocd_lib.state.StateRollDice import StateRollDice
 
 
 class GameManager:
@@ -16,7 +19,6 @@ class GameManager:
 
     Attributes:
         board (Board): The board that stores the whole game.
-        gamers (list[IGamer]): The gamers that choose the actions to play.
         loader (ILoader): The loader used to load a saved game.
         saver (ISaver): The saver used to save the current game.
         player_manager (PlayerManager): The manager that handles the actions of the players.
@@ -36,7 +38,6 @@ class GameManager:
     def __init__(
         self,
         board: Board,
-        gamers: list[IGamer],
         loader_new_game: ILoader[Board],
         loader_maps: ILoader[list[Grid]],
         saver: ISaver[Board],
@@ -49,7 +50,6 @@ class GameManager:
 
         Args:
             board (Board): The board that stores the whole game.
-            gamers (list[IGamer]): The gamers that choose the actions to play.
             loader (ILoader): The loader used to load a saved game.
             saver (ISaver): The saver used to save the current game.
             player_manager (PlayerManager): The manager that handles the actions of the players.
@@ -57,7 +57,6 @@ class GameManager:
             grid_loader (GridLoader): The loader used to load the grids of the game.
         """
         self.board = board
-        self.gamers = gamers
         self.loader_new_game = loader_new_game
         self.loader_maps = loader_maps
         self.saver = saver
@@ -65,87 +64,36 @@ class GameManager:
         self.monster_manager = monster_manager
         self.grid_loader = grid_loader
 
-        self.level = 0
+        
+        self.state: AbcState = StateRollDice(self.board)
+    
 
-    def startGame(self) -> None:
+    def next(self):
         """
-        Start the game on the first level.
+        Switch to the next state of the game.
+
+        It can raise an error when the current state dosn't allow change,
+        or if there's an error in the new state initialisation.
         """
-        self.level = -1
+        next_state = self.state.next(self.board)
 
-        while not self._gameOver() and not self._gameWin():
-            self.level += 1
-            self.board.createMap(self.level)
-            if self.board.current_map is None:
-                raise RuntimeError(f"Something whent wrong in createMap({self.level}) in Board")
-            
-            while not self._endLevel() and not self._gameOver():
-
-                # tour des joueurs
-                for gamer in self.gamers:
-                    while True:
-                        try:
-                            gamer.rollDice().execute(self.board.current_map)
-                            gamer.selectDice().execute(self.board.current_map)
-                        except IActionError as e:
-                            gamer.action_error(e)
-                        else:
-                            break
-                    
-
-                    while True:
-                        try:
-                            action = gamer.selectAction()
-                            if action is None:
-                                break
-                            action.execute(self.board.current_map)
-                        except IActionError as e:
-                            gamer.action_error(e)
-                
-                # tour des monstres
-                monster_dammage = self.monster_manager.attaque(self.board.current_map)
-                for index, dammage in enumerate(monster_dammage):
-                    player = self.board.current_map.players[index]
-                    self.player_manager.takeDamage(dammage,player.defense_total,player)
-
-                for player in list(self.board.players):
-                    if player.hp > 0:
-                        continue
-                    self.board.players.remove(player)
-                    self.board.current_map.players.remove(player)
-                
-            
-        for gamer in self.gamers:
-            gamer.game_ended(self._gameWin(),self.level)
-                    
+        self.state = next_state(self.board)
 
 
-        # TODO: game loop (gamers' turns, then monsters' turn)
-
-    def _gameOver(self) -> bool:
+    def execute(self, action: IAction):
         """
-        End the game when the players lose.
-        """
-        return all(
-            player.hp <= 0
-            for player in self.board.players
-        )
+        Check if an action is executable in the current state and execute it.
 
-    def _endLevel(self) -> bool:
+        Raises:
+            ArgumentError: If the action can't be executed in the state.
+            RuntimeError: An unexpected error occure (the board is not fully initialized).
+            IActionError: An error raised whenever there's an error in the action execution.
         """
-        End the current level when the players win.
-        """
+        if not self.state.isValidAction(action):
+            raise ArgumentError("Can't execute this action right now")
+        
         if self.board.current_map is None:
-            return True
-        
-        return all(
-            monster.hp <= 0
-            for monster in self.board.current_map.monsters
-        )
+            raise RuntimeError("An error happened while trying to execute an action : the board dosn't have a current map")
 
-    def _gameWin(self) -> bool:
-        """
-        The game is won when the last level is cleared.
-        """
-        return self.level == len(self.board.grids) - 1 and self._endLevel()
-        
+        action.execute(self.board.current_map)
+        self.state.after_action_execution(self.board,action)

@@ -1,6 +1,6 @@
 from random import randint
 
-from ocd_lib.interfaces.IRollDiceAction import IRollDiceAction
+from ocd_lib.actions.interfaces.IRollDiceAction import IRollDiceAction
 from ocd_lib.models.board.Map import Map
 
 
@@ -22,7 +22,7 @@ class RollDiceAction(IRollDiceAction):
         Args:
             player (int): The index of the player to modify attibut.
         """
-        self.player = player
+        super().__init__(player)
 
     def execute(self,map: Map):
         """

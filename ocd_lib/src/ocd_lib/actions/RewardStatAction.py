@@ -1,9 +1,9 @@
-from ocd_lib.interfaces.IRewardAction import IRewardAction
+from ocd_lib.actions.interfaces.IEndLvlAction import IEndLVLAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 
 
-class RewardStatAction(IRewardAction):
+class RewardStatAction(IEndLVLAction):
     """
     Reward the player by adding the selected amount to their stats.
 
@@ -31,9 +31,8 @@ class RewardStatAction(IRewardAction):
             move (int, optional): The amount to add to their move. Default: 0
         """
 
-        super().__init__()
+        super().__init__(player)
 
-        self.player = player
         self.range = range
         self.attack = attack
         self.defense = defense

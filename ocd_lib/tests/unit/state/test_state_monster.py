@@ -1,0 +1,87 @@
+from unittest.mock import Mock, call
+
+from ocd_lib.actions.interfaces.IMonsterAction import IMonsterAction
+from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.models.board.Map import Map
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StateRollDice import StateRollDice
+from pytest import MonkeyPatch
+from utils.create_map import sample_board
+
+
+class MockMonsterAction(IMonsterAction):
+    def execute(self, map: Map):
+        return
+
+class MockIAction(IAction):
+    def execute(self, map: Map) -> None:
+        return
+
+
+def mock_attaque(game_map: Map) -> list[int]:
+    return [2, 0]
+
+
+
+def test_execute_applies_damage_and_removes_dead_players(monkeypatch: MonkeyPatch):
+    board = sample_board()
+    board.createMap(0)
+    dead_player, alive_player = board.current_map.players # type: ignore -> Valide car create_map est bien appelé.
+    dead_player.hp = 0
+    take_damage = Mock()
+
+    monkeypatch.setattr(
+        StateMonster.monster_manager,
+        "attaque",
+        mock_attaque,
+    )
+    monkeypatch.setattr(StateMonster.player_manager, "takeDamage", take_damage)
+
+    StateMonster(board)
+
+    take_damage.assert_has_calls([call(2, 1, dead_player), call(0, 1, alive_player)])
+    assert take_damage.call_count == 2
+    assert len(board.players) == 1
+    assert board.players[0] is alive_player
+
+
+
+def test_execute_keeps_a_player_alive_after_taking_damage(
+    monkeypatch: MonkeyPatch,
+):
+    board = sample_board()
+    board.createMap(0)
+    player = board.current_map.players[0] # type: ignore -> Valide car create_map est bien appelé.
+    player.hp = 5
+    take_damage = Mock()
+
+    monkeypatch.setattr(
+        StateMonster.monster_manager,
+        "attaque",
+        mock_attaque,
+    )
+    monkeypatch.setattr(StateMonster.player_manager, "takeDamage", take_damage)
+
+    StateMonster(board)
+
+    take_damage.assert_has_calls([call(2, 1, player), call(0, 1, board.current_map.players[1])]) # type: ignore -> Valide car create_map est bien appelé.
+    assert take_damage.call_count == 2
+    assert player.hp == 5
+    assert player in board.players
+    assert player in board.current_map.players # type: ignore -> Valide car create_map est bien appelé.
+
+
+def test_validates_only_monster_actions():
+    board = sample_board()
+    board.createMap(0)
+    state = StateMonster(board)
+
+    assert state.isValidAction(MockMonsterAction())
+    assert not state.isValidAction(MockIAction())
+
+
+def test_next_state_is_dice():
+    board = sample_board()
+    board.createMap(0)
+
+    assert StateMonster(board).next(board) is StateRollDice

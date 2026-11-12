@@ -1,0 +1,67 @@
+import pytest
+from ocd_lib.actions.interfaces.IPlayerAction import IPlayerAction
+from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.models.board.Map import Map
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateWin import StateWin
+from utils.create_map import sample_board
+
+
+class MockPlayerAction(IPlayerAction):
+    def execute(self, map: Map) -> None:
+        return
+
+class MockIAction(IAction):
+    def execute(self, map: Map) -> None:
+        return
+    
+
+def test_validates_only_player_actions():
+    board = sample_board()
+    state = StatePlayer(board)
+
+    assert state.isValidAction(MockPlayerAction())
+    assert not state.isValidAction(MockIAction())
+
+
+def test_next_state_alive_with_monster():
+    board = sample_board()
+    board.createMap(0)
+
+    assert StatePlayer(board).next(board) is StateMonster
+
+
+def test_next_state_dead_player():
+    board = sample_board()
+    board.createMap(0)
+
+    for player in board.players:
+        player.hp = 0
+    
+    assert StatePlayer(board).next(board) is StateGameOver
+
+def test_next_state_empty_map():
+    board = sample_board()
+    board.createMap(0)
+
+    board.current_map.monsters.clear() # type: ignore -> Valide car create_map est bien appelé.
+
+    assert StatePlayer(board).next(board) is StateEndLvl
+
+def test_next_state_empty_last_map():
+    board = sample_board()
+    board.createMap(len(board.grids) - 1)
+
+    board.current_map.monsters.clear() # type: ignore -> Valide car create_map est bien appelé.
+
+    assert StatePlayer(board).next(board) is StateWin
+
+
+def test_next_requires_a_current_map():
+    board = sample_board()
+
+    with pytest.raises(ValueError, match="current map is empty"):
+        StatePlayer(board).next(board)

@@ -1,7 +1,7 @@
 from ctypes import ArgumentError
 
 import pytest
-from ocd_lib.actions.AssigneDice import AssigneDice
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from utils.create_map import sample_map
 
 
@@ -21,7 +21,7 @@ def test_assigne_dice(dices: tuple[int,int,int], assign: tuple[int,int,int]):
 
     player.dices = dices
     
-    action = AssigneDice(0,assign[0],assign[1],assign[2])
+    action = AssignDiceAction(0,assign[0],assign[1],assign[2])
     action.execute(map)
 
     assert player.move_total == player.move + dices[assign[0]]
@@ -49,7 +49,7 @@ def test_assigne_dice_out_bound(dices: tuple[int,int,int], assign: tuple[int,int
     
     
     with pytest.raises(ArgumentError):
-        AssigneDice(0,assign[0],assign[1],assign[2])
+        AssignDiceAction(0,assign[0],assign[1],assign[2])
 
 
 @pytest.mark.parametrize(
@@ -68,7 +68,7 @@ def test_assigne_dice_same_index(dices: tuple[int,int,int], assign: tuple[int,in
     
     
     with pytest.raises(ArgumentError):
-        AssigneDice(0,assign[0],assign[1],assign[2])
+        AssignDiceAction(0,assign[0],assign[1],assign[2])
 
     
     

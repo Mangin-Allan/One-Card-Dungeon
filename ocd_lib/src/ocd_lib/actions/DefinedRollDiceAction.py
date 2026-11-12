@@ -1,4 +1,4 @@
-from ocd_lib.interfaces.IRollDiceAction import IRollDiceAction
+from ocd_lib.actions.interfaces.IRollDiceAction import IRollDiceAction
 from ocd_lib.models.board.Map import Map
 
 
@@ -25,7 +25,7 @@ class DefinedRollDiceAction(IRollDiceAction):
             player (int): The index of the player to modify attibut.
             dice_list (list[tuple[int,int,int]]): The list of value that will be assigned to the move dice.
         """
-        self.player = player
+        super().__init__(player)
         self.dice_list = dice_list
         self.current_index = 0
 
