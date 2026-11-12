@@ -1,8 +1,7 @@
-from pathlib import Path
-
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.views.HomeView import HomeView
+from ocd_app.services.Themes import Theme
 
 
 WINDOW_ASPECT_RATIO = 9 / 7
@@ -18,7 +17,7 @@ def main():
     running = True
 
     theme = Theme()  # created after pygame.init(): its fonts need pygame
-    navigator = NavigationManager(NewGameView, screen, theme)
+    navigator = NavigationManager(HomeView, screen, theme)
 
     while running:
         for event in pygame.event.get():
