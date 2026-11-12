@@ -1,0 +1,248 @@
+from pathlib import Path
+
+import pygame
+from pygame import Surface
+from pygame.event import Event
+from pygame.font import Font
+from pygame.rect import Rect
+
+from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.views.AbcView import AbcView
+
+
+class HomeView(AbcView):
+    """Main menu styled after the game's used-copper-and-pixel design."""
+
+    BACKGROUND = (14, 19, 21)
+    PANEL = (24, 31, 33)
+    PANEL_LIGHT = (31, 40, 42)
+    FRAME_DARK = (48, 61, 62)
+    COPPER = (165, 103, 65)
+    COPPER_LIGHT = (207, 142, 91)
+    TEAL_ACCENT = (50, 93, 88)
+    HORROR_RED = (104, 25, 29)
+    HORROR_RED_LIGHT = (190, 48, 48)
+    TEXT = (232, 229, 216)
+    MUTED_TEXT = (145, 151, 145)
+
+    _MENU_ITEMS = ("NEW GAME", "LOAD GAME", "LEADERBOARD", "SETTING", "QUIT")
+
+    def __init__(self, screen: Surface, navigation_manager : NavigationManager) -> None:
+        self._hovered_button = -1
+        self._profile_hovered = False
+        self._profile_center = (0, 0)
+        self._profile_radius = 22
+        self._message = ""
+        self._title_font: Font
+        self._body_font: Font
+        self._small_font: Font
+        self._button_rects: list[Rect] = []
+        asset_path = (
+            Path(__file__).resolve().parents[3]
+            / "assets"
+            / "collections_sprites"
+            / "attack.png"
+        )
+        self._sword_asset = pygame.image.load(asset_path).convert_alpha()
+        self._sword_asset = pygame.transform.scale(self._sword_asset, (32, 32))
+        self._mirrored_sword_asset = pygame.transform.flip(self._sword_asset, True, False)
+        super().__init__(screen, navigation_manager)
+
+    def _create_fonts(self) -> None:
+        self._title_font = pygame.font.SysFont("monospace", 42, bold=True)
+        self._body_font = pygame.font.SysFont("monospace", 18, bold=True)
+        self._small_font = pygame.font.SysFont("monospace", 12)
+
+    def _draw_text(
+        self, text: str, font: Font, color: tuple[int, int, int], position: tuple[int, int]
+    ) -> None:
+        self.screen.blit(font.render(text, True, color), position)
+
+    def _draw_pixel_frame(
+        self,
+        rect: Rect,
+        fill: tuple[int, int, int],
+        border: tuple[int, int, int],
+        decorative_corners: bool = True,
+    ) -> None:
+        """Draw the stepped double-line frame used by the pixel-art interface."""
+        pygame.draw.rect(self.screen, fill, rect)
+        pygame.draw.rect(self.screen, self.FRAME_DARK, rect, 3)
+        inner = rect.inflate(-8, -8)
+        pygame.draw.rect(self.screen, border, inner, 1)
+        if not decorative_corners:
+            return
+
+        corner_size = min(18, rect.width // 6, rect.height // 3)
+        left, top, right, bottom = rect.left, rect.top, rect.right - 1, rect.bottom - 1
+        copper_corners = [
+            ((left + 5, top + corner_size), (left + 5, top + 5), (left + corner_size, top + 5)),
+            ((right - corner_size, top + 5), (right - 5, top + 5), (right - 5, top + corner_size)),
+            ((left + 5, bottom - corner_size), (left + 5, bottom - 5), (left + corner_size, bottom - 5)),
+            ((right - corner_size, bottom - 5), (right - 5, bottom - 5), (right - 5, bottom - corner_size)),
+        ]
+        for first, middle, last in copper_corners:
+            pygame.draw.line(self.screen, self.COPPER_LIGHT, first, middle, 3)
+            pygame.draw.line(self.screen, self.COPPER_LIGHT, middle, last, 3)
+
+        square_size = 4
+        corner_squares = (
+            Rect(left + 10, top + 10, square_size, square_size),
+            Rect(right - 13, top + 10, square_size, square_size),
+            Rect(left + 10, bottom - 13, square_size, square_size),
+            Rect(right - 13, bottom - 13, square_size, square_size),
+        )
+        for square in corner_squares:
+            pygame.draw.rect(self.screen, self.COPPER_LIGHT, square)
+
+        teal_segments = [
+            ((right - 42, top + 5), (right - 24, top + 5)),
+            ((left + 24, bottom - 5), (left + 42, bottom - 5)),
+        ]
+        for start, end in teal_segments:
+            pygame.draw.line(self.screen, self.TEAL_ACCENT, start, end, 3)
+
+    def _draw_blood_splatter(self, button_rect: Rect) -> None:
+        """Draw fixed pixel-like blood drops around the hovered quit button."""
+        blood = (142, 24, 29)
+        dark_blood = (89, 15, 20)
+        left, top, right, bottom = button_rect.left, button_rect.top, button_rect.right, button_rect.bottom
+
+        drops = (
+            (left + 18, top - 8, 4),
+            (left + 37, top - 4, 2),
+            (right - 22, top - 7, 3),
+            (right + 8, top + 16, 3),
+            (right + 4, bottom - 10, 2),
+            (left - 7, bottom - 14, 3),
+            (left + 58, bottom + 7, 3),
+        )
+        for x, y, radius in drops:
+            pygame.draw.circle(self.screen, blood, (x, y), radius)
+
+        pygame.draw.polygon(
+            self.screen,
+            dark_blood,
+            ((left + 74, top - 2), (left + 81, top - 2), (left + 77, top + 9)),
+        )
+        pygame.draw.polygon(
+            self.screen,
+            blood,
+            ((right - 55, bottom - 1), (right - 47, bottom - 1), (right - 51, bottom + 13)),
+        )
+
+    def _draw_hover_swords(self, button_rect: Rect) -> None:
+        sword_y = button_rect.centery - self._sword_asset.get_height() // 2
+        left_sword = Rect(
+            button_rect.left - self._sword_asset.get_width() - 12,
+            sword_y,
+            self._sword_asset.get_width(),
+            self._sword_asset.get_height(),
+        )
+        right_sword = Rect(
+            button_rect.right + 12,
+            sword_y,
+            self._mirrored_sword_asset.get_width(),
+            self._mirrored_sword_asset.get_height(),
+        )
+        self.screen.blit(self._mirrored_sword_asset, left_sword)
+        self.screen.blit(self._sword_asset, right_sword)
+
+    def draw(self) -> None:
+        self._create_fonts()
+        width, height = self.screen.get_size()
+        self.screen.fill(self.BACKGROUND)
+
+        margin = 0
+        panel_rect = Rect(margin, margin, width - margin * 2, height - margin * 2)
+        self._draw_pixel_frame(panel_rect, self.PANEL, self.FRAME_DARK)
+
+        self._profile_center = (width - margin - 48, margin + 42)
+        profile_fill = self.COPPER if self._profile_hovered else self.PANEL_LIGHT
+        profile_border = self.COPPER_LIGHT if self._profile_hovered else self.COPPER
+        pygame.draw.circle(self.screen, profile_fill, self._profile_center, self._profile_radius)
+        pygame.draw.circle(
+            self.screen, profile_border, self._profile_center, self._profile_radius, 1
+        )
+        head_center = (self._profile_center[0], self._profile_center[1] - 6)
+        pygame.draw.circle(self.screen, self.TEXT, head_center, 5)
+        pygame.draw.ellipse(
+            self.screen,
+            self.TEXT,
+            Rect(self._profile_center[0] - 10, self._profile_center[1] + 1, 20, 12),
+        )
+
+        self._draw_text("ONE CARD DUNGEON", self._title_font, self.TEXT, (margin + 30, margin + 76))
+        self._draw_text(
+            "A dungeon made of courage, dice and one card.",
+            self._small_font,
+            self.MUTED_TEXT,
+            (margin + 33, margin + 128),
+        )
+        button_width = min(390, width - margin * 4)
+        button_height = 44
+        gap = 12
+        first_y = margin + 202
+        button_x = (width - button_width) // 2
+        self._button_rects = []
+
+        for index, label in enumerate(self._MENU_ITEMS):
+            rect = Rect(button_x, first_y + index * (button_height + gap), button_width, button_height)
+            self._button_rects.append(rect)
+            hovered = index == self._hovered_button
+            is_quit = label == "QUIT"
+            fill = (
+                self.HORROR_RED if is_quit and hovered else
+                self.COPPER if hovered else self.PANEL_LIGHT
+            )
+            border = (
+                self.HORROR_RED_LIGHT if is_quit and hovered else
+                self.COPPER_LIGHT if hovered else self.COPPER
+            )
+            self._draw_pixel_frame(rect, fill, border, decorative_corners=False)
+            label_surface = self._body_font.render(label, True, self.TEXT)
+            self.screen.blit(label_surface, label_surface.get_rect(center=rect.center))
+            if hovered and label in {"NEW GAME", "LOAD GAME"}:
+                self._draw_hover_swords(rect)
+            if is_quit and hovered:
+                self._draw_blood_splatter(rect)
+
+        footer_y = height - margin - 30
+        self._draw_text("© ONE CARD DUNGEON", self._small_font, self.MUTED_TEXT, (margin + 30, footer_y))
+        if self._message:
+            message = self._small_font.render(self._message, True, self.COPPER_LIGHT)
+            self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
+
+    def handle_event(self, event: Event) -> None:
+        if event.type == pygame.MOUSEMOTION:
+            profile_x, profile_y = self._profile_center
+            mouse_x, mouse_y = event.pos
+            self._profile_hovered = (
+                (mouse_x - profile_x) ** 2 + (mouse_y - profile_y) ** 2
+                <= self._profile_radius**2
+            )
+            self._hovered_button = next(
+                (index for index, rect in enumerate(self._button_rects) if rect.collidepoint(event.pos)),
+                -1,
+            )
+            self.draw()
+            pygame.display.update(self.screen.get_rect())
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self._profile_hovered:
+                self._message = "PROFILE - COMING SOON"
+                self.draw()
+                pygame.display.update(self.screen.get_rect())
+            else:
+                self._activate_button(self._hovered_button)
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
+
+    def _activate_button(self, index: int) -> None:
+        if index < 0:
+            return
+        if self._MENU_ITEMS[index] == "QUIT":
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
+            return
+        self._message = f"{self._MENU_ITEMS[index]} - COMING SOON"
+        self.draw()
+        pygame.display.update(self.screen.get_rect())

@@ -1,7 +1,12 @@
+from pathlib import Path
+
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.Themes import Theme
-from ocd_app.views.NewGameView import NewGameView
+from ocd_app.views.HomeView import HomeView
+
+
+WINDOW_ASPECT_RATIO = 9 / 7
+MIN_WINDOW_SIZE = (600, 466)
 
 
 def main():
