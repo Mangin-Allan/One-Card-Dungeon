@@ -3,6 +3,7 @@ from unittest.mock import Mock, call
 from ocd_lib.actions.interfaces.IMonsterAction import IMonsterAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
+from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StateRollDice import StateRollDice
 from pytest import MonkeyPatch
@@ -85,3 +86,12 @@ def test_next_state_is_dice():
     board.createMap(0)
 
     assert StateMonster(board).next(board) is StateRollDice
+
+
+def test_next_state_is_game_over_when_no_player_is_alive():
+    board = sample_board()
+    board.createMap(0)
+    for player in board.players:
+        player.hp = 0
+
+    assert StateMonster(board).next(board) is StateGameOver

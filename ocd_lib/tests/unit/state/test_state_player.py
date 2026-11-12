@@ -65,3 +65,32 @@ def test_next_requires_a_current_map():
 
     with pytest.raises(ValueError, match="current map is empty"):
         StatePlayer(board).next(board)
+
+
+def test_next_removes_the_dead_monsters():
+    board = sample_board()
+    board.createMap(0)
+    board.current_map.monsters[0].hp = 0 # type: ignore -> Valide car create_map est bien appelé.
+    state = StatePlayer(board)
+
+    # still there until the state changes (a future undo will need it)
+    assert len(board.current_map.monsters) == 1 # type: ignore -> Valide car create_map est bien appelé.
+
+    assert state.next(board) is StateEndLvl
+    assert board.current_map.monsters == [] # type: ignore -> Valide car create_map est bien appelé.
+
+
+def test_next_removes_the_dead_monsters_of_the_last_map():
+    board = sample_board()
+    board.createMap(len(board.grids) - 1)
+    board.current_map.monsters[0].hp = -2 # type: ignore -> Valide car create_map est bien appelé.
+
+    assert StatePlayer(board).next(board) is StateWin
+
+
+def test_next_keeps_the_alive_monsters():
+    board = sample_board()
+    board.createMap(0)
+
+    assert StatePlayer(board).next(board) is StateMonster
+    assert len(board.current_map.monsters) == 1 # type: ignore -> Valide car create_map est bien appelé.
