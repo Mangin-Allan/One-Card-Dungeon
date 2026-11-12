@@ -1,17 +1,17 @@
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.views.TemporaryView import TemporaryView
+from ocd_app.views.NewGameView import NewGameView
 
 
 def main():
     pygame.init()
-    screen = pygame.display.set_mode((500, 500))
-    pygame.display.set_caption("Démo Pygame - Surface personnalisée")
+    screen = pygame.display.set_mode((640, 480))
+    pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
 
     running = True
 
-    navigator = NavigationManager(TemporaryView,screen)
+    navigator = NavigationManager(NewGameView, screen)
 
     while running:
         for event in pygame.event.get():
@@ -19,6 +19,7 @@ def main():
                 running = False
             else:
                 navigator.handle_event(event)
+        navigator.update()
 
         clock.tick(60)
 

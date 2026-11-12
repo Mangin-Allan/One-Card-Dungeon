@@ -28,8 +28,15 @@ class AbcView(ABC):
         """
         self.screen = screen
         self.navigation_manager = navigation_manager
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Redraw the view and push the result to the display."""
         self.draw()
         pygame.display.update(self.screen.get_rect())
+
+    def update(self) -> None:
+        """Run once per frame, between event batches. Does nothing by default."""
 
     @abstractmethod
     def handle_event(self, event: Event) -> None:

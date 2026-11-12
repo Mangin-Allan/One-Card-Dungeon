@@ -1,0 +1,106 @@
+"""A clickable rectangular button."""
+
+from collections.abc import Callable
+
+import pygame
+from pygame import Rect, Surface
+
+from ocd_app.services.Themes import Theme
+
+
+class Button:
+    """
+    A clickable rectangular button, drawn with the colors of the theme.
+
+    Attributes:
+        rect (Rect): Position and size of the button.
+        theme (Theme): The graphic charter used to draw it.
+        label (str): The text displayed in the button.
+        on_click (Callable[[], None]): The function called when the button is clicked.
+        primary (bool): Whether the button uses the accent color (main action of a screen).
+        enabled (bool): Whether the button reacts to clicks. A disabled button is greyed out.
+        selected (bool): Whether the button is highlighted as the current choice.
+
+    Methods:
+        contains(self, position: tuple[int, int]) -> bool:
+            Tell whether a position is inside the button.
+        click(self, position: tuple[int, int]) -> bool:
+            Call on_click if the position hits the enabled button.
+        draw(self, surface: Surface) -> None:
+            Render the button on a surface.
+    """
+
+    def __init__(
+        self,
+        rect: Rect,
+        theme: Theme,
+        label: str,
+        on_click: Callable[[], None],
+        *,
+        primary: bool = False,
+    ) -> None:
+        """
+        Create a button.
+
+        Args:
+            rect (Rect): Position and size of the button.
+            theme (Theme): The graphic charter used to draw the button.
+            label (str): The text displayed in the button.
+            on_click (Callable[[], None]): The function called when the button is clicked.
+            primary (bool): Whether the button uses the accent color.
+        """
+        self.rect = rect
+        self.theme = theme
+        self.label = label
+        self.on_click = on_click
+        self.primary = primary
+        self.enabled = True
+        self.selected = False
+
+    def contains(self, position: tuple[int, int]) -> bool:
+        """
+        Tell whether a position is inside the button.
+
+        Args:
+            position (tuple[int, int]): The (x, y) position, in screen pixels.
+
+        Returns:
+            bool: True if the position is inside the button.
+        """
+        return self.rect.collidepoint(position)
+
+    def click(self, position: tuple[int, int]) -> bool:
+        """
+        Call on_click if the position hits the button and the button is enabled.
+
+        Args:
+            position (tuple[int, int]): The (x, y) position of the click.
+
+        Returns:
+            bool: True if the click has been consumed by this button.
+        """
+        if not self.enabled or not self.contains(position):
+            return False
+        self.on_click()
+        return True
+
+    def draw(self, surface: Surface) -> None:
+        """
+        Render the button: its color depends on its state (disabled, selected or primary, hovered).
+
+        Args:
+            surface (Surface): The surface on which the button is drawn.
+        """
+        if not self.enabled:
+            background, text_color = self.theme.FER_NOIR, self.theme.GRIS_BORD
+        elif self.selected or self.primary:
+            background, text_color = self.theme.CUIVRE_CLAIR, self.theme.CHARBON
+        elif self.contains(pygame.mouse.get_pos()):
+            background, text_color = self.theme.CUIVRE, self.theme.OS_CLAIR
+        else:
+            background, text_color = self.theme.FER_NOIR, self.theme.OS_CLAIR
+
+        pygame.draw.rect(surface, background, self.rect)
+        pygame.draw.rect(surface, self.theme.GRIS_BORD, self.rect, width=2)
+        text = self.theme.get_font(self.theme.GRID * 2).render(self.label, True, text_color)
+        surface.blit(text, text.get_rect(center=self.rect.center))
