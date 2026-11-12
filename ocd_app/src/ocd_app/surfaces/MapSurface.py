@@ -1,10 +1,10 @@
 """Pygame surface used to display a complete map."""
 
+import pygame
 from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.TileSurface import TileSurface
 from ocd_lib.models.board.Map import Map
 from pygame.surface import Surface
-import pygame
 
 
 class MapSurface(Surface):

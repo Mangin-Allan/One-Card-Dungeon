@@ -29,6 +29,7 @@ ocb-lib_fast_lint:
     - pip install ruff
     - ruff check ocd_lib/
   when: manual
+  allow_failure: false
 
 ocd_app_fast_lint:
   extends: .python-job
@@ -37,6 +38,7 @@ ocd_app_fast_lint:
     - pip install ruff
     - ruff check ocd_app/
   when: manual
+  allow_failure: false
 
 ocb-lib_run_tests:
   extends: .python-job
