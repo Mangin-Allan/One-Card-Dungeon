@@ -66,7 +66,7 @@ class NewGameView(AbcView):
 
     def handle_event(self, event: Event) -> None:
         """
-        Forward a left click to the buttons, then redraw.
+        Forward a left click to the buttons, and redraw only if a button took it.
 
         When the file dialog is closed, keep the chosen file. Clicks are ignored while it is open.
 
@@ -84,9 +84,10 @@ class NewGameView(AbcView):
         if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
             return
         for button in self.buttons:
-            if button.click(event.pos):
-                break
-        self.refresh()
+            if button.click(event.pos) and (event.type == pygame.MOUSEBUTTONDOWN or event.type == pygame.MOUSEMOTION):
+                if self.navigation_manager.current_view is self:  # Start may have changed the view
+                    self.refresh()
+                return
 
     def draw(self) -> None:
         """Render the texts, then the buttons in their current state."""

@@ -31,3 +31,4 @@ install-library: $(VENV)/bin/activate
 clean:
 	@echo "Suppression de l'environnement virtuel..."
 	rm -rf $(VENV)
+
