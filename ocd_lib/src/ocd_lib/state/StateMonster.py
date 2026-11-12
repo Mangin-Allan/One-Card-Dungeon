@@ -39,8 +39,12 @@ class StateMonster(AbcState):
         return isinstance(action, IMonsterAction)
     
     def next(self, board: Board) -> type[AbcState]:
-        """Return the dice-rolling phase that follows the monster attack."""
+        """Return the game-over state if no player is alive, else the dice-rolling phase."""
+        from ocd_lib.state.StateGameOver import StateGameOver
         from ocd_lib.state.StateRollDice import StateRollDice
+
+        if all(player.hp <= 0 for player in board.players):
+            return StateGameOver
 
         return StateRollDice
     
