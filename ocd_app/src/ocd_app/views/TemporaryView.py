@@ -1,6 +1,7 @@
 from random import randint
-from pygame.event import Event
+
 from ocd_app.views.AbcView import AbcView
+from pygame.event import Event
 
 
 class TemporaryView(AbcView):

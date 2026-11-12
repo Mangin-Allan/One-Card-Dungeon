@@ -1,7 +1,7 @@
 import pygame
-
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.views.TemporaryView import TemporaryView
+
 
 def main():
     pygame.init()

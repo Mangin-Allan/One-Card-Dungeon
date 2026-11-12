@@ -38,9 +38,7 @@ class AbcView(ABC):
         Args:
             event: The Pygame event to process.
         """
-        pass
 
     @abstractmethod
     def draw(self) -> None:
         """Render the view's current state to the display surface."""
-        pass

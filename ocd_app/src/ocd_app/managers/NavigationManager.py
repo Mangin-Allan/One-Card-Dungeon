@@ -1,9 +1,9 @@
-from pygame import Surface
 from ocd_app.views.AbcView import AbcView
+from pygame import Surface
 from pygame.event import Event
 
 
-class NavigationManager():
+class NavigationManager:
     """Manage the active view and route events to it."""
     
     current_view: AbcView
