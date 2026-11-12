@@ -11,15 +11,16 @@ class NavigationManager:
     screen: Surface
     theme: Theme
     
-    def __init__(self, start_view: type[AbcView], screen: Surface) -> None:
+    def __init__(self, start_view: type[AbcView], screen: Surface, theme: Theme) -> None:
         """Initialize navigation with a starting view.
 
         Args:
             start_view: The view class to instantiate initially.
             screen: The Pygame surface shared by all views.
+            theme: The graphic charter shared by all views.
         """
         self.screen = screen
-        self.theme = Theme()
+        self.theme = theme
         self.current_view = start_view(self.screen, self)
 
     def goto(self, view: type[AbcView]) -> None:

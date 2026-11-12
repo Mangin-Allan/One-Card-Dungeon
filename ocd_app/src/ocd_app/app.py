@@ -1,5 +1,6 @@
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.Themes import Theme
 from ocd_app.views.NewGameView import NewGameView
 
 
@@ -11,7 +12,8 @@ def main():
 
     running = True
 
-    navigator = NavigationManager(NewGameView, screen)
+    theme = Theme()  # created after pygame.init(): its fonts need pygame
+    navigator = NavigationManager(NewGameView, screen, theme)
 
     while running:
         for event in pygame.event.get():
