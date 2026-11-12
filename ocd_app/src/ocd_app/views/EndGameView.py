@@ -29,7 +29,7 @@ class EndGameView(AbcView):
 
     Methods:
         handle_event(self, event: pygame.event.Event) -> None:
-            Run the actions that match a pygame event, then redraw.
+            Run the actions that match a pygame event, redraw when the hovered button changes.
         draw(self) -> None:
             Draw the backdrop, the veil and the popup.
     """
@@ -60,6 +60,7 @@ class EndGameView(AbcView):
         self.theme: Theme = theme
         self.view_model: EndGameViewModel = EndGameViewModel(won, level)
         self.backdrop: pygame.Surface = screen.copy()
+        self._hovered_button: Button | None = None
         self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self._menu}
         self.panel: pygame.Rect = pygame.Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
@@ -95,13 +96,19 @@ class EndGameView(AbcView):
 
     def handle_event(self, event: pygame.event.Event) -> None:
         """
-        Run the actions that match a pygame event, then redraw (the hovered button changes color).
+        Run the actions that match a pygame event.
         A click runs the action of the button, Enter or Space the primary action, Escape the menu.
+        The popup is only redrawn when the hovered button changes.
 
         Args:
             event (pygame.event.Event): The event to handle.
         """
-        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+        if event.type == pygame.MOUSEMOTION:
+            hovered: Button | None = next((b for b in self.buttons if b.contains(event.pos)), None)
+            if hovered is not self._hovered_button:
+                self._hovered_button = hovered
+                self.refresh()
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for button in self.buttons:
                 if button.click(event.pos):
                     break
@@ -109,11 +116,6 @@ class EndGameView(AbcView):
             self.buttons[0].on_click()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             self._menu()
-
-        redrawn_events: tuple[int, ...] = (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.KEYDOWN)
-        # An action may have changed the view: it must not be drawn over the new one.
-        if event.type in redrawn_events and self.navigation_manager.current_view is self:
-            self.refresh()
 
     def draw(self) -> None:
         """
