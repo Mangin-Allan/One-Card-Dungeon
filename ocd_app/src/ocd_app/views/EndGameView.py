@@ -42,8 +42,8 @@ class EndGameView(AbcView):
         self,
         screen: pygame.Surface,
         navigation_manager: NavigationManager,
-        won: bool = True,
-        level: int = 0,
+        won: bool,
+        level: int,
     ) -> None:
         """
         Create the popup and draw it.
