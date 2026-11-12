@@ -15,7 +15,7 @@ class StateEndLvl(AbcState):
     def _execute(self, board: Board):
         """Create the map following the current level."""
         if board.current_map_index == None:
-            raise ValueError("The board's current map is empty durring the StatePlayer phase")
+            raise ValueError("The board's current map is empty durring the StateEndLvl phase")
         
         board.createMap(board.current_map_index + 1)
 
@@ -27,10 +27,10 @@ class StateEndLvl(AbcState):
         return action.player not in self.rewarded_player
     
     def next(self, board: Board) -> type[AbcState]:
-        """Return the player-action phase for the newly created level."""
-        from ocd_lib.state.StatePlayer import StatePlayer
+        """Return the RollDice-action phase for the newly created level."""
+        from ocd_lib.state.StateRollDice import StateRollDice
 
-        return StatePlayer
+        return StateRollDice
 
     def after_action_execution(self, board: Board, action: IAction):
         """Record the player after a valid level-end action is completed."""

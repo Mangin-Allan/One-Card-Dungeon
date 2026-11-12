@@ -1,4 +1,5 @@
 import pytest
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.errors.MoveNotValid import MoveNotValid
 from ocd_lib.actions.errors.PlayerNotExiste import PlayerNotExiste
 from ocd_lib.actions.MoveAction import MoveAction
@@ -72,3 +73,18 @@ def test_error_move_to_monster() -> None:
     assert error.value.get_info() == "Move of player 0 to (0,0) not valid"
     assert player.posx == 1
     assert player.posy == 0
+
+
+def test_move_too_far_becomes_valid_once_the_dice_are_assigned() -> None:
+    map: Map = far_player_map()
+    player: AbcPlayer = map.players[0]
+
+    with pytest.raises(MoveNotValid):
+        MoveAction(0, 2, 2).execute(map)
+
+    player.dices = (5, 1, 1)
+    AssignDiceAction(0, 0, 1, 2).execute(map)
+    MoveAction(0, 2, 2).execute(map)
+
+    assert player.posx == 2
+    assert player.posy == 2

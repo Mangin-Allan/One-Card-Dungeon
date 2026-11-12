@@ -25,6 +25,11 @@ class StatePlayer(AbcState):
         if board.current_map == None:
             raise ValueError("The board's current map is empty durring the StatePlayer phase")
 
+        # the dead monsters are removed before changing state
+        for monster in list(board.current_map.monsters):
+            if monster.hp <= 0:
+                board.current_map.monsters.remove(monster)
+
         if all(
             player.hp <= 0
             for player in board.players

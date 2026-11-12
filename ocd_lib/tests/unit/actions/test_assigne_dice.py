@@ -2,6 +2,7 @@ from ctypes import ArgumentError
 
 import pytest
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.RewardStatAction import RewardStatAction
 from utils.create_map import sample_map
 
 
@@ -72,3 +73,30 @@ def test_assigne_dice_same_index(dices: tuple[int,int,int], assign: tuple[int,in
 
     
     
+
+
+def test_assign_dice_twice_restarts_from_the_base_stats():
+    map = sample_map()
+    player = map.players[0]
+
+    player.dices = (6, 6, 6)
+    AssignDiceAction(0, 0, 1, 2).execute(map)
+    player.dices = (1, 2, 3)
+    AssignDiceAction(0, 0, 1, 2).execute(map)
+
+    assert player.move_total == player.move + 1
+    assert player.attack_total == player.attack + 2
+    assert player.defense_total == player.defense + 3
+
+
+def test_assign_dice_counts_the_stats_won_as_a_reward():
+    map = sample_map()
+    player = map.players[0]
+    old_attack = player.attack
+
+    RewardStatAction(0, attack=2).execute(map)
+    player.dices = (1, 4, 1)
+    AssignDiceAction(0, 0, 1, 2).execute(map)
+
+    assert player.attack == old_attack + 2
+    assert player.attack_total == old_attack + 2 + 4

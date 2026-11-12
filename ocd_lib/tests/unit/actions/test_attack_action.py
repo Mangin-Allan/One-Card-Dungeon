@@ -1,4 +1,5 @@
 import pytest
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.errors.MonsterNotExiste import MonsterNotExiste
 from ocd_lib.actions.errors.NotEnoughAttack import NotEnoughAttack
@@ -76,3 +77,24 @@ def test_error_not_enough_attack() -> None:
         AttackAction(0, 0).execute(map)
     assert error.value.get_info() == "Player 0 have less than 10 requierd"
     
+
+
+def test_attack_points_come_from_the_assigned_dice_and_are_spent() -> None:
+    map: Map = close_player_map()
+    monster: AbcEntity = map.monsters[0]
+    monster.defense = 3
+    player: AbcPlayer = map.players[0]
+    old_monster_hp: int = monster.hp
+
+    with pytest.raises(NotEnoughAttack):
+        AttackAction(0, 0).execute(map)
+
+    player.dices = (1, 6, 1)
+    AssignDiceAction(0, 0, 1, 2).execute(map)  # attack_total = 1 + 6
+    AttackAction(0, 0).execute(map)
+    AttackAction(0, 0).execute(map)
+
+    assert monster.hp == old_monster_hp - 2
+    assert player.attack_total == 1
+    with pytest.raises(NotEnoughAttack):
+        AttackAction(0, 0).execute(map)

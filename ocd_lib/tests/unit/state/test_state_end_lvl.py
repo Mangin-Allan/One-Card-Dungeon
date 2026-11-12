@@ -3,7 +3,7 @@ from ocd_lib.actions.interfaces.IEndLvlAction import IEndLVLAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateEndLvl import StateEndLvl
-from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
 from utils.create_map import sample_board
 
 
@@ -44,11 +44,11 @@ def test_reard_only_one_player():
     assert not state.isValidAction(MockEndLvlAction(0))
 
 
-def test_next_state_is_player():
+def test_next_state_is_roll_dice():
     board = sample_board()
     board.createMap(0)
 
-    assert StateEndLvl(board).next(board) is StatePlayer
+    assert StateEndLvl(board).next(board) is StateRollDice
 
 
 def test_execute_requires_a_current_map():
