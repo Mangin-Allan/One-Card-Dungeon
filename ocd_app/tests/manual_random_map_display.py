@@ -7,6 +7,7 @@ import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_lib.loaders.GridLoader import GridLoader
+from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
 
 
@@ -48,12 +49,37 @@ class RandomMapDisplayTest:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
+                elif event.type == pygame.KEYDOWN:
+                    directions = {
+                        pygame.K_LEFT: (-1, 0),
+                        pygame.K_RIGHT: (1, 0),
+                        pygame.K_UP: (0, -1),
+                        pygame.K_DOWN: (0, 1),
+                    }
+                    direction = directions.get(event.key)
+                    if direction is not None and game_map.monsters:
+                        monster = game_map.monsters[0]
+                        new_x = monster.posx + direction[0]
+                        new_y = monster.posy + direction[1]
+                        if VerifManager.is_valid_movement(
+                            monster, new_x, new_y, game_map
+                        ):
+                            monster.posx = new_x
+                            monster.posy = new_y
 
-            changed = map_surface.draw_changed()
-            for rect in changed:
-                window.blit(map_surface, rect, rect)
+
             if changed:
-                pygame.display.update(changed)
+                tile = map_surface.draw_changed()
+                for rect in tile:
+                    window.blit(map_surface, rect, rect)
+                pygame.display.update(tile)
+                changed.clear()
+
+            # changed = map_surface.draw_changed()
+            # for rect in changed:
+            #     window.blit(map_surface, rect, rect)
+            # if changed:
+            #     pygame.display.update(changed)
 
         pygame.quit()
 
