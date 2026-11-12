@@ -38,18 +38,18 @@ class EndGameViewModel:
             str: The small header of the popup.
         """
         if self.won:
-            return "FIN DE PARTIE / VICTOIRE"
-        return "FIN DE PARTIE / DÉFAITE"
+            return "END OF GAME / VICTORY"
+        return "END OF GAME / DEFEAT"
 
     @property
     def title(self) -> str:
         """
         Returns:
-            str: "Victoire" or "Défaite".
+            str: "Victory" or "Defeat".
         """
         if self.won:
-            return "Victoire"
-        return "Défaite"
+            return "Victory"
+        return "Defeat"
 
     @property
     def subtitle(self) -> str:
@@ -60,21 +60,21 @@ class EndGameViewModel:
         level_number: int = self.level + 1
         if self.won:
             if level_number > 1:
-                return f"Donjon terminé · {level_number} niveaux franchis"
-            return "Donjon terminé · 1 niveau franchi"
-        return f"Tombé au niveau {level_number}"
+                return f"Dungeon cleared · {level_number} levels completed"
+            return "Dungeon cleared · 1 level completed"
+        return f"Died on level {level_number}"
 
     @property
     def buttons(self) -> list[ButtonModel]:
         """
-        One single primary action per view, short labels in the infinitive.
+        One single primary action per view, short labels.
 
         Returns:
             list[ButtonModel]: The replay button first, then the menu button.
         """
-        replay_label: str = "Réessayer"
+        replay_label: str = "Try again"
         if self.won:
-            replay_label = "Rejouer"
-        replay: ButtonModel = ButtonModel("replay", replay_label, "primary")
-        menu: ButtonModel = ButtonModel("menu", "Menu principal", "secondary")
+            replay_label = "Play again"
+        replay: ButtonModel = ButtonModel("replay", replay_label, True)
+        menu: ButtonModel = ButtonModel("menu", "Main menu", False)
         return [replay, menu]

@@ -9,9 +9,9 @@ class ButtonModel:
     Attributes:
         action (str): What the button does, "replay" or "menu".
         label (str): The text of the button.
-        variant (str): The family of the button, "primary" or "secondary".
+        primary (bool): If the button is the main action of the popup.
     """
 
     action: str
     label: str
-    variant: str
+    primary: bool

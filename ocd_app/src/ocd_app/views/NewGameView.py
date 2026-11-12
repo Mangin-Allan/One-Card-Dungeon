@@ -86,7 +86,8 @@ class NewGameView(AbcView):
         for button in self.buttons:
             if button.click(event.pos):
                 break
-        self.refresh()
+        if self.navigation_manager.current_view is self:  # Start may have changed the view
+            self.refresh()
 
     def draw(self) -> None:
         """Render the texts, then the buttons in their current state."""

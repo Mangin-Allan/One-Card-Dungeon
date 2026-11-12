@@ -1,5 +1,5 @@
 import pygame
-from ocd_app.services.Theme import Theme
+from ocd_app.services.Themes import Theme
 
 
 def test_font_is_usable_after_pygame_restart() -> None:
