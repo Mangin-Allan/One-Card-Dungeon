@@ -3,9 +3,9 @@ from unittest.mock import Mock, call
 from ocd_lib.actions.Interfaces.IMonsterAction import IMonsterAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
-from pytest import MonkeyPatch
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StateRollDice import StateRollDice
+from pytest import MonkeyPatch
 from utils.create_map import sample_board
 
 

@@ -2,10 +2,10 @@ from ctypes import ArgumentError
 from unittest.mock import Mock
 
 import pytest
-
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.state.StateRollDice import StateRollDice
 from utils.create_map import sample_board
+
 
 def make_game_manager():
     board = sample_board()

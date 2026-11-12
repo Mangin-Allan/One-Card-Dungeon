@@ -1,7 +1,7 @@
 from ctypes import ArgumentError
 
-from ocd_lib.interfaces.ILoader import ILoader
 from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.interfaces.ILoader import ILoader
 from ocd_lib.interfaces.ISaver import ISaver
 from ocd_lib.loaders.GridLoader import GridLoader
 from ocd_lib.managers.MonsterManager import MonsterManager

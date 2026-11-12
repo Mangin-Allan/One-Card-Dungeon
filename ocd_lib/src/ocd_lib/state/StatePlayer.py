@@ -1,4 +1,3 @@
-from typing import TYPE_CHECKING
 
 from ocd_lib.actions.Interfaces.IPlayerAction import IPlayerAction
 from ocd_lib.interfaces.IAction import IAction
@@ -8,10 +7,6 @@ from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StateWin import StateWin
-
-if TYPE_CHECKING:
-    from ocd_lib.state.StateEndLvl import StateEndLvl
-    from ocd_lib.state.StateMonster import StateMonster
 
 
 class StatePlayer(AbcState):
