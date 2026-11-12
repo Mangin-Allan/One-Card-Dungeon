@@ -67,6 +67,7 @@ ocd_app_run_tests:
     reports:
       coverage_report:
         coverage_format: cobertura
+        path: ocd_app/coverage.xml
     paths:
       - ocd_app/coverage.xml
   needs:
