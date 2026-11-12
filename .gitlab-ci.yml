@@ -28,7 +28,15 @@ ocb-lib_fast_lint:
   script:
     - pip install ruff
     - ruff check ocd_lib/
-  when: always
+  when: manual
+
+ocd_app_fast_lint:
+  extends: .python-job
+  stage: lint
+  script:
+    - pip install ruff
+    - ruff check ocd_app/
+  when: manual
 
 ocb-lib_run_tests:
   extends: .python-job
@@ -45,6 +53,23 @@ ocb-lib_run_tests:
       - ocd_lib/coverage.xml
     expire_in: 30 days
   when : always
+  needs:
+    - job: ocb-lib_fast_lint
+      artifacts: false
+
+ocd_app_run_tests:
+  extends: .python-job
+  stage: test
+  script:
+    - pip install pytest pytest-cov pytest-mock
+    - pytest ocd_app/tests --cov=ocd_app --cov-report=term-missing --cov-report=xml:ocd_app/coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+  needs:
+    - job: ocd_app_fast_lint
+      artifacts: false
 
 sonarqube-check:
   image:
