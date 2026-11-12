@@ -1,0 +1,134 @@
+"""State and rules of the New Game screen, independent from pygame."""
+
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+
+class Difficulty(Enum):
+    """The difficulties proposed to the players. The value is the label shown on the button."""
+
+    EASY = "Easy"
+    MEDIUM = "Medium"
+    HARD = "Hard"
+    PERSONALIZED = "Personalized"
+
+
+@dataclass(frozen=True)
+class NewGameConfig:
+    """
+    The validated choices needed to start a game.
+
+    Attributes:
+        characters (tuple[str, ...]): The character of each player, in player order.
+        difficulty (Difficulty): The chosen difficulty.
+        custom_file (Path | None): The map file, only for the personalized difficulty.
+    """
+
+    characters: tuple[str, ...]
+    difficulty: Difficulty
+    custom_file: Path | None
+
+
+class NewGameViewModel:
+    """
+    The choices made on the New Game screen. It knows nothing about pygame.
+
+    Attributes:
+        CHARACTERS (tuple[str, ...]): The characters a player can choose (names known by PlayerFactory).
+        MAX_PLAYERS (int): The maximum number of players of a game.
+        player_count (int): The number of players of the game.
+        character_indices (list[int]): The index in CHARACTERS chosen by each player.
+        difficulty (Difficulty): The chosen difficulty.
+        custom_file (Path | None): The map file chosen for the personalized difficulty.
+
+    Methods:
+        cycle_character(self, player: int, step: int) -> None:
+            Choose the previous or next character of a player.
+        select_difficulty(self, difficulty: Difficulty) -> None:
+            Choose a difficulty.
+        set_custom_file(self, path: Path) -> None:
+            Remember the map file of the personalized difficulty.
+        build_config(self) -> NewGameConfig:
+            Get the validated choices.
+    """
+
+    CHARACTERS = ("PlayerBase", "Barbarian", "Paladin", "Ranger", "Witch")
+    MAX_PLAYERS = 2
+
+    def __init__(self, player_count: int = 1) -> None:
+        """
+        Create the view model: every player starts with the first character, on the easy difficulty.
+
+        Args:
+            player_count (int): The number of players of the game (1 solo, 2 co-op).
+
+        Raises:
+            ValueError: If the number of players is not between 1 and MAX_PLAYERS.
+        """
+        if not 1 <= player_count <= self.MAX_PLAYERS:
+            raise ValueError(f"A game has 1 to {self.MAX_PLAYERS} players.")
+        self.player_count = player_count
+        self.character_indices = [0] * player_count
+        self.difficulty = Difficulty.EASY
+        self.custom_file: Path | None = None
+
+    @property
+    def characters(self) -> tuple[str, ...]:
+        """The name of the character chosen by each player, in player order."""
+        return tuple(self.CHARACTERS[index] for index in self.character_indices)
+
+    @property
+    def needs_custom_file(self) -> bool:
+        """Whether the chosen difficulty requires a map file."""
+        return self.difficulty is Difficulty.PERSONALIZED
+
+    @property
+    def can_start(self) -> bool:
+        """Whether the current choices are enough to start a game."""
+        return not self.needs_custom_file or self.custom_file is not None
+
+    def cycle_character(self, player: int, step: int) -> None:
+        """
+        Choose the previous or next character of a player, wrapping around the list.
+
+        Args:
+            player (int): The index of the player (0 for the first one).
+            step (int): The number of characters to move, negative to go backwards.
+        """
+        self.character_indices[player] = (self.character_indices[player] + step) % len(
+            self.CHARACTERS
+        )
+
+    def select_difficulty(self, difficulty: Difficulty) -> None:
+        """
+        Choose a difficulty.
+
+        Args:
+            difficulty (Difficulty): The difficulty to play.
+        """
+        self.difficulty = difficulty
+
+    def set_custom_file(self, path: Path) -> None:
+        """
+        Remember the map file chosen for the personalized difficulty.
+
+        Args:
+            path (Path): The map file.
+        """
+        self.custom_file = path
+
+    def build_config(self) -> NewGameConfig:
+        """
+        Get the validated choices.
+
+        Returns:
+            NewGameConfig: The choices needed to start the game.
+
+        Raises:
+            ValueError: If the difficulty is personalized and no map file has been chosen.
+        """
+        if not self.can_start:
+            raise ValueError("A personalized game needs a map file.")
+        file = self.custom_file if self.needs_custom_file else None
+        return NewGameConfig(self.characters, self.difficulty, file)

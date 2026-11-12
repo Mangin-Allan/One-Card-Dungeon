@@ -1,3 +1,4 @@
+from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
 from pygame.event import Event
@@ -8,18 +9,21 @@ class NavigationManager:
     
     current_view: AbcView
     screen: Surface
+    theme: Theme
     
-    def __init__(self, start_view: type[AbcView], screen: Surface) -> None:
+    def __init__(self, start_view: type[AbcView], screen: Surface, theme: Theme) -> None:
         """Initialize navigation with a starting view.
 
         Args:
             start_view: The view class to instantiate initially.
             screen: The Pygame surface shared by all views.
+            theme: The graphic charter shared by all views.
         """
         self.screen = screen
+        self.theme = theme
         self.current_view = start_view(self.screen, self)
 
-    def goto(self, view: type[AbcView]):
+    def goto(self, view: type[AbcView]) -> None:
         """Replace the active view with a new view instance.
 
         Args:
