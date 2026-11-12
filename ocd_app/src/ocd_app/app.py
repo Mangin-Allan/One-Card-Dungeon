@@ -19,7 +19,6 @@ def main():
                 running = False
             else:
                 navigator.handle_event(event)
-        navigator.update()
 
         clock.tick(60)
 

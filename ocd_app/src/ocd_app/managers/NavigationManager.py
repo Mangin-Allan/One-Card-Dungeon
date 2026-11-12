@@ -30,10 +30,6 @@ class NavigationManager:
         """
         self.current_view = view(self.screen, self)
 
-    def update(self) -> None:
-        """Let the active view do its per-frame work (called once per frame)."""
-        self.current_view.update()
-
     def handle_event(self, event: Event) -> None:
         """Forward an event to the currently active view.
 

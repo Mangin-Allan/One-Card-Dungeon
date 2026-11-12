@@ -5,7 +5,7 @@ from functools import partial
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.FileDialogService import FileDialogRequest
+from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameViewModel
 from ocd_app.views.AbcView import AbcView
@@ -56,7 +56,7 @@ class NewGameView(AbcView):
         self.theme: Theme = navigation_manager.theme
         self.buttons: list[Button] = []
         self.difficulty_buttons: dict[Difficulty, Button] = {}
-        self._file_dialog: FileDialogRequest | None = None
+        self._dialog_open = False
         self._right_arrows_x = screen.get_width() - self.MARGIN - self.ARROW_SIZE
 
         self._add_character_buttons()
@@ -68,28 +68,24 @@ class NewGameView(AbcView):
         """
         Forward a left click to the buttons, then redraw.
 
-        Everything is ignored while the file dialog is open.
+        When the file dialog is closed, keep the chosen file. Clicks are ignored while it is open.
 
         Args:
             event (Event): The Pygame event to process.
         """
-        if self._file_dialog is not None:
+        if event.type == FILE_DIALOG_CLOSED:
+            self._dialog_open = False
+            if event.path is not None:  # cancelling keeps the previous file
+                self.view_model.set_custom_file(event.path)
+            self.refresh()
+            return
+        if self._dialog_open:
             return
         if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
             return
         for button in self.buttons:
             if button.click(event.pos):
                 break
-        self.refresh()
-
-    def update(self) -> None:
-        """Collect the file chosen in the dialog once it has been closed."""
-        if self._file_dialog is None or not self._file_dialog.is_done:
-            return
-        chosen = self._file_dialog.result()
-        self._file_dialog = None
-        if chosen is not None:  # cancelling keeps the previous file
-            self.view_model.set_custom_file(chosen)
         self.refresh()
 
     def draw(self) -> None:
@@ -156,7 +152,8 @@ class NewGameView(AbcView):
         self.view_model.select_difficulty(difficulty)
         if self.view_model.needs_custom_file:
             custom_file = self.view_model.custom_file
-            self._file_dialog = FileDialogRequest(custom_file.parent if custom_file else None)
+            self._dialog_open = True
+            FileDialogService.open_json_file(custom_file.parent if custom_file else None)
 
     def _start(self) -> None:
         """Validate the choices and leave the screen."""

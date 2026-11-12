@@ -35,9 +35,6 @@ class AbcView(ABC):
         self.draw()
         pygame.display.update(self.screen.get_rect())
 
-    def update(self) -> None:
-        """Run once per frame, between event batches. Does nothing by default."""
-
     @abstractmethod
     def handle_event(self, event: Event) -> None:
         """Handle a Pygame event received by the active view.

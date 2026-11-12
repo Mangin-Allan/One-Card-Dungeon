@@ -4,6 +4,13 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from subprocess import Popen
+from threading import Thread
+
+import pygame
+
+# Posted when the dialog is closed; the event has a `path` attribute: the chosen file or None.
+FILE_DIALOG_CLOSED = pygame.event.custom_type()
 
 # Tk fallback, run in its own process so it never shares a display connection with pygame.
 _TK_SCRIPT = """
@@ -24,23 +31,22 @@ if chosen:  # a cancelled dialog returns an empty value (sometimes an empty tupl
 """
 
 
-class FileDialogRequest:
+class FileDialogService:
     """
-    A file dialog open in its own process, so it never blocks the game.
+    Open the operating system's file dialog without blocking the game.
 
-    The dialog is zenity on Linux when it is installed, otherwise the tkinter one.
-    The caller asks is_done on each frame, then reads the result.
+    The dialog is zenity on Linux when it is installed, otherwise the tkinter one. It runs in its
+    own process, watched by a thread which posts a FILE_DIALOG_CLOSED pygame event once it is closed.
 
     Methods:
-        is_done(self) -> bool:
-            Tell whether the player has chosen a file or closed the dialog.
-        result(self) -> Path | None:
-            Get the chosen file.
+        open_json_file(initial_directory: Path | None = None) -> None:
+            Open the dialog, the answer comes as a FILE_DIALOG_CLOSED event.
     """
 
-    def __init__(self, initial_directory: Path | None = None) -> None:
+    @staticmethod
+    def open_json_file(initial_directory: Path | None = None) -> None:
         """
-        Open the dialog, only showing the JSON files.
+        Open a dialog to choose a JSON file.
 
         Args:
             initial_directory (Path | None): The directory shown first, the user's home by default.
@@ -53,24 +59,24 @@ class FileDialogRequest:
             ]
         else:
             command = [sys.executable, "-I", "-c", _TK_SCRIPT, start]
-        self._process = subprocess.Popen(
-            command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
-        )
+        process = Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        Thread(target=FileDialogService._post_when_closed, args=(process,), daemon=True).start()
 
-    @property
-    def is_done(self) -> bool:
-        """Tell whether the player has chosen a file or closed the dialog."""
-        return self._process.poll() is not None
-
-    def result(self) -> Path | None:
+    @staticmethod
+    def _post_when_closed(process: Popen[str]) -> None:
         """
-        Get the chosen file.
+        Wait for the dialog to close, then post FILE_DIALOG_CLOSED.
 
-        Returns:
-            Path | None: The file, or None if the dialog is not finished yet, was cancelled
-                or is unavailable (for example tkinter is not installed).
+        The path is None if the dialog was cancelled or is unavailable (for example tkinter
+        is not installed).
+
+        Args:
+            process (Popen[str]): The dialog process.
         """
-        if not self.is_done or self._process.returncode != 0:
-            return None
-        output = (self._process.stdout.read() if self._process.stdout else "").strip()
-        return Path(output) if output else None
+        output, _ = process.communicate()
+        chosen = output.strip()
+        path = Path(chosen) if process.returncode == 0 and chosen else None
+        try:
+            pygame.event.post(pygame.event.Event(FILE_DIALOG_CLOSED, path=path))
+        except pygame.error:  # pygame has been shut down while the dialog was open
+            pass
