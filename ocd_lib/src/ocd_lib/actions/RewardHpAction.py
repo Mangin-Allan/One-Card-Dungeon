@@ -1,4 +1,4 @@
-from ocd_lib.actions.Interfaces.IEndLvlAction import IEndLVLAction
+from ocd_lib.actions.interfaces.IEndLvlAction import IEndLVLAction
 from ocd_lib.models.board.Map import Map
 
 

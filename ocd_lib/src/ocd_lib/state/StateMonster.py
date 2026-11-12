@@ -1,4 +1,4 @@
-from ocd_lib.actions.Interfaces.IMonsterAction import IMonsterAction
+from ocd_lib.actions.interfaces.IMonsterAction import IMonsterAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.PlayerManager import PlayerManager

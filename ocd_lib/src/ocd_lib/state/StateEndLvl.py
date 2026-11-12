@@ -1,4 +1,4 @@
-from ocd_lib.actions.Interfaces.IEndLvlAction import IEndLVLAction
+from ocd_lib.actions.interfaces.IEndLvlAction import IEndLVLAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
 from ocd_lib.state.AbcState import AbcState

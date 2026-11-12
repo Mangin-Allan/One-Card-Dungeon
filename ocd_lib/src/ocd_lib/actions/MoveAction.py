@@ -1,6 +1,6 @@
 from ocd_lib.actions.errors.MoveNotValid import MoveNotValid
 from ocd_lib.actions.errors.PlayerNotExiste import PlayerNotExiste
-from ocd_lib.actions.Interfaces.IPlayerAction import IPlayerAction
+from ocd_lib.actions.interfaces.IPlayerAction import IPlayerAction
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
 

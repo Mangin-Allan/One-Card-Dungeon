@@ -1,5 +1,5 @@
 import pytest
-from ocd_lib.actions.Interfaces.IPlayerAction import IPlayerAction
+from ocd_lib.actions.interfaces.IPlayerAction import IPlayerAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateEndLvl import StateEndLvl

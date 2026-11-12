@@ -1,6 +1,6 @@
 from unittest.mock import Mock, call
 
-from ocd_lib.actions.Interfaces.IMonsterAction import IMonsterAction
+from ocd_lib.actions.interfaces.IMonsterAction import IMonsterAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateMonster import StateMonster

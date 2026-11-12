@@ -1,4 +1,4 @@
-from ocd_lib.actions.Interfaces.IRollDiceAction import IRollDiceAction
+from ocd_lib.actions.interfaces.IRollDiceAction import IRollDiceAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateAssignDice import StateAssignDice

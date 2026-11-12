@@ -1,6 +1,6 @@
 from random import randint
 
-from ocd_lib.actions.Interfaces.IRollDiceAction import IRollDiceAction
+from ocd_lib.actions.interfaces.IRollDiceAction import IRollDiceAction
 from ocd_lib.models.board.Map import Map
 
 

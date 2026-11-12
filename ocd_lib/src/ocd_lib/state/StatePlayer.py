@@ -1,5 +1,5 @@
 
-from ocd_lib.actions.Interfaces.IPlayerAction import IPlayerAction
+from ocd_lib.actions.interfaces.IPlayerAction import IPlayerAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
 from ocd_lib.state.AbcState import AbcState

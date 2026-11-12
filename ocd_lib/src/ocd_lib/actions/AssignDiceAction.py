@@ -1,6 +1,6 @@
 from ctypes import ArgumentError
 
-from ocd_lib.actions.Interfaces.IAssignDiceAction import IAssignDiceAction
+from ocd_lib.actions.interfaces.IAssignDiceAction import IAssignDiceAction
 from ocd_lib.models.board.Map import Map
 
 
