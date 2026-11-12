@@ -67,6 +67,8 @@ ocd_app_run_tests:
     reports:
       coverage_report:
         coverage_format: cobertura
+    paths:
+      - ocd_app/coverage.xml
   needs:
     - job: ocd_app_fast_lint
       artifacts: false
