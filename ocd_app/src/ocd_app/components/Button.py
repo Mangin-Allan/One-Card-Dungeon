@@ -3,9 +3,8 @@
 from collections.abc import Callable
 
 import pygame
-from pygame import Rect, Surface
-
 from ocd_app.services.Themes import Theme
+from pygame import Rect, Surface
 
 
 class Button:
