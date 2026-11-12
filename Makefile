@@ -24,6 +24,8 @@ $(VENV)/bin/activate: packages.txt
 install-library: $(VENV)/bin/activate
 	@echo "Installation de ocd_lib..."
 	$(PIP) install -e ./ocd_lib
+	@echo "Installation de ocd_app..."
+	$(PIP) install -e ./ocd_app
 
 # Nettoyage de l'environnement virtuel
 clean:
