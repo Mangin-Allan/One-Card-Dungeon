@@ -11,6 +11,14 @@ Le dossier [`viewTemplate/`](viewTemplate/) contient une vue complète qui respe
 
 Les templates tournent avec les tests (`pytest` dans `ocd_app/`) : ils restent donc toujours valides.
 
+Pour voir la vue template en vrai, avec le debugger de redraw déjà activé, lancer depuis la racine du dépôt :
+
+```bash
+.venv/bin/python ocd_app/templates/viewTemplate/run_template.py
+```
+
+`run_template.py` appelle `ocd_app.app.main(TemplateView)` : la même boucle que le jeu, mais qui démarre sur cette vue. On peut copier ce lanceur à côté d'une nouvelle vue pour l'essayer seule pendant qu'on la construit.
+
 ## Créer une nouvelle vue
 
 1. Copier `TemplateViewModel.py` dans `src/ocd_app/view_models/` et `TemplateView.py` dans `src/ocd_app/views/`, puis les renommer (`MaVueViewModel`, `MaVue`).
