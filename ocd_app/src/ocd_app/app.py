@@ -1,5 +1,6 @@
 import pygame
-from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
 
@@ -7,7 +8,14 @@ WINDOW_ASPECT_RATIO = 9 / 7
 MIN_WINDOW_SIZE = (600, 466)
 
 
-def main():
+def main(start_view: ViewFactory = HomeView) -> None:
+    """
+    Open the window and run the game loop until the window is closed.
+
+    Args:
+        start_view (ViewFactory): The first view shown (HomeView by default). Another
+            view can be given to try it on its own, e.g. the view template.
+    """
     pygame.init()
     screen = pygame.display.set_mode((640, 480))
     pygame.display.set_caption("One Card Dungeon")
@@ -15,16 +23,26 @@ def main():
 
     running = True
 
+    # Redraw debugger: F3 toggles it, OCD_DEBUG_REDRAW=1 enables it at launch.
+    # Installed before the first view so its initial draw is tracked too.
+    redraw_debugger = RedrawDebugger()
+    redraw_debugger.install()
+
     theme = Theme()  # created after pygame.init(): its fonts need pygame
-    navigator = NavigationManager(HomeView, screen, theme)
+    navigator = NavigationManager(start_view, screen, theme)
 
     while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
+                redraw_debugger.toggle()
             else:
+                redraw_debugger.begin_event(event)
                 navigator.handle_event(event)
+                redraw_debugger.end_event()
 
+        redraw_debugger.tick()
         clock.tick(60)
 
 

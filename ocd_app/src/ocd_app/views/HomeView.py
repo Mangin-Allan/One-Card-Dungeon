@@ -212,6 +212,38 @@ class HomeView(AbcView):
             message = self._small_font.render(self.view_model.message, True, self.theme.CUIVRE_TEXTE)
             self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
 
+    @property
+    def buttons(self) -> list[Button]:
+        """The menu buttons, as placed by the last draw."""
+        return self._buttons
+
+    @property
+    def profile_center(self) -> tuple[int, int]:
+        """The center of the profile icon, as placed by the last draw."""
+        return self._profile_center
+
+    # --- dirty regions -------------------------------------------------------
+
+    def _button_area(self, index: int) -> Rect | None:
+        """Return the region of a button, with the hover decorations (swords, blood) around it."""
+        if not 0 <= index < len(self._buttons):
+            return None
+        sword_reach = self._sword_asset.get_width() + 12
+        # Blood drops go up to 12 px above and 13 px below the button, swords on the sides.
+        return self._buttons[index].rect.inflate(2 * sword_reach + 4, 2 * 14)
+
+    def _profile_area(self) -> Rect:
+        """Return the region of the profile icon."""
+        radius = self._profile_radius + 2
+        return Rect(self._profile_center[0] - radius, self._profile_center[1] - radius, 2 * radius, 2 * radius)
+
+    def _footer_area(self) -> Rect:
+        """Return the footer line, where the message is shown."""
+        width, height = self.screen.get_size()
+        return Rect(0, height - 34, width, 24)
+
+    # --- events ----------------------------------------------------------------
+
     def handle_event(self, event: Event) -> None:
         if event.type == pygame.MOUSEMOTION:
             profile_x, profile_y = self._profile_center
@@ -224,14 +256,22 @@ class HomeView(AbcView):
                 (index for index, button in enumerate(self._buttons) if button.contains(event.pos)),
                 -1,
             )
+            previous_button = self.view_model.hovered_button
+            previous_profile = self.view_model.profile_hovered
+            if hovered_button == previous_button and profile_hovered == previous_profile:
+                return  # nothing visible changed
             self.view_model.update_hover(hovered_button, profile_hovered)
-            self.draw()
-            pygame.display.update(self.screen.get_rect())
+            dirty: list[Rect] = []
+            if hovered_button != previous_button:
+                dirty += [area for area in (self._button_area(previous_button),
+                                            self._button_area(hovered_button)) if area]
+            if profile_hovered != previous_profile:
+                dirty.append(self._profile_area())
+            self.refresh_rects(dirty)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if self.view_model.profile_hovered:
                 self.view_model.activate_profile()
-                self.draw()
-                pygame.display.update(self.screen.get_rect())
+                self.refresh_rects([self._footer_area()])
             else:
                 for button in self._buttons:
                     if button.click(event.pos):
@@ -246,5 +286,7 @@ class HomeView(AbcView):
         if action is HomeAction.QUIT:
             pygame.event.post(pygame.event.Event(pygame.QUIT))
             return
-        self.draw()
-        pygame.display.update(self.screen.get_rect())
+        # Menu actions only change the footer message for now. A navigation to
+        # another view redraws the whole screen by itself.
+        if self.navigation_manager.current_view is self:
+            self.refresh_rects([self._footer_area()])

@@ -1,0 +1,278 @@
+"""Debug tool that shows which screen regions are pushed to the display.
+
+It works like the "paint flashing" option of browser devtools: every call to
+``pygame.display.update`` / ``pygame.display.flip`` is intercepted, the updated
+regions flash with a colored outline for a short time, and a summary is printed
+in the console for each event that caused a redraw.
+
+Colors depend on the share of the screen that was updated:
+    green  -> small region (< 25 %)
+    orange -> medium region (< 90 %)
+    red    -> (almost) the whole screen
+
+Usage (see app.py):
+    debugger = RedrawDebugger(enabled=True)
+    debugger.install()
+    ...
+    debugger.begin_event(event)
+    navigator.handle_event(event)
+    debugger.end_event()
+    ...
+    debugger.tick()  # once per frame, clears the expired flashes
+
+It can be toggled at runtime with ``debugger.toggle()`` (bound to F3 in app.py),
+or enabled at launch with the environment variable ``OCD_DEBUG_REDRAW=1``.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import TypeAlias, cast
+
+import pygame
+from pygame import Rect, Surface
+from pygame.event import Event
+
+# One rect, as pygame accepts it: Rect, (x, y, w, h) or ((x, y), (w, h)).
+RectValue: TypeAlias = Rect | tuple[int, int, int, int] | tuple[tuple[int, int], tuple[int, int]]
+# What pygame.display.update accepts: one rect, several rects, or None (whole screen).
+UpdateArgument: TypeAlias = RectValue | Sequence[RectValue | None] | None
+
+SMALL_AREA_RATIO = 0.25
+FULL_AREA_RATIO = 0.90
+
+
+@dataclass
+class _Flash:
+    """A region currently highlighted on the display."""
+
+    rect: Rect
+    expires_at: float
+
+
+class RedrawDebugger:
+    """Highlight and log every region pushed to the display.
+
+    Attributes:
+        enabled (bool): Whether updates are highlighted and logged.
+        flash_duration (float): How long (in seconds) a region stays highlighted.
+        log (bool): Whether a summary is printed in the console.
+    """
+
+    ENV_VARIABLE: str = "OCD_DEBUG_REDRAW"
+
+    COLOR_SMALL: tuple[int, int, int] = (60, 220, 90)
+    COLOR_MEDIUM: tuple[int, int, int] = (255, 165, 0)
+    COLOR_FULL: tuple[int, int, int] = (235, 40, 40)
+
+    def __init__(self, enabled: bool | None = None, flash_duration: float = 0.25, log: bool = True) -> None:
+        """Create the debugger (it does nothing until ``install`` is called).
+
+        Args:
+            enabled (bool | None): Initial state. None reads the OCD_DEBUG_REDRAW variable.
+            flash_duration (float): How long (in seconds) a region stays highlighted.
+            log (bool): Whether a summary is printed in the console.
+        """
+        if enabled is None:
+            enabled = os.environ.get(self.ENV_VARIABLE, "0") not in {"", "0", "false", "False"}
+        self.enabled: bool = enabled
+        self.flash_duration: float = flash_duration
+        self.log: bool = log
+        self._installed: bool = False
+        self._original_update: Callable[..., None] = pygame.display.update
+        self._original_flip: Callable[[], None] = pygame.display.flip
+        self._flashes: list[_Flash] = []
+        self._font: pygame.font.Font | None = None
+        self._current_event: str | None = None
+        self._event_rects: list[Rect] = []
+        self._event_calls: int = 0
+        self._total_calls: int = 0
+
+    # ------------------------------------------------------------------ setup
+
+    def install(self) -> None:
+        """Wrap ``pygame.display.update`` and ``pygame.display.flip``."""
+        if self._installed:
+            return
+        self._original_update = pygame.display.update
+        self._original_flip = pygame.display.flip
+        # setattr: the wrappers do not have the exact overloads of the pygame stubs.
+        setattr(pygame.display, "update", self._update)  # noqa: B010
+        setattr(pygame.display, "flip", self._flip)  # noqa: B010
+        self._installed = True
+
+    def uninstall(self) -> None:
+        """Restore the original pygame display functions."""
+        if not self._installed:
+            return
+        setattr(pygame.display, "update", self._original_update)  # noqa: B010
+        setattr(pygame.display, "flip", self._original_flip)  # noqa: B010
+        self._installed = False
+
+    def toggle(self) -> None:
+        """Enable or disable the highlighting and logging."""
+        self.enabled = not self.enabled
+        if not self.enabled:
+            self._clear_all_flashes()
+        print(f"[redraw] debugger {'ON' if self.enabled else 'OFF'}")
+
+    # ------------------------------------------------------- event bracketing
+
+    def begin_event(self, event: Event) -> None:
+        """Mark the start of an event, to attribute the next updates to it.
+
+        Args:
+            event (Event): The event about to be handled.
+        """
+        self._current_event = pygame.event.event_name(event.type)
+        self._event_rects = []
+        self._event_calls = 0
+
+    def end_event(self) -> None:
+        """Print what the event made the display update (if anything)."""
+        if self.enabled and self.log and self._event_calls:
+            screen = pygame.display.get_surface()
+            print(self._summary(self._current_event or "?", self._event_calls, self._event_rects, screen))
+        self._current_event = None
+        self._event_rects = []
+        self._event_calls = 0
+
+    # ---------------------------------------------------------------- per frame
+
+    def tick(self) -> None:
+        """Remove the expired flashes. Call it once per frame."""
+        if not self._flashes:
+            return
+        now = time.monotonic()
+        expired = [flash for flash in self._flashes if flash.expires_at <= now]
+        if not expired:
+            return
+        self._flashes = [flash for flash in self._flashes if flash.expires_at > now]
+        # The screen surface holds the clean content: pushing it erases the outline.
+        self._original_update([flash.rect for flash in expired])
+
+    # ---------------------------------------------------------------- wrappers
+
+    def _update(self, rectangle: UpdateArgument = None) -> None:
+        screen = pygame.display.get_surface()
+        if not self.enabled:
+            self._original_update(rectangle)
+            return
+        rects = self._normalize(rectangle, screen)
+        self._record(rects, screen)
+        self._push_with_flash(rects, screen)
+
+    def _flip(self) -> None:
+        screen = pygame.display.get_surface()
+        if not self.enabled:
+            self._original_flip()
+            return
+        rects = [screen.get_rect()]
+        self._record(rects, screen)
+        self._push_with_flash(rects, screen)
+
+    # ----------------------------------------------------------------- helpers
+
+    @staticmethod
+    def _normalize(rectangle: UpdateArgument, screen: Surface) -> list[Rect]:
+        """Turn any argument accepted by ``display.update`` into a list of on-screen Rects."""
+        if rectangle is None:
+            return [screen.get_rect()]
+        candidates: list[RectValue | None]
+        try:  # a single rect: Rect, (x, y, w, h), ((x, y), (w, h))...
+            candidates = [Rect(cast(RectValue, rectangle))]
+        except TypeError:  # several rects
+            candidates = list(cast(Sequence[RectValue | None], rectangle))
+        screen_rect = screen.get_rect()
+        rects: list[Rect] = []
+        for candidate in candidates:
+            if candidate is None:
+                continue
+            rect = Rect(candidate).clip(screen_rect)
+            if rect.width and rect.height:
+                rects.append(rect)
+        return rects
+
+    def _record(self, rects: list[Rect], screen: Surface) -> None:
+        self._total_calls += 1
+        if self._current_event is None:
+            # Update made outside of an event (initial draw, timer...): log it directly.
+            if self.log:
+                print(self._summary("outside event", 1, rects, screen))
+            return
+        self._event_calls += 1
+        self._event_rects.extend(rects)
+
+    def _summary(self, origin: str, calls: int, rects: list[Rect], screen: Surface) -> str:
+        screen_area = screen.get_width() * screen.get_height()
+        pixels = sum(rect.width * rect.height for rect in rects)
+        ratio: float = pixels / screen_area if screen_area else 0.0
+        tag = "FULL" if ratio >= FULL_AREA_RATIO else "partial"
+        details = ", ".join(f"({r.x},{r.y} {r.width}x{r.height})" for r in rects[:6])
+        if len(rects) > 6:
+            details += f", ... +{len(rects) - 6}"
+        return (
+            f"[redraw #{self._total_calls}] {origin}: {calls} update call(s), "
+            f"{len(rects)} rect(s), {pixels} px = {ratio:.1%} of screen [{tag}] -> {details}"
+        )
+
+    def _color_for(self, rect: Rect, screen: Surface) -> tuple[int, int, int]:
+        ratio = (rect.width * rect.height) / (screen.get_width() * screen.get_height())
+        if ratio >= FULL_AREA_RATIO:
+            return self.COLOR_FULL
+        if ratio >= SMALL_AREA_RATIO:
+            return self.COLOR_MEDIUM
+        return self.COLOR_SMALL
+
+    def _push_with_flash(self, rects: list[Rect], screen: Surface) -> None:
+        """Draw the outlines, push them to the display, then restore the screen pixels.
+
+        The outlines only live on the display, never in the screen surface, so the
+        views keep drawing on clean content.
+        """
+        if not rects:
+            self._original_update([])
+            return
+        backups = [(rect, screen.subsurface(rect).copy()) for rect in rects]
+
+        # Everything is drawn clipped to its rect: only those pixels are restored after.
+        previous_clip = screen.get_clip()
+        try:
+            for rect in rects:
+                screen.set_clip(rect)
+                color = self._color_for(rect, screen)
+                overlay = Surface(rect.size, pygame.SRCALPHA)
+                overlay.fill((*color, 45))
+                screen.blit(overlay, rect)
+                pygame.draw.rect(screen, color, rect, 3)
+                label = self._render_label(rect, screen, color)
+                if label is not None:
+                    screen.blit(label, (rect.x + 5, rect.y + 5))
+        finally:
+            screen.set_clip(previous_clip)
+
+        self._original_update(rects)
+
+        for rect, backup in backups:
+            screen.blit(backup, rect)
+
+        expires_at = time.monotonic() + self.flash_duration
+        self._flashes.extend(_Flash(rect, expires_at) for rect in rects)
+
+    def _render_label(self, rect: Rect, screen: Surface, color: tuple[int, int, int]) -> Surface | None:
+        if rect.width < 40 or rect.height < 16:
+            return None
+        if self._font is None:
+            self._font = pygame.font.Font(None, 16)
+        ratio = (rect.width * rect.height) / (screen.get_width() * screen.get_height())
+        text = f"#{self._total_calls} {rect.width}x{rect.height} ({ratio:.0%})"
+        label = self._font.render(text, True, (255, 255, 255), color)
+        return label
+
+    def _clear_all_flashes(self) -> None:
+        if self._flashes and self._installed:
+            self._original_update([flash.rect for flash in self._flashes])
+        self._flashes = []

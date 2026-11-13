@@ -19,12 +19,16 @@ class Button:
         primary (bool): Whether the button uses the accent color (main action of a screen).
         enabled (bool): Whether the button reacts to clicks. A disabled button is greyed out.
         selected (bool): Whether the button is highlighted as the current choice.
+        hovered (bool): Whether the mouse is over the button. Set by update_hover, read by draw:
+            draw never reads the mouse itself, so the view knows when to redraw the button.
 
     Methods:
         contains(self, position: tuple[int, int]) -> bool:
             Tell whether a position is inside the button.
         click(self, position: tuple[int, int]) -> bool:
             Call on_click if the position hits the enabled button.
+        update_hover(self, position: tuple[int, int]) -> bool:
+            Update hovered from the mouse position, tell whether it changed.
         draw(self, surface: Surface) -> None:
             Render the button on a surface.
     """
@@ -55,6 +59,7 @@ class Button:
         self.primary = primary
         self.enabled = True
         self.selected = False
+        self.hovered = False
 
     def contains(self, position: tuple[int, int]) -> bool:
         """
@@ -83,6 +88,22 @@ class Button:
         self.on_click()
         return True
 
+    def update_hover(self, position: tuple[int, int]) -> bool:
+        """
+        Update hovered from the mouse position.
+
+        Args:
+            position (tuple[int, int]): The (x, y) position of the mouse.
+
+        Returns:
+            bool: True if hovered changed, i.e. if the button has to be redrawn.
+        """
+        hovered = self.contains(position)
+        if hovered == self.hovered:
+            return False
+        self.hovered = hovered
+        return True
+
     def draw(self, surface: Surface) -> None:
         """
         Render the button: its color depends on its state (disabled, selected or primary, hovered).
@@ -94,7 +115,7 @@ class Button:
             background, text_color = self.theme.FER_NOIR, self.theme.GRIS_BORD
         elif self.selected or self.primary:
             background, text_color = self.theme.CUIVRE_CLAIR, self.theme.CHARBON
-        elif self.contains(pygame.mouse.get_pos()):
+        elif self.hovered:
             background, text_color = self.theme.CUIVRE, self.theme.OS_CLAIR
         else:
             background, text_color = self.theme.FER_NOIR, self.theme.OS_CLAIR
