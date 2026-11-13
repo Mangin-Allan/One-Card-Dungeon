@@ -13,13 +13,13 @@ class TileSurface(Surface):
     def __init__(self, tile: Tile, lvl: int) -> None:
         asset_manager = AssetManager.instance()
         if tile.spawn_player:
-            asset_name = "stairs_brown" if lvl % 2 else "stairs_dark_brown"
+            asset_name = "stairs_dark_brown" if lvl % 2 else "stairs_brown"
         elif tile.walkable:
-            prefix = "floor_brown" if lvl % 2 else "floor_dark_brown"
+            prefix = "floor_dark_brown" if lvl % 2 else "floor_brown" 
             asset_names = [f"{prefix}_{number:02d}" for number in range(1, 5)]
             asset_name = choice(asset_names)
         else:
-            asset_name = "wall_square" if lvl % 2 else "wall_bricks"
+            asset_name = "wall_bricks" if lvl % 2 else "wall_square"
 
         image = asset_manager.get(asset_name)
         if image is None:

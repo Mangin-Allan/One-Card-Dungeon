@@ -1,5 +1,7 @@
 """State and menu actions of the Home screen, independent from pygame."""
 
+from __future__ import annotations
+
 from enum import Enum
 
 from ocd_app.managers.NavigationManager import NavigationManager
@@ -9,6 +11,7 @@ class HomeAction(Enum):
     """Actions requested by the home menu."""
 
     NONE = "none"
+    NEW_GAME = "new_game"
     QUIT = "quit"
 
 
@@ -25,7 +28,7 @@ class HomeMenuItem(Enum):
 class HomeViewModel:
     """Own the home menu state without depending on pygame."""
 
-    def __init__(self, navigation_manager: NavigationManager | None = None) -> None:
+    def __init__(self, navigation_manager: NavigationManager) -> None:
         self.navigation_manager = navigation_manager
         self.hovered_button = -1
         self.profile_hovered = False
@@ -46,8 +49,11 @@ class HomeViewModel:
         self.message = "PROFILE - COMING SOON"
 
     def new_game(self) -> HomeAction:
-        """Request the New Game screen."""
-        return self._show_placeholder(HomeMenuItem.NEW_GAME)
+        """Navigate directly to the New Game screen."""
+        from ocd_app.views.NewGameView import NewGameView
+
+        self.navigation_manager.goto(NewGameView)
+        return HomeAction.NONE
 
     def load_game(self) -> HomeAction:
         """Request the Load Game screen."""

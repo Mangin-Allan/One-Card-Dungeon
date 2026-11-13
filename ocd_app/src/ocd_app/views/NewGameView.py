@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from functools import partial
+from pathlib import Path
 
 import pygame
 from ocd_app.components.Button import Button
@@ -10,7 +11,8 @@ from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogSer
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameViewModel
 from ocd_app.views.AbcView import AbcView
-from ocd_app.views.TemporaryView import TemporaryView
+from ocd_app.views.GameView import GameView
+from ocd_lib.managers.GameManager import GameManager
 from pygame import Rect, Surface
 from pygame.event import Event
 
@@ -60,6 +62,7 @@ class NewGameView(AbcView):
         self._dialog_open = False
         # For each button, the regions its click changes (redrawn after the click).
         self._dirty_on_click: dict[Button, Callable[[], list[Rect]]] = {}
+        self.message = ""
         self._right_arrows_x = screen.get_width() - self.MARGIN - self.ARROW_SIZE
 
         self._add_character_buttons()
@@ -133,6 +136,13 @@ class NewGameView(AbcView):
         self._draw_text("Difficulty", theme.GRID * 3, theme.OS_CLAIR,
                         topleft=(self.MARGIN, self._difficulty_y()))
         self._draw_custom_file()
+        if self.message:
+            self._draw_text(
+                self.message,
+                theme.GRID * 2,
+                theme.ROUGE_HORREUR_CLAIR,
+                center=(self.screen.get_width() // 2, self.screen.get_height() - 12),
+            )
 
         for difficulty, button in self.difficulty_buttons.items():
             button.selected = difficulty is self.view_model.difficulty
@@ -192,9 +202,25 @@ class NewGameView(AbcView):
 
     def _start(self) -> None:
         """Validate the choices and leave the screen."""
-        self.view_model.build_config()
-        # No game view exists yet: the validated config will be handed to it.
-        self.navigation_manager.goto(TemporaryView)
+        config = self.view_model.build_config()
+        if self.view_model.player_count > 1:
+            self.message = "MULTIPLAYER - COMING SOON"
+            return
+
+        map_path = config.custom_file
+        if map_path is None:
+            map_path = (
+                Path(__file__).resolve().parents[4]
+                / "ocd_lib"
+                / "src"
+                / "ocd_lib"
+                / "loaders"
+                / "difficultyLevel"
+                / "onePlayer"
+                / f"DifficultyMap{config.difficulty.value.title()}.json"
+            )
+        game_manager = GameManager(str(map_path), self.view_model.build_players())
+        self.navigation_manager.goto(GameView, game_manager=game_manager)
 
     # --- layout and drawing helpers -----------------------------------------
 

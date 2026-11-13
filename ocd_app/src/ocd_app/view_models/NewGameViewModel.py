@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+from ocd_lib.factory.PlayerFactory import PlayerFactory
+from ocd_lib.models.entities.AbcPlayer import AbcPlayer
+
 
 class Difficulty(Enum):
     """The difficulties proposed to the players. The value is the label shown on the button."""
@@ -132,3 +135,10 @@ class NewGameViewModel:
             raise ValueError("A personalized game needs a map file.")
         file = self.custom_file if self.needs_custom_file else None
         return NewGameConfig(self.characters, self.difficulty, file)
+
+    def build_players(self) -> list[AbcPlayer]:
+        """Create the selected players with the default starting statistics."""
+        return [
+            PlayerFactory.create_default(character)
+            for character in self.characters
+        ]

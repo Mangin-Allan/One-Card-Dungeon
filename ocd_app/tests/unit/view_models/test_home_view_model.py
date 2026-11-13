@@ -31,7 +31,6 @@ def test_activate_profile_sets_message() -> None:
 @pytest.mark.parametrize(
     ("method_name", "message"),
     [
-        ("new_game", "NEW GAME - COMING SOON"),
         ("load_game", "LOAD GAME - COMING SOON"),
         ("leaderboard", "LEADERBOARD - COMING SOON"),
         ("setting", "SETTING - COMING SOON"),
@@ -46,6 +45,10 @@ def test_each_menu_action_has_a_dedicated_method(
 
     assert action is HomeAction.NONE
     assert view_model.message == message
+
+
+def test_new_game_returns_navigation_action() -> None:
+    assert HomeViewModel().new_game() is HomeAction.NEW_GAME
 
 
 def test_quit_has_a_dedicated_method() -> None:

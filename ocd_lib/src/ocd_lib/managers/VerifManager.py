@@ -219,6 +219,28 @@ class VerifManager(BaseModel):
         return distances
 
     @staticmethod
+    def optimal_travel(start_x: int, start_y: int, target_x: int, target_y: int, map: Map) -> int:
+        """
+        Compute the minimal move cost from (start_x, start_y) to (target_x, target_y)
+        using the Dijkstra algorithm.
+        Move costs: Orthogonal = 2, Diagonal = 3.
+        It acts as the "GPS" of the legs: it finds the cheapest path, going around the
+        non walkable tiles.
+
+        Args:
+            start_x (int): The x position of the start.
+            start_y (int): The y position of the start.
+            target_x (int): The x position of the target.
+            target_y (int): The y position of the target.
+            map (Map): The map on which to compute the paths.
+
+        Returns:
+            int: The minimal cost to reach (target_x, target_y), or float('inf') if unreachable.
+        """
+        shortest_paths = VerifManager._get_shortest_paths(start_x, start_y, map)
+        return shortest_paths.get((target_x, target_y), float('inf'))
+
+    @staticmethod
     def more_close_player(entity: AbcEntity, map: Map) -> int:
         """
         Find the index of the player closest to the entity, by real move cost (Dijkstra).

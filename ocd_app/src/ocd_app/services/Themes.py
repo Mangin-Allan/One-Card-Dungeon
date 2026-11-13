@@ -45,7 +45,7 @@ class Theme:
     GRIS_BORD: Color = (0x3E, 0x49, 0x4C)
     GRID: int = 8  # all the spacings are multiples of 8 px
     BUTTON_HEIGHT: int = 52  # standard height (touch target >= 44 px)
-    FONT_PATH: Path = Path(__file__).resolve().parents[3] / "assets" / "fonts" / "PixelifySans.ttf"
+    FONT_PATH: Path = Path(__file__).resolve().parents[3] / "assets" / "fonts" / "return-of-the-boss.ttf"
 
     def __init__(self) -> None:
         """

@@ -1,18 +1,13 @@
 from ctypes import ArgumentError
 
+from ocd_app.managers.AbcGameManagerService import AbcGameManagerService
 from ocd_lib.interfaces.IAction import IAction
-from ocd_lib.interfaces.ILoader import ILoader
-from ocd_lib.interfaces.ISaver import ISaver
-from ocd_lib.loaders.GridLoader import GridLoader
-from ocd_lib.managers.MonsterManager import MonsterManager
-from ocd_lib.managers.PlayerManager import PlayerManager
-from ocd_lib.models.board.Board import Board
-from ocd_lib.models.board.Grid import Grid
+from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateRollDice import StateRollDice
 
 
-class GameManager:
+class GameManager(AbcGameManagerService):
     """
     The manager that runs the whole game.
     It links the board, the gamers and the entity managers together.
@@ -35,36 +30,16 @@ class GameManager:
             End the current level when the players win.
     """
 
-    def __init__(
-        self,
-        board: Board,
-        loader_new_game: ILoader[Board],
-        loader_maps: ILoader[list[Grid]],
-        saver: ISaver[Board],
-        player_manager: PlayerManager,
-        monster_manager: MonsterManager,
-        grid_loader: GridLoader,
-    ):
+    def __init__(self, path: str, players: list[AbcPlayer] | None) -> None:
         """
         Create a game manager.
 
         Args:
-            board (Board): The board that stores the whole game.
-            loader (ILoader): The loader used to load a saved game.
-            saver (ISaver): The saver used to save the current game.
-            player_manager (PlayerManager): The manager that handles the actions of the players.
-            monster_manager (MonsterManager): The manager that handles the actions of the monsters.
-            grid_loader (GridLoader): The loader used to load the grids of the game.
+            path: The path to the game data.
+            players: The players for a new game, or None when loading a saved game.
         """
-        self.board = board
-        self.loader_new_game = loader_new_game
-        self.loader_maps = loader_maps
-        self.saver = saver
-        self.player_manager = player_manager
-        self.monster_manager = monster_manager
-        self.grid_loader = grid_loader
-
-        
+        super().__init__(path, players)
+        self.board.createMap(0)
         self.state: AbcState = StateRollDice(self.board)
     
 

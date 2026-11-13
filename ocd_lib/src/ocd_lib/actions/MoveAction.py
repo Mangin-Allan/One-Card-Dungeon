@@ -51,5 +51,10 @@ class MoveAction(IPlayerAction):
         if not VerifManager.is_valid_movement(player, self.new_x, self.new_y, map):
             raise MoveNotValid(self.player, self.new_x, self.new_y)
 
+        delta_x = abs(self.new_x - player.posx)
+        delta_y = abs(self.new_y - player.posy)
+        cost = min(delta_x, delta_y) * 3 + abs(delta_x - delta_y) * 2
+
         player.posx = self.new_x
         player.posy = self.new_y
+        player.move_total -= cost

@@ -25,6 +25,12 @@ class MonsterManager(EntityManager):
         Args:
             map_actuelle (Map): The map containing the monsters to move.
         """
+        for monster in map_actuelle.monsters:
+            id_target_player = VerifManager.more_close_player(monster, map_actuelle)
+            
+
+
+                
 
     def attaque(self, map_actuelle: Map) -> list[int]:
         """

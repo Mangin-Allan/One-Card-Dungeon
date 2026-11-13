@@ -82,6 +82,7 @@ class AbcPlayer(AbcEntity):
     @move_total.setter
     def move_total(self, valeur: int):
         self._move_total = valeur
+        self._notify_change()
 
     @computed_field
     @property
@@ -97,6 +98,7 @@ class AbcPlayer(AbcEntity):
     @attack_total.setter
     def attack_total(self, valeur: int):
         self._attack_total = valeur
+        self._notify_change()
 
     @computed_field
     @property
@@ -112,6 +114,7 @@ class AbcPlayer(AbcEntity):
     @defense_total.setter
     def defense_total(self, valeur: int):
         self._defense_total = valeur
+        self._notify_change()
     
     @computed_field
     @property
