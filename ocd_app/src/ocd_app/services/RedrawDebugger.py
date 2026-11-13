@@ -15,7 +15,7 @@ Usage (see app.py):
     debugger.install()
     ...
     debugger.begin_event(event)
-    navigator.handle_event(event)
+    navigator.current_view.handle_event(event)
     debugger.end_event()
     ...
     debugger.tick()  # once per frame, clears the expired flashes

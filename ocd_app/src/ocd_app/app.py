@@ -39,12 +39,12 @@ def main(start_view: ViewFactory = HomeView) -> None:
                 redraw_debugger.toggle()
             else:
                 redraw_debugger.begin_event(event)
-                navigator.handle_event(event)
+                navigator.current_view.handle_event(event)
                 redraw_debugger.end_event()
 
         dt_ms: int = clock.tick(60)
         redraw_debugger.begin("update")  # the animations of the view
-        navigator.update(dt_ms)
+        navigator.current_view.update(dt_ms)
         redraw_debugger.end_event()
         redraw_debugger.tick()
 
