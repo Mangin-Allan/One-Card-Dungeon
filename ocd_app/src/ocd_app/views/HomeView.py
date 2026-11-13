@@ -286,6 +286,11 @@ class HomeView(AbcView):
         if action is HomeAction.QUIT:
             pygame.event.post(pygame.event.Event(pygame.QUIT))
             return
+        if index == 1:
+            from ocd_app.views.LoadGameView import LoadGameView
+
+            self.navigation_manager.goto(LoadGameView)
+            return
         # Menu actions only change the footer message for now. A navigation to
         # another view redraws the whole screen by itself.
         if self.navigation_manager.current_view is self:
