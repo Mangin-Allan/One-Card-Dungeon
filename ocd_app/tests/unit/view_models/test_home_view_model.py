@@ -1,5 +1,5 @@
 import pytest
-from ocd_app.view_models.HomeViewModel import HomeAction, HomeViewModel
+from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 
 
 def test_default_state() -> None:
@@ -8,13 +8,7 @@ def test_default_state() -> None:
     assert view_model.hovered_button == -1
     assert not view_model.profile_hovered
     assert view_model.message == ""
-    assert view_model.MENU_ITEMS == (
-        "NEW GAME",
-        "LOAD GAME",
-        "LEADERBOARD",
-        "SETTING",
-        "QUIT",
-    )
+    assert view_model.menu_items == tuple(HomeMenuItem)
 
 
 def test_update_hover_stores_button_and_profile_state() -> None:
@@ -35,21 +29,45 @@ def test_activate_profile_sets_message() -> None:
 
 
 @pytest.mark.parametrize(
-    ("index", "label"),
+    ("method_name", "message"),
     [
-        (0, "NEW GAME"),
-        (1, "LOAD GAME"),
-        (2, "LEADERBOARD"),
-        (3, "SETTING"),
+        ("new_game", "NEW GAME - COMING SOON"),
+        ("load_game", "LOAD GAME - COMING SOON"),
+        ("leaderboard", "LEADERBOARD - COMING SOON"),
+        ("setting", "SETTING - COMING SOON"),
     ],
 )
-def test_activate_menu_button_sets_message(index: int, label: str) -> None:
+def test_each_menu_action_has_a_dedicated_method(
+    method_name: str, message: str
+) -> None:
+    view_model = HomeViewModel()
+
+    action = getattr(view_model, method_name)()
+
+    assert action is HomeAction.NONE
+    assert view_model.message == message
+
+
+def test_quit_has_a_dedicated_method() -> None:
+    assert HomeViewModel().quit() is HomeAction.QUIT
+
+
+@pytest.mark.parametrize(
+    ("index", "label"),
+    [
+        (0, HomeMenuItem.NEW_GAME),
+        (1, HomeMenuItem.LOAD_GAME),
+        (2, HomeMenuItem.LEADERBOARD),
+        (3, HomeMenuItem.SETTING),
+    ],
+)
+def test_activate_menu_button_sets_message(index: int, label: HomeMenuItem) -> None:
     view_model = HomeViewModel()
 
     action = view_model.activate_button(index)
 
     assert action is HomeAction.NONE
-    assert view_model.message == f"{label} - COMING SOON"
+    assert view_model.message == f"{label.value} - COMING SOON"
 
 
 def test_activate_quit_returns_quit_action() -> None:

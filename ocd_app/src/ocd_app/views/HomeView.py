@@ -4,7 +4,7 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
-from ocd_app.view_models.HomeViewModel import HomeAction, HomeViewModel
+from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
 from pygame.event import Event
@@ -174,12 +174,13 @@ class HomeView(AbcView):
         available_height = footer_y - first_y - self.theme.GRID * 2
         button_height = min(
             self.theme.BUTTON_HEIGHT,
-            max(self.theme.GRID * 4, (available_height - gap * 4) // len(self.view_model.MENU_ITEMS)),
+            max(self.theme.GRID * 4, (available_height - gap * 4) // len(self.view_model.menu_items)),
         )
         button_x = (width - button_width) // 2
         self._buttons = []
 
-        for index, label in enumerate(self.view_model.MENU_ITEMS):
+        for index, item in enumerate(self.view_model.menu_items):
+            label = item.value
             rect = Rect(button_x, first_y + index * (button_height + gap), button_width, button_height)
             button = Button(
                 rect,
@@ -189,7 +190,7 @@ class HomeView(AbcView):
             )
             self._buttons.append(button)
             hovered = index == self.view_model.hovered_button
-            is_quit = label == "QUIT"
+            is_quit = item is HomeMenuItem.QUIT
             fill = (
                 self.theme.ROUGE_HORREUR if is_quit and hovered else
                 self.theme.CUIVRE if hovered else self.theme.BOIS_SOMBRE
@@ -201,7 +202,7 @@ class HomeView(AbcView):
             self._draw_pixel_frame(rect, fill, border, decorative_corners=False)
             label_surface = self._body_font.render(label, True, self.theme.OS_CLAIR)
             self.screen.blit(label_surface, label_surface.get_rect(center=rect.center))
-            if hovered and label in {"NEW GAME", "LOAD GAME"}:
+            if hovered and item in {HomeMenuItem.NEW_GAME, HomeMenuItem.LOAD_GAME}:
                 self._draw_hover_swords(rect)
             if is_quit and hovered:
                 self._draw_blood_splatter(rect)

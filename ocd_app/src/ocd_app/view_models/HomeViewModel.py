@@ -10,15 +10,28 @@ class HomeAction(Enum):
     QUIT = "quit"
 
 
+class HomeMenuItem(Enum):
+    """The items of the home menu."""
+
+    NEW_GAME = "NEW GAME"
+    LOAD_GAME = "LOAD GAME"
+    LEADERBOARD = "LEADERBOARD"
+    SETTING = "SETTING"
+    QUIT = "QUIT"
+
+
 class HomeViewModel:
     """Own the home menu state without depending on pygame."""
-
-    MENU_ITEMS = ("NEW GAME", "LOAD GAME", "LEADERBOARD", "SETTING", "QUIT")
 
     def __init__(self) -> None:
         self.hovered_button = -1
         self.profile_hovered = False
         self.message = ""
+
+    @property
+    def menu_items(self) -> tuple[HomeMenuItem, ...]:
+        """Return the menu items in their display order."""
+        return tuple(HomeMenuItem)
 
     def update_hover(self, button_index: int, profile_hovered: bool) -> None:
         """Store the element currently under the mouse cursor."""
@@ -29,12 +42,39 @@ class HomeViewModel:
         """Show the profile placeholder message."""
         self.message = "PROFILE - COMING SOON"
 
-    def activate_button(self, index: int) -> HomeAction:
-        """Activate a menu item and return the action requiring application handling."""
-        if not 0 <= index < len(self.MENU_ITEMS):
-            return HomeAction.NONE
-        label = self.MENU_ITEMS[index]
-        if label == "QUIT":
-            return HomeAction.QUIT
-        self.message = f"{label} - COMING SOON"
+    def new_game(self) -> HomeAction:
+        """Request the New Game screen."""
+        return self._show_placeholder(HomeMenuItem.NEW_GAME)
+
+    def load_game(self) -> HomeAction:
+        """Request the Load Game screen."""
+        return self._show_placeholder(HomeMenuItem.LOAD_GAME)
+
+    def leaderboard(self) -> HomeAction:
+        """Request the Leaderboard screen."""
+        return self._show_placeholder(HomeMenuItem.LEADERBOARD)
+
+    def setting(self) -> HomeAction:
+        """Request the Settings screen."""
+        return self._show_placeholder(HomeMenuItem.SETTING)
+
+    def quit(self) -> HomeAction:
+        """Request application shutdown."""
+        return HomeAction.QUIT
+
+    def _show_placeholder(self, item: HomeMenuItem) -> HomeAction:
+        self.message = f"{item.value} - COMING SOON"
         return HomeAction.NONE
+
+    def activate_button(self, index: int) -> HomeAction:
+        """Dispatch a button index to its dedicated menu action."""
+        actions = (
+            self.new_game,
+            self.load_game,
+            self.leaderboard,
+            self.setting,
+            self.quit,
+        )
+        if not 0 <= index < len(actions):
+            return HomeAction.NONE
+        return actions[index]()
