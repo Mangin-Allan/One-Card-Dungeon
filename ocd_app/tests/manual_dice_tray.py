@@ -48,12 +48,14 @@ def main() -> None:
                 draw_all()
             else:
                 dirty: list[pygame.Rect] = tray.handle_event(event)
+                if not dirty:
+                    continue
                 rect: pygame.Rect
                 for rect in dirty:
+                    screen.set_clip(rect)  # tray.draw only paints inside this area
                     screen.blit(background, rect, rect)  # erase what was there
-                    screen.set_clip(rect)  # only redraw the button / dice inside this area
                     tray.draw(screen)
-                    screen.set_clip(None)
+                screen.set_clip(None)    
                 pygame.display.update(dirty)
         clock.tick(60)
     pygame.quit()

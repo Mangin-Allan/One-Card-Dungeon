@@ -86,10 +86,10 @@ class Die:
             surface (Surface): The surface on which the die is drawn.
         """
         assets: AssetManager = AssetManager.instance()
-        sprite: str
-        for sprite in ("dice_black", f"pips_{self.value}"):
-            image: Surface | None = assets.get(sprite)
-            if image is not None:
-                surface.blit(image, self.rect)
-            else:
-                pygame.draw.rect(surface, (255, 0, 255), self.rect, 2)
+        background: Surface | None = assets.get("dice_black")
+        pips: Surface | None = assets.get(f"pips_{self.value}")
+        if background is None or pips is None:
+            pygame.draw.rect(surface, (255, 0, 255), self.rect, 2)
+            return
+        surface.blit(background, self.rect)
+        surface.blit(pips, self.rect)
