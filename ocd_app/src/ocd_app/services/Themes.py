@@ -17,7 +17,8 @@ class Theme:
 
     Attributes:
         CHARBON, FER_NOIR, CUIVRE, OS_CLAIR, VERT_DE_GRIS, ROUILLE (Color): The palette of the charter.
-        CUIVRE_CLAIR, CUIVRE_TEXTE, BOIS_SOMBRE, BOIS_BORD, GRIS_TEXTE, GRIS_BORD (Color):
+        CUIVRE_CLAIR, CUIVRE_TEXTE, ROUGE_HORREUR, ROUGE_HORREUR_CLAIR, BOIS_SOMBRE,
+        BOIS_BORD, GRIS_TEXTE, GRIS_BORD (Color):
             The variants used by the panels and the buttons.
         GRID (int): All the spacings are multiples of this size in pixels.
         BUTTON_HEIGHT (int): The standard height of a button (touch target >= 44 px).
@@ -34,6 +35,8 @@ class Theme:
     OS_CLAIR: Color = (0xE8, 0xE9, 0xE1)
     VERT_DE_GRIS: Color = (0x54, 0x77, 0x6B)
     ROUILLE: Color = (0x9C, 0x65, 0x47)
+    ROUGE_HORREUR: Color = (0x68, 0x19, 0x1D)
+    ROUGE_HORREUR_CLAIR: Color = (0xBE, 0x30, 0x30)
     CUIVRE_CLAIR: Color = (0xB1, 0x7B, 0x4D)
     CUIVRE_TEXTE: Color = (0xCC, 0x95, 0x65)
     BOIS_SOMBRE: Color = (0x28, 0x22, 0x1D)
