@@ -2,18 +2,40 @@ import os
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
+from random import Random
+
 import pygame
-from ocd_app.components.DiceTray import DiceTray
+from ocd_app.components.DiceTray import DiceTray, TrayPhase
+from ocd_app.components.Die import Die
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.DiceAssignmentViewModel import DiceSlot
+from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 
 AREA: pygame.Rect = pygame.Rect(0, 0, 400, 400)
+ROLLED: tuple[int, int, int] = (4, 2, 6)
+ANIMATION_MS: int = DiceRollAnimation.FIRST_STOP_MS + 2 * DiceRollAnimation.STOP_GAP_MS
+
+
+def new_tray(
+    validated: list[tuple[int, int, int]] | None = None, rolls: list[int] | None = None
+) -> DiceTray:
+    """A tray before the roll. rolls counts the calls to on_roll."""
+    validated_list: list[tuple[int, int, int]] = validated if validated is not None else []
+    roll_calls: list[int] = rolls if rolls is not None else []
+
+    def roll() -> tuple[int, int, int]:
+        roll_calls.append(1)
+        return ROLLED
+
+    return DiceTray(AREA, Theme(), roll, validated_list.append, Random(1))
 
 
 def make_tray(validated: list[tuple[int, int, int]] | None = None) -> DiceTray:
-    if validated is None:
-        validated = []
-    return DiceTray((4, 2, 6), AREA, Theme(), validated.append)
+    """A tray rolled and animated: the dice can be dragged."""
+    tray: DiceTray = new_tray(validated)
+    click(tray, tray.roll_button.rect.center)
+    tray.update(ANIMATION_MS)
+    return tray
 
 
 def click(tray: DiceTray, position: tuple[int, int]) -> None:
@@ -159,3 +181,61 @@ def test_filling_the_last_slot_redraws_the_validate_button() -> None:
     move(tray, tray.slot_rects[DiceSlot.DEFENSE].center)
     dirty: list[pygame.Rect] = release(tray, tray.slot_rects[DiceSlot.DEFENSE].center)
     assert covers(dirty, tray.validate_button.rect)
+
+
+# --- roll and animation ---------------------------------------------------------
+
+
+def test_dice_are_blank_and_cannot_be_dragged_before_the_roll() -> None:
+    tray: DiceTray = new_tray()
+    assert tray.phase is TrayPhase.WAITING
+    assert all(die.face == Die.BLANK for die in tray.dice)
+    drag(tray, tray.homes[0], tray.slot_rects[DiceSlot.MOVE].center)
+    assert tray.dice[0].rect.center == tray.homes[0]
+
+
+def test_roll_dice_rolls_at_once_and_starts_the_animation() -> None:
+    rolls: list[int] = []
+    tray: DiceTray = new_tray(rolls=rolls)
+    dirty: list[pygame.Rect] = press(tray, tray.roll_button.rect.center)
+    assert rolls == [1]
+    assert tray.phase is TrayPhase.ROLLING
+    assert tray.view_model.dices == ROLLED
+    assert all(covers(dirty, die.rect) for die in tray.dice)
+    assert covers(dirty, tray.validate_button.rect)
+
+
+def test_nothing_reacts_while_the_dice_roll() -> None:
+    rolls: list[int] = []
+    tray: DiceTray = new_tray(rolls=rolls)
+    click(tray, tray.roll_button.rect.center)
+    assert press(tray, tray.roll_button.rect.center) == []
+    drag(tray, tray.homes[0], tray.slot_rects[DiceSlot.MOVE].center)
+    assert rolls == [1]
+    assert tray.dice[0].rect.center == tray.homes[0]
+
+
+def test_update_redraws_only_the_dice_whose_face_changed() -> None:
+    tray: DiceTray = new_tray()
+    click(tray, tray.roll_button.rect.center)
+    assert tray.update(0) == []
+    dirty: list[pygame.Rect] = tray.update(DiceRollAnimation.FAST_INTERVAL_MS)
+    assert dirty
+    assert all(any(area == die.rect for die in tray.dice) for area in dirty)
+
+
+def test_the_dice_stop_on_the_rolled_values_then_can_be_dragged() -> None:
+    tray: DiceTray = new_tray()
+    click(tray, tray.roll_button.rect.center)
+    tray.update(ANIMATION_MS - 1)
+    assert tray.phase is TrayPhase.ROLLING
+    tray.update(1)
+    assert tray.phase is TrayPhase.PLACING
+    assert [die.face for die in tray.dice] == list(ROLLED)
+    assert tray.update(100) == []
+    drag(tray, tray.homes[0], tray.slot_rects[DiceSlot.MOVE].center)
+    assert tray.view_model.die_in(DiceSlot.MOVE) == 0
+
+
+def test_update_does_nothing_before_the_roll() -> None:
+    assert new_tray().update(1000) == []

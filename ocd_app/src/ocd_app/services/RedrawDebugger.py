@@ -127,7 +127,15 @@ class RedrawDebugger:
         Args:
             event (Event): The event about to be handled.
         """
-        self._current_event = pygame.event.event_name(event.type)
+        self.begin(pygame.event.event_name(event.type))
+
+    def begin(self, origin: str) -> None:
+        """Mark the start of something that may redraw (an event, the frame update...).
+
+        Args:
+            origin (str): The name shown in the log, e.g. "update" for the animations.
+        """
+        self._current_event = origin
         self._event_rects = []
         self._event_calls = 0
 

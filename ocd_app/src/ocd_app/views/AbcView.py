@@ -77,6 +77,16 @@ class AbcView(ABC):
             merged.append(rect)
         return merged
 
+    def update(self, dt_ms: int) -> None:
+        """Move the animations of the view forward. Called once per frame by the game loop.
+
+        Does nothing by default. A view with an animation overrides it and calls
+        refresh_rects with the regions that changed (and nothing when nothing changed).
+
+        Args:
+            dt_ms: The time since the last frame, in milliseconds.
+        """
+
     @abstractmethod
     def handle_event(self, event: Event) -> None:
         """Handle a Pygame event received by the active view.

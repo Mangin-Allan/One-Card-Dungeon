@@ -45,3 +45,11 @@ class NavigationManager:
             event: The Pygame event to forward.
         """
         self.current_view.handle_event(event)
+
+    def update(self, dt_ms: int) -> None:
+        """Move the animations of the active view forward, once per frame.
+
+        Args:
+            dt_ms: The time since the last frame, in milliseconds.
+        """
+        self.current_view.update(dt_ms)
