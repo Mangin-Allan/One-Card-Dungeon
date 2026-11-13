@@ -11,7 +11,9 @@ class Die:
 
     Attributes:
         SIZE (int): The size of the die in pixels (the size of the sprites).
-        value (int): The value of the die, between 1 and 6.
+        BLANK (int): The face of a die that has not been rolled yet (no pips).
+        value (int): The value of the die, between 1 and 6 (BLANK before the roll).
+        face (int): The face drawn: the value, or another one while the die rolls.
         rect (Rect): The position and the size of the die.
         dragging (bool): If the die follows the mouse.
 
@@ -29,16 +31,18 @@ class Die:
     """
 
     SIZE: int = 64
+    BLANK: int = 0
 
     def __init__(self, value: int, center: tuple[int, int]) -> None:
         """
         Create a die (spawn).
 
         Args:
-            value (int): The value of the die, between 1 and 6.
+            value (int): The value of the die, between 1 and 6, or BLANK before the roll.
             center (tuple[int, int]): Where the die appears.
         """
         self.value: int = value
+        self.face: int = value
         self.rect: Rect = Rect(0, 0, self.SIZE, self.SIZE)
         self.rect.center = center
         self.dragging: bool = False
@@ -80,16 +84,21 @@ class Die:
 
     def draw(self, surface: Surface) -> None:
         """
-        Render the die: the black dice sprite, then the pips of its value.
+        Render the die: the black dice sprite, then the pips of its face (none for BLANK).
 
         Args:
             surface (Surface): The surface on which the die is drawn.
         """
         assets: AssetManager = AssetManager.instance()
         background: Surface | None = assets.get("dice_black")
-        pips: Surface | None = assets.get(f"pips_{self.value}")
-        if background is None or pips is None:
+        if background is None:
             pygame.draw.rect(surface, (255, 0, 255), self.rect, 2)
             return
         surface.blit(background, self.rect)
+        if self.face == self.BLANK:
+            return
+        pips: Surface | None = assets.get(f"pips_{self.face}")
+        if pips is None:
+            pygame.draw.rect(surface, (255, 0, 255), self.rect, 2)
+            return
         surface.blit(pips, self.rect)

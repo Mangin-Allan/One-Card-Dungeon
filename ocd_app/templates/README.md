@@ -34,8 +34,9 @@ Pour voir la vue template en vrai, avec le debugger de redraw déjà activé, la
 2. **`draw()` dessine tout l'écran à partir de l'état uniquement** (view model + état des boutons). Il ne lit jamais la souris, l'heure ou autre chose. Le survol passe par `Button.update_hover(pos)`, qui stocke l'état dans `button.hovered`.
 3. **`handle_event()` modifie l'état, puis appelle `refresh_rects([...])` avec les zones qui ont changé.** Si rien n'a changé, il n'appelle rien. On n'utilise jamais `pygame.display.update` / `flip` directement dans une vue, ni `refresh()` sauf pour un changement de tout l'écran.
 4. **Après une navigation (`navigation_manager.goto(...)`), la vue ne redessine plus rien** : c'est la nouvelle vue qui dessine tout l'écran à sa création.
-5. **La logique va dans le view model** (bornes, règles, libellés), sans pygame, et elle est testée.
-6. **Tout est typé** (Pylance strict) : attributs, paramètres, retours. Pas d'accès aux attributs `_privés` depuis les tests : exposer ce dont le test a besoin (attribut public ou propriété).
+5. **Les animations passent par `update(dt_ms)`**, appelée à chaque frame par la boucle du jeu (elle ne fait rien par défaut dans `AbcView`). Elle fait avancer l'animation, puis appelle `refresh_rects` seulement avec ce qui a bougé, ou rien. Le temps vient de `dt_ms`, jamais de `pygame.time.get_ticks()` : les tests peuvent ainsi avancer le temps eux-mêmes (voir `DiceRollAnimation` et `DiceTray.update`).
+6. **La logique va dans le view model** (bornes, règles, libellés), sans pygame, et elle est testée.
+7. **Tout est typé** (Pylance strict) : attributs, paramètres, retours. Pas d'accès aux attributs `_privés` depuis les tests : exposer ce dont le test a besoin (attribut public ou propriété).
 
 ### Les motifs à réutiliser
 

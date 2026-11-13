@@ -3,7 +3,6 @@ from collections.abc import Callable
 from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
-from pygame.event import Event
 
 # Something that builds a view from the screen and the manager: a view class
 # (``HomeView``), or a function giving extra arguments
@@ -12,7 +11,10 @@ ViewFactory = Callable[[Surface, "NavigationManager"], AbcView]
 
 
 class NavigationManager:
-    """Manage the active view and route events to it."""
+    """Hold the active view and replace it when navigating.
+
+    The game loop calls the active view directly (current_view.handle_event, current_view.update).
+    """
     
     current_view: AbcView
     screen: Surface
@@ -37,11 +39,3 @@ class NavigationManager:
             view: The view class (or factory) to instantiate and display.
         """
         self.current_view = view(self.screen, self)
-
-    def handle_event(self, event: Event) -> None:
-        """Forward an event to the currently active view.
-
-        Args:
-            event: The Pygame event to forward.
-        """
-        self.current_view.handle_event(event)
