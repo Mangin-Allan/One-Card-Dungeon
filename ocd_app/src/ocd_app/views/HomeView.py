@@ -1,16 +1,15 @@
 from pathlib import Path
 
 import pygame
-from pygame import Surface
-from pygame.event import Event
-from pygame.font import Font
-from pygame.rect import Rect
-
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeViewModel
 from ocd_app.views.AbcView import AbcView
+from pygame import Surface
+from pygame.event import Event
+from pygame.font import Font
+from pygame.rect import Rect
 
 
 class HomeView(AbcView):

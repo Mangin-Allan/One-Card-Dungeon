@@ -1,5 +1,4 @@
 import pytest
-
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeViewModel
 
 
