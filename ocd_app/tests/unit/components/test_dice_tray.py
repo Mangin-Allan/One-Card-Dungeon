@@ -2,18 +2,28 @@ import os
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-from random import Random
-
 import pygame
+import pytest
 from ocd_app.components.DiceTray import DiceTray, TrayPhase
 from ocd_app.components.Die import Die
 from ocd_app.services.Themes import Theme
+from ocd_app.view_models import DiceRollAnimation as animation_module
 from ocd_app.view_models.DiceAssignmentViewModel import DiceSlot
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 
 AREA: pygame.Rect = pygame.Rect(0, 0, 400, 400)
 ROLLED: tuple[int, int, int] = (4, 2, 6)
-ANIMATION_MS: int = DiceRollAnimation.FIRST_STOP_MS + 2 * DiceRollAnimation.STOP_GAP_MS
+ANIMATION_MS: int = DiceRollAnimation.DURATION_MS
+
+
+class FixedRandint:
+    """Replace random.randint: always return value (changed by the test)."""
+
+    def __init__(self, value: int) -> None:
+        self.value: int = value
+
+    def __call__(self, low: int, high: int) -> int:
+        return self.value
 
 
 def new_tray(
@@ -27,7 +37,7 @@ def new_tray(
         roll_calls.append(1)
         return ROLLED
 
-    return DiceTray(AREA, Theme(), roll, validated_list.append, Random(1))
+    return DiceTray(AREA, Theme(), roll, validated_list.append)
 
 
 def make_tray(validated: list[tuple[int, int, int]] | None = None) -> DiceTray:
@@ -215,13 +225,16 @@ def test_nothing_reacts_while_the_dice_roll() -> None:
     assert tray.dice[0].rect.center == tray.homes[0]
 
 
-def test_update_redraws_only_the_dice_whose_face_changed() -> None:
+def test_update_redraws_only_the_dice_whose_face_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    randint: FixedRandint = FixedRandint(1)
+    monkeypatch.setattr(animation_module, "randint", randint)
     tray: DiceTray = new_tray()
     click(tray, tray.roll_button.rect.center)
     assert tray.update(0) == []
-    dirty: list[pygame.Rect] = tray.update(DiceRollAnimation.FAST_INTERVAL_MS)
-    assert dirty
-    assert all(any(area == die.rect for die in tray.dice) for area in dirty)
+    randint.value = 5
+    assert tray.update(DiceRollAnimation.INTERVAL_MS - 1) == []  # same faces until the interval
+    assert tray.update(1) == [die.rect for die in tray.dice]  # every die shows 5
+    assert tray.update(DiceRollAnimation.INTERVAL_MS) == []  # 5 again: nothing to redraw
 
 
 def test_the_dice_stop_on_the_rolled_values_then_can_be_dragged() -> None:

@@ -1,85 +1,66 @@
-from itertools import pairwise
-from random import Random
-
+import pytest
+from ocd_app.view_models import DiceRollAnimation as animation_module
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 
 RESULTS: tuple[int, int, int] = (3, 6, 1)
-END_MS: int = DiceRollAnimation.FIRST_STOP_MS + 2 * DiceRollAnimation.STOP_GAP_MS
+INTERVAL: int = DiceRollAnimation.INTERVAL_MS
+DURATION: int = DiceRollAnimation.DURATION_MS
 
 
-def make_animation(seed: int = 0) -> DiceRollAnimation:
-    return DiceRollAnimation(RESULTS, Random(seed))
+class FixedRandint:
+    """Replace random.randint: always return value (changed by the test)."""
+
+    def __init__(self, value: int) -> None:
+        self.value: int = value
+
+    def __call__(self, low: int, high: int) -> int:
+        return self.value
 
 
-def test_faces_start_random_and_valid() -> None:
-    animation: DiceRollAnimation = make_animation()
+def test_the_dice_start_on_valid_faces() -> None:
+    animation: DiceRollAnimation = DiceRollAnimation(RESULTS)
     assert len(animation.faces) == 3
     assert all(1 <= face <= 6 for face in animation.faces)
     assert not animation.finished
 
 
-class SameNumberRandom(Random):
-    """A generator that always gives the lowest possible number."""
+def test_the_faces_only_change_at_each_interval(monkeypatch: pytest.MonkeyPatch) -> None:
+    randint: FixedRandint = FixedRandint(1)
+    monkeypatch.setattr(animation_module, "randint", randint)
+    animation: DiceRollAnimation = DiceRollAnimation(RESULTS)
+    randint.value = 2
+    assert animation.advance(INTERVAL - 1) == []
+    assert animation.advance(1) == [0, 1, 2]
+    assert animation.faces == [2, 2, 2]
 
-    def randint(self, a: int, b: int) -> int:
-        return a
 
-
-def test_a_face_never_shows_twice_in_a_row() -> None:
-    # Even when the generator always gives the same number, every tick shows another face.
-    animation: DiceRollAnimation = DiceRollAnimation(RESULTS, SameNumberRandom())
-    change_times: list[int] = []
-    for time_ms in range(1, DiceRollAnimation.FIRST_STOP_MS):
-        if 0 in animation.advance(1):
-            change_times.append(time_ms)
-    assert change_times[0] == DiceRollAnimation.FAST_INTERVAL_MS
-    assert all(later - earlier <= DiceRollAnimation.SLOW_INTERVAL_MS for earlier, later in pairwise(change_times))
+def test_a_new_face_equal_to_the_old_one_is_not_redrawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(animation_module, "randint", FixedRandint(4))
+    animation: DiceRollAnimation = DiceRollAnimation(RESULTS)
+    assert animation.advance(INTERVAL) == []
 
 
 def test_nothing_changes_without_time() -> None:
-    assert make_animation().advance(0) == []
+    assert DiceRollAnimation(RESULTS).advance(0) == []
 
 
-def test_only_the_dice_whose_face_changed_are_returned() -> None:
-    animation: DiceRollAnimation = make_animation()
-    before: list[int] = list(animation.faces)
-    changed: list[int] = animation.advance(DiceRollAnimation.FAST_INTERVAL_MS)
-    assert changed == [die for die in range(3) if animation.faces[die] != before[die]]
-
-
-def test_the_dice_stop_one_after_the_other_on_their_result() -> None:
-    animation: DiceRollAnimation = make_animation()
-    animation.advance(DiceRollAnimation.FIRST_STOP_MS)
-    assert animation.is_stopped(0)
-    assert animation.faces[0] == RESULTS[0]
-    assert not animation.is_stopped(1)
-    animation.advance(DiceRollAnimation.STOP_GAP_MS)
-    assert animation.is_stopped(1)
-    assert not animation.is_stopped(2)
-    animation.advance(DiceRollAnimation.STOP_GAP_MS)
+def test_all_the_dice_stop_on_their_result_when_the_time_is_up() -> None:
+    animation: DiceRollAnimation = DiceRollAnimation(RESULTS)
+    animation.advance(DURATION - 1)
+    assert not animation.finished
+    animation.advance(1)
     assert animation.finished
     assert animation.faces == list(RESULTS)
 
 
 def test_a_slow_frame_jumps_straight_to_the_results() -> None:
-    animation: DiceRollAnimation = make_animation()
-    animation.advance(10 * END_MS)
+    animation: DiceRollAnimation = DiceRollAnimation(RESULTS)
+    animation.advance(10 * DURATION)
     assert animation.finished
     assert animation.faces == list(RESULTS)
 
 
 def test_a_finished_animation_changes_nothing() -> None:
-    animation: DiceRollAnimation = make_animation()
-    animation.advance(END_MS)
+    animation: DiceRollAnimation = DiceRollAnimation(RESULTS)
+    animation.advance(DURATION)
     assert animation.advance(1000) == []
-
-
-def test_the_faces_scroll_slower_and_slower() -> None:
-    animation: DiceRollAnimation = make_animation()
-    change_times: list[int] = []
-    for time_ms in range(1, DiceRollAnimation.FIRST_STOP_MS):
-        if 0 in animation.advance(1):
-            change_times.append(time_ms)
-    gaps: list[int] = [later - earlier for earlier, later in pairwise(change_times)]
-    assert gaps == sorted(gaps)
-    assert gaps[0] < gaps[-1]

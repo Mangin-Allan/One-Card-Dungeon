@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from enum import Enum
-from random import Random
 
 import pygame
 from ocd_app.components.Button import Button
@@ -31,7 +30,7 @@ class DiceTray:
 
     1. WAITING: the dice are blank, the "Roll dice" button calls on_roll, which rolls the dice
        at once (RollDiceAction) and returns their values.
-    2. ROLLING: the faces scroll (update(dt_ms), once per frame) and stop on the rolled values.
+    2. ROLLING: the faces scroll (update(dt_ms), once per frame), then the dice stop on the rolled values.
     3. PLACING: a die is dragged with the left button: dropped on a slot it is assigned to it,
        dropped anywhere else it goes back to its home. The "Validate" button, in place of
        "Roll dice", is only enabled when every slot has a die.
@@ -68,7 +67,6 @@ class DiceTray:
         theme: Theme,
         on_roll: Callable[[], tuple[int, int, int]],
         on_validate: Callable[[tuple[int, int, int]], None],
-        rng: Random | None = None,
     ) -> None:
         """
         Spawn blank dice at the top of the area, the slots in the middle, the Roll dice button at the bottom.
@@ -80,14 +78,12 @@ class DiceTray:
                 dice (RollDiceAction) and returns their values (player.dices).
             on_validate (Callable[[tuple[int, int, int]], None]): Called with the (move, attack, defense)
                 die indices when the player validates, ready for AssignDiceAction.
-            rng (Random | None): The random generator of the scrolling faces (for the tests).
         """
         self.theme: Theme = theme
         self.phase: TrayPhase = TrayPhase.WAITING
         self.view_model: DiceAssignmentViewModel = DiceAssignmentViewModel((Die.BLANK, Die.BLANK, Die.BLANK))
         self.animation: DiceRollAnimation | None = None
         self._on_roll: Callable[[], tuple[int, int, int]] = on_roll
-        self._rng: Random | None = rng
         columns: list[int] = [area.left + area.width * (column + 1) // 4 for column in range(3)]
         self.homes: list[tuple[int, int]] = [(x, area.top + area.height // 6) for x in columns]
         self.slot_rects: dict[DiceSlot, Rect] = {}
@@ -200,7 +196,7 @@ class DiceTray:
         """Roll the dice now (on_roll), then let the animation show the results."""
         values: tuple[int, int, int] = self._on_roll()
         self.view_model = DiceAssignmentViewModel(values)
-        self.animation = DiceRollAnimation(values, self._rng)
+        self.animation = DiceRollAnimation(values)
         index: int
         die: Die
         for index, die in enumerate(self.dice):
