@@ -1,5 +1,6 @@
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
 
@@ -15,6 +16,11 @@ def main():
 
     running = True
 
+    # Redraw debugger: F3 toggles it, OCD_DEBUG_REDRAW=1 enables it at launch.
+    # Installed before the first view so its initial draw is tracked too.
+    redraw_debugger = RedrawDebugger()
+    redraw_debugger.install()
+
     theme = Theme()  # created after pygame.init(): its fonts need pygame
     navigator = NavigationManager(HomeView, screen, theme)
 
@@ -22,9 +28,14 @@ def main():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
+                redraw_debugger.toggle()
             else:
+                redraw_debugger.begin_event(event)
                 navigator.handle_event(event)
+                redraw_debugger.end_event()
 
+        redraw_debugger.tick()
         clock.tick(60)
 
 

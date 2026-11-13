@@ -60,7 +60,6 @@ class EndGameView(AbcView):
         self.theme: Theme = theme
         self.view_model: EndGameViewModel = EndGameViewModel(won, level)
         self.backdrop: pygame.Surface = screen.copy()
-        self._hovered_button: Button | None = None
         self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self._menu}
         self.panel: pygame.Rect = pygame.Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
@@ -98,16 +97,13 @@ class EndGameView(AbcView):
         """
         Run the actions that match a pygame event.
         A click runs the action of the button, Enter or Space the primary action, Escape the menu.
-        The popup is only redrawn when the hovered button changes.
+        Only the buttons whose hover state changed are redrawn.
 
         Args:
             event (pygame.event.Event): The event to handle.
         """
         if event.type == pygame.MOUSEMOTION:
-            hovered: Button | None = next((b for b in self.buttons if b.contains(event.pos)), None)
-            if hovered is not self._hovered_button:
-                self._hovered_button = hovered
-                self.refresh()
+            self.refresh_rects([button.rect for button in self.buttons if button.update_hover(event.pos)])
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for button in self.buttons:
                 if button.click(event.pos):

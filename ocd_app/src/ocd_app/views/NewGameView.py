@@ -1,5 +1,6 @@
 """The New Game screen: character, difficulty and map file selection."""
 
+from collections.abc import Callable
 from functools import partial
 
 import pygame
@@ -57,6 +58,8 @@ class NewGameView(AbcView):
         self.buttons: list[Button] = []
         self.difficulty_buttons: dict[Difficulty, Button] = {}
         self._dialog_open = False
+        # For each button, the regions its click changes (redrawn after the click).
+        self._dirty_on_click: dict[Button, Callable[[], list[Rect]]] = {}
         self._right_arrows_x = screen.get_width() - self.MARGIN - self.ARROW_SIZE
 
         self._add_character_buttons()
@@ -66,7 +69,9 @@ class NewGameView(AbcView):
 
     def handle_event(self, event: Event) -> None:
         """
-        Forward a left click to the buttons, and redraw only if a button took it.
+        Forward a left click to the buttons, and redraw only the regions the click changed.
+
+        A mouse move only redraws the buttons whose hover state changed.
 
         When the file dialog is closed, keep the chosen file. Clicks are ignored while it is open.
 
@@ -77,17 +82,41 @@ class NewGameView(AbcView):
             self._dialog_open = False
             if event.path is not None:  # cancelling keeps the previous file
                 self.view_model.set_custom_file(event.path)
-            self.refresh()
+            self.refresh_rects(self._difficulty_dirty_rects())
             return
         if self._dialog_open:
+            return
+        if event.type == pygame.MOUSEMOTION:
+            self._update_hover(event.pos)
             return
         if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
             return
         for button in self.buttons:
-            if button.click(event.pos) and (event.type == pygame.MOUSEBUTTONDOWN or event.type == pygame.MOUSEMOTION):
+            if button.click(event.pos):
                 if self.navigation_manager.current_view is self:  # Start may have changed the view
-                    self.refresh()
+                    self.refresh_rects(self._dirty_on_click[button]())
                 return
+
+    def _update_hover(self, position: tuple[int, int]) -> None:
+        """Redraw the buttons that were or are now under the mouse, only when it changes."""
+        self.refresh_rects([button.rect for button in self.buttons if button.update_hover(position)])
+
+    # --- dirty regions -------------------------------------------------------
+
+    def _character_row_rects(self, player: int) -> list[Rect]:
+        """Return the regions changed by a "<" or ">" click: the whole row of the player."""
+        return [Rect(0, self._row_y(player), self.screen.get_width(), self.ARROW_SIZE)]
+
+    def _difficulty_dirty_rects(self) -> list[Rect]:
+        """Return the regions changed by a difficulty choice.
+
+        That is the difficulty buttons (selection), the map file line (shown or not)
+        and the Start button (enabled or not).
+        """
+        first, *others = (button.rect for button in self.difficulty_buttons.values())
+        buttons_area = first.unionall(others)
+        file_line = Rect(0, self._difficulty_y() + 96, self.screen.get_width(), self.theme.GRID * 4)
+        return [buttons_area, file_line, self.start_button.rect]
 
     def draw(self) -> None:
         """Render the texts, then the buttons in their current state."""
@@ -119,7 +148,9 @@ class NewGameView(AbcView):
             for x, label, step in ((self.ARROWS_LEFT_X, "<", -1), (self._right_arrows_x, ">", 1)):
                 rect = Rect(x, self._row_y(player), self.ARROW_SIZE, self.ARROW_SIZE)
                 action = partial(self.view_model.cycle_character, player, step)
-                self.buttons.append(Button(rect, self.theme, label, action))
+                button = Button(rect, self.theme, label, action)
+                self.buttons.append(button)
+                self._dirty_on_click[button] = partial(self._character_row_rects, player)
 
     def _add_difficulty_buttons(self, width: int) -> None:
         """Add one button per difficulty, side by side and sharing the width equally."""
@@ -137,6 +168,7 @@ class NewGameView(AbcView):
             button = Button(rect, self.theme, difficulty.value, action)
             self.difficulty_buttons[difficulty] = button
             self.buttons.append(button)
+            self._dirty_on_click[button] = self._difficulty_dirty_rects
 
     def _add_start_button(self, screen_size: tuple[int, int]) -> Button:
         """Add the Start button, centered at the bottom of the screen, and return it."""
@@ -144,6 +176,8 @@ class NewGameView(AbcView):
         rect = Rect(width // 2 - 80, height - self.theme.BUTTON_HEIGHT - 24, 160, self.theme.BUTTON_HEIGHT)
         button = Button(rect, self.theme, "Start", self._start, primary=True)
         self.buttons.append(button)
+        # Start leaves the screen when it works; when it does not, only the button may change.
+        self._dirty_on_click[button] = lambda: [button.rect]
         return button
 
     # --- actions -----------------------------------------------------------

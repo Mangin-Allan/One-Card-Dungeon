@@ -1,0 +1,101 @@
+"""The views must push to the display every pixel they change, and nothing else.
+
+For each event, the screen is compared before and after (see services.RedrawCheck):
+every changed pixel has to be inside a region given to pygame.display.update, and
+an event that does not alter the view (a move inside the same button) must not
+update the display.
+"""
+
+from ocd_app.services.RedrawCheck import (
+    UpdateSpy,
+    click,
+    is_full_screen,
+    make_view,
+    motion,
+    play,
+)
+from ocd_app.views.EndGameView import EndGameView
+from ocd_app.views.HomeView import HomeView
+from ocd_app.views.NewGameView import NewGameView
+from pygame import Rect, Surface
+
+
+def test_home_view_pushes_only_what_changes(screen: Surface) -> None:
+    view = make_view(screen, HomeView)
+    assert isinstance(view, HomeView)
+    centers = [button.rect.center for button in view.buttons]
+    first_x, first_y = centers[0]
+
+    with UpdateSpy(screen) as spy:
+        updates = play(view, spy, [
+            motion(centers[0]),
+            motion((first_x + 1, first_y)),  # same button: nothing to redraw
+            motion(centers[1]),
+            motion(centers[4]),  # quit: blood splatter
+            motion((5, 5)),
+            motion(view.profile_center),
+            click(view.profile_center),  # footer message
+            motion(centers[2]),
+            click(centers[2]),  # footer message
+        ])
+
+    assert updates[1] == []
+    assert not any(is_full_screen(rects, screen) for rects in updates)
+
+
+def test_new_game_view_pushes_only_what_changes(screen: Surface) -> None:
+    view = make_view(screen, NewGameView)
+    assert isinstance(view, NewGameView)
+    left_arrow, right_arrow = view.buttons[0].rect.center, view.buttons[1].rect.center
+    difficulty = next(iter(view.difficulty_buttons.values())).rect.center
+
+    with UpdateSpy(screen) as spy:
+        updates = play(view, spy, [
+            motion(left_arrow),
+            motion((left_arrow[0] + 1, left_arrow[1])),  # same button: nothing to redraw
+            click(left_arrow),
+            click(right_arrow),
+            click((5, 5)),  # no button: nothing to redraw
+            motion(difficulty),
+            click(difficulty),
+            motion((5, 5)),
+        ])
+
+    assert updates[1] == []
+    assert updates[4] == []
+    assert not any(is_full_screen(rects, screen) for rects in updates)
+
+
+def test_end_game_view_pushes_only_the_hovered_buttons(screen: Surface) -> None:
+    view = make_view(screen, lambda surface, manager: EndGameView(surface, manager, True, 1))
+    assert isinstance(view, EndGameView)
+    first, second = view.buttons[0].rect.center, view.buttons[1].rect.center
+
+    with UpdateSpy(screen) as spy:
+        updates = play(view, spy, [
+            motion(first),
+            motion((first[0] + 1, first[1])),  # same button: nothing to redraw
+            motion(second),
+            motion((5, 5)),
+        ])
+
+    assert updates[1] == []
+    assert not any(is_full_screen(rects, screen) for rects in updates)
+
+
+def test_refresh_rects_merges_and_clips_the_regions(screen: Surface) -> None:
+    view = make_view(screen, NewGameView)
+
+    with UpdateSpy(screen) as spy:
+        view.refresh_rects([Rect(0, 0, 50, 50), Rect(40, 40, 50, 50), Rect(600, 450, 100, 100), Rect(900, 900, 5, 5)])
+
+    assert sorted(spy.rects, key=lambda rect: rect.x) == [Rect(0, 0, 90, 90), Rect(600, 450, 40, 30)]
+
+
+def test_refresh_rects_without_region_does_nothing(screen: Surface) -> None:
+    view = make_view(screen, NewGameView)
+
+    with UpdateSpy(screen) as spy:
+        view.refresh_rects([])
+
+    assert spy.rects == []
