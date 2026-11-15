@@ -1,40 +1,25 @@
 from ctypes import ArgumentError
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.state.StateRollDice import StateRollDice
-from utils.create_map import sample_board
+from utils.create_map import sample_player
+
+GRID_PATH = str(Path(__file__).resolve().parents[1] / "loader" / "grid.json")
 
 
 def make_game_manager():
-    board = sample_board()
-    manager = GameManager(
-        board=board,
-        loader_new_game=Mock(),
-        loader_maps=Mock(),
-        saver=Mock(),
-        player_manager=Mock(),
-        monster_manager=Mock(),
-        grid_loader=Mock(),
-    )
-    return manager, board
+    players = [sample_player()]
+    manager = GameManager(GRID_PATH, players)
+    return manager, manager.board
 
 
 def test_initializes_with_a_roll_dice_state():
-    board = sample_board()
+    manager = GameManager(GRID_PATH, [sample_player()])
 
-    manager = GameManager(
-        board,
-        Mock(),
-        Mock(),
-        Mock(),
-        Mock(),
-        Mock(),
-        Mock(),
-    )
-
-    assert isinstance(manager.state,StateRollDice)
+    assert isinstance(manager.state, StateRollDice)
 
 
 def test_next_builds_and_stores_the_state():
@@ -54,10 +39,8 @@ def test_next_builds_and_stores_the_state():
     assert manager.state is next_state
 
 
-
 def test_execute_rejects_an_invalid_action_without_executing_it():
-    manager, board = make_game_manager()
-    board.createMap(0)
+    manager, _ = make_game_manager()
     state = Mock()
     state.isValidAction.return_value = False
     action = Mock()
@@ -72,7 +55,8 @@ def test_execute_rejects_an_invalid_action_without_executing_it():
 
 
 def test_execute_rejects_a_valid_action_without_a_current_map():
-    manager, _ = make_game_manager()
+    manager, board = make_game_manager()
+    board._current_map = None
     state = Mock()
     state.isValidAction.return_value = True
     action = Mock()
@@ -88,7 +72,6 @@ def test_execute_rejects_a_valid_action_without_a_current_map():
 
 def test_execute_executes_the_action_on_the_current_map_and_notifies_state():
     manager, board = make_game_manager()
-    board.createMap(0)
     state = Mock()
     state.isValidAction.return_value = True
     action = Mock()
@@ -103,7 +86,6 @@ def test_execute_executes_the_action_on_the_current_map_and_notifies_state():
 
 def test_execute_does_not_notify_state_when_action_execution_fails():
     manager, board = make_game_manager()
-    board.createMap(0)
     state = Mock()
     state.isValidAction.return_value = True
     action = Mock()

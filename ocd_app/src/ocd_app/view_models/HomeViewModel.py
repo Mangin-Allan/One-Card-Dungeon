@@ -28,7 +28,7 @@ class HomeMenuItem(Enum):
 class HomeViewModel:
     """Own the home menu state without depending on pygame."""
 
-    def __init__(self, navigation_manager: NavigationManager) -> None:
+    def __init__(self, navigation_manager: NavigationManager | None = None) -> None:
         self.navigation_manager = navigation_manager
         self.hovered_button = -1
         self.profile_hovered = False
@@ -50,10 +50,11 @@ class HomeViewModel:
 
     def new_game(self) -> HomeAction:
         """Navigate directly to the New Game screen."""
-        from ocd_app.views.NewGameView import NewGameView
+        if self.navigation_manager is not None:
+            from ocd_app.views.NewGameView import NewGameView
 
-        self.navigation_manager.goto(NewGameView)
-        return HomeAction.NONE
+            self.navigation_manager.goto(NewGameView)
+        return HomeAction.NEW_GAME
 
     def load_game(self) -> HomeAction:
         """Request the Load Game screen."""

@@ -57,7 +57,10 @@ def test_two_levels_won_over_several_turns():
     game.next()
     assert isinstance(game.state, StateEndLvl)
     assert game.board.current_map_index == 1
-    assert (player.posx, player.posy) == (0, 0)  # the new map puts the player back on its spawn
+    assert (player.posx, player.posy) == (
+        0,
+        0,
+    )  # the new map puts the player back on its spawn
     assert player.hp == 8  # the hp lost on level 1 are kept
 
     game.execute(RewardHpAction(0))

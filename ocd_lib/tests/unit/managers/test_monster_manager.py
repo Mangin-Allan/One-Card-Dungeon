@@ -7,12 +7,43 @@ OPEN_3 = ["P.M", "...", "..."]
 OPEN_5 = ["P...M", ".....", ".....", ".....", "....."]
 
 
-def test_move_does_nothing_for_now():
+def test_move_advances_monster_towards_closest_player():
     game_map = ascii_map(OPEN_3, [make_player()])
-    before = [(m.posx, m.posy) for m in game_map.monsters]
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (1, 0)
 
-    assert MonsterManager().move(game_map) is None
-    assert [(m.posx, m.posy) for m in game_map.monsters] == before
+
+def test_move_does_nothing_when_already_in_range():
+    game_map = ascii_map(OPEN_3, [make_player()], make_monster(range=4))
+    before = (game_map.monsters[0].posx, game_map.monsters[0].posy)
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == before
+
+
+def test_move_ignores_dead_monster():
+    game_map = ascii_map(OPEN_3, [make_player()])
+    game_map.monsters[0].hp = 0
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (2, 0)
+
+
+def test_move_does_nothing_when_all_players_dead():
+    game_map = ascii_map(OPEN_3, [make_player()])
+    game_map.players[0].hp = 0
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (2, 0)
+
+
+def test_move_routes_around_wall():
+    game_map = ascii_map(["P#M", "...", "..."], [make_player()])
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (2, 1)
+
+
+def test_move_does_not_step_on_player():
+    game_map = ascii_map(["PM.", "...", "..."], [make_player()])
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (1, 0)
 
 
 def test_attack_without_monster_deals_no_damage():
@@ -22,7 +53,9 @@ def test_attack_without_monster_deals_no_damage():
 
 
 def test_attack_hits_a_player_in_range_with_attack_divided_by_defense():
-    game_map = ascii_map(OPEN_3, [make_player(defense=1)], make_monster(attack=4, range=4))
+    game_map = ascii_map(
+        OPEN_3, [make_player(defense=1)], make_monster(attack=4, range=4)
+    )
 
     assert MonsterManager().attaque(game_map) == [4]
 
@@ -49,19 +82,27 @@ def test_attack_keeps_an_attack_lower_than_the_defense_so_it_can_be_summed():
 
 def test_attack_targets_the_closest_player():
     # P1 at x=0, monster at x=3, P2 at x=4: P2 is the closest
-    game_map = ascii_map(["P..MP", ".....", ".....", ".....", "....."], [make_player(), make_player()], make_monster(attack=3, range=2))
+    game_map = ascii_map(
+        ["P..MP", ".....", ".....", ".....", "....."],
+        [make_player(), make_player()],
+        make_monster(attack=3, range=2),
+    )
 
     assert MonsterManager().attaque(game_map) == [0, 3]
 
 
 def test_attack_adds_up_the_damage_of_every_monster_on_the_same_player():
-    game_map = ascii_map(["MPM", "...", "..."], [make_player()], make_monster(attack=2, range=2))
+    game_map = ascii_map(
+        ["MPM", "...", "..."], [make_player()], make_monster(attack=2, range=2)
+    )
 
     assert MonsterManager().attaque(game_map) == [4]
 
 
 def test_attack_ignores_a_dead_monster():
-    game_map = ascii_map(["MPM", "...", "..."], [make_player()], make_monster(attack=2, range=2))
+    game_map = ascii_map(
+        ["MPM", "...", "..."], [make_player()], make_monster(attack=2, range=2)
+    )
     game_map.monsters[0].hp = 0
 
     assert MonsterManager().attaque(game_map) == [2]  # only the living monster hits
@@ -82,7 +123,9 @@ def test_attack_does_not_crash_when_every_player_is_dead():
 
 
 def test_attack_ignores_a_player_walled_off_from_the_monster():
-    game_map = ascii_map(["P#M", "##.", "..."], [make_player()], make_monster(attack=4, range=4))
+    game_map = ascii_map(
+        ["P#M", "##.", "..."], [make_player()], make_monster(attack=4, range=4)
+    )
 
     assert MonsterManager().attaque(game_map) == [0]
 

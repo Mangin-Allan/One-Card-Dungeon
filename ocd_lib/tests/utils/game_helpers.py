@@ -1,5 +1,3 @@
-from unittest.mock import Mock
-
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.DefinedRollDiceAction import DefinedRollDiceAction
 from ocd_lib.managers.GameManager import GameManager
@@ -10,6 +8,7 @@ from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.models.entities.Monster import Monster
 from ocd_lib.models.entities.playerType.Player_base import PlayerBase
+from ocd_lib.state.StateRollDice import StateRollDice
 from utils.ascii_map import make_grid
 
 
@@ -22,15 +21,12 @@ def new_game(levels: list[list[str]], monster: Monster, player: AbcPlayer) -> Ga
     """A game on the first level, one grid (ascii drawing) per level."""
     board = Board(grids=[make_grid(rows, monster) for rows in levels], players=[player])
     board.createMap(0)
-    return GameManager(
-        board=board,
-        loader_new_game=Mock(),
-        loader_maps=Mock(),
-        saver=Mock(),
-        player_manager=PlayerManager(),
-        monster_manager=MonsterManager(),
-        grid_loader=Mock(),
-    )
+    game = GameManager.__new__(GameManager)
+    game.board = board
+    game.player_manager = PlayerManager()
+    game.monster_manager = MonsterManager()
+    game.state = StateRollDice(game.board)
+    return game
 
 
 def map_of(game: GameManager) -> Map:
