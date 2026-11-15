@@ -220,7 +220,7 @@ class NewGameView(AbcView):
                 / f"DifficultyMap{config.difficulty.value.title()}.json"
             )
         game_manager = GameManager(str(map_path), self.view_model.build_players())
-        self.navigation_manager.goto(GameView, game_manager=game_manager)
+        self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
 
     # --- layout and drawing helpers -----------------------------------------
 
