@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pygame
 from ocd_app.components.Button import Button
-from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.ButtonModel import ButtonModel
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
@@ -44,6 +44,7 @@ class EndGameView(AbcView):
         navigation_manager: NavigationManager,
         won: bool,
         level: int,
+        replay_view: ViewFactory | None = None,
     ) -> None:
         """
         Create the popup and draw it.
@@ -90,6 +91,7 @@ class EndGameView(AbcView):
             (title, title.get_rect(center=(self.panel.centerx, self.panel.top + 100))),
             (subtitle, subtitle.get_rect(center=(self.panel.centerx, self.panel.top + 150))),
         ]
+        self.replay_view: ViewFactory | None = replay_view
         super().__init__(screen, navigation_manager)
 
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -139,8 +141,8 @@ class EndGameView(AbcView):
 
     def _replay(self) -> None:
         """Play again."""
-        # No in-game view exists yet: it will replace this placeholder.
-        self.navigation_manager.goto(TemporaryView)
+        if self.replay_view is not None:
+            self.navigation_manager.goto(self.replay_view)
 
     def _menu(self) -> None:
         """Go back to the main menu."""

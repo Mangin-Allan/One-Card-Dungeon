@@ -10,6 +10,7 @@ from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
@@ -76,6 +77,11 @@ class GameViewModel:
         tiles = self.current_map.grid.tiles
         return len(tiles[0]), len(tiles)
 
+    @property
+    def is_game_over(self) -> bool:
+        """Return whether the game has reached StateGameOver."""
+        return self.is_state_active(StateGameOver)
+
     def is_state_active(self, state_type: type[AbcState]) -> bool:
         """Return whether a state-specific action can currently be used."""
         return isinstance(self.game_manager.state, state_type)
@@ -89,12 +95,12 @@ class GameViewModel:
         self.game_manager.next()
         return self.game_manager.state is not previous_state
 
-    def assign_dice(self) -> bool:
+    def assign_dice(self, indices: tuple[int, int, int] = (0, 1, 2)) -> bool:
         """Assign player dice if currently in StateAssignDice."""
         if not self.is_state_active(StateAssignDice):
             return False
         previous_state = self.game_manager.state
-        self.game_manager.execute(AssignDiceAction(self.player_index, 0, 1, 2))
+        self.game_manager.execute(AssignDiceAction(self.player_index, *indices))
         self.game_manager.next()
         return self.game_manager.state is not previous_state
 
