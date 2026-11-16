@@ -25,7 +25,7 @@ from utils.game_helpers import map_of, new_game, new_player, roll_and_assign
 
 def test_two_levels_won_over_several_turns():
     # level 1 and 2: the player starts on the left, the monster stands on the right
-    monster = make_monster(attack=8, hp=2, defense=1, range=2)
+    monster = make_monster(attack=4, hp=2, defense=1, range=2)
     player = new_player(hp=10, move=1, attack=1, defense=1, range=2)
     game = new_game([["P..M"], ["P..M"]], monster, player)
 
@@ -40,7 +40,7 @@ def test_two_levels_won_over_several_turns():
 
     game.next()  # the monster is alive: it hits back
     assert isinstance(game.state, StateMonster)
-    assert player.hp == 10 - (8 // 2) // 2  # defense_total is 2 -> lose 2 hp
+    assert player.hp == 10 - 4 // 2  # defense_total is 2 -> lose 2 hp
 
     # ---- level 1, turn 2: what happened in turn 1 is still there ----
     game.next()
@@ -93,7 +93,7 @@ def test_two_levels_won_over_several_turns():
 
 def test_the_player_slowly_dies_and_the_dice_decide_how_fast():
     # the monster has 3 defense: with weak dice the player can never hit it
-    monster = make_monster(attack=8, hp=5, defense=3, range=2)
+    monster = make_monster(attack=4, hp=5, defense=3, range=2)
     player = new_player(hp=5, attack=1, defense=1)
     game = new_game([["PM"]], monster, player)
 
@@ -132,7 +132,7 @@ def test_the_player_slowly_dies_and_the_dice_decide_how_fast():
 
 def test_three_levels_with_several_rolls_per_level_and_rewards_in_between():
     # every monster has 2 hp, so we hit it once per turn: 2 turns (2 rolls) per level here
-    monster = make_monster(attack=4, hp=2, defense=1, range=2)
+    monster = make_monster(attack=2, hp=2, defense=1, range=2)
     player = new_player(hp=10, attack=1, defense=1, range=2)
     game = new_game([["PM"], ["PM"], ["PM"]], monster, player)
 
@@ -140,7 +140,7 @@ def test_three_levels_with_several_rolls_per_level_and_rewards_in_between():
     roll_and_assign(game, (1, 6, 1))  # attack_total 7, defense_total 2
     game.execute(AttackAction(0, 0))
     assert (map_of(game).monsters[0].hp, player.attack_total) == (1, 6)
-    game.next()  # monsters: 4 // 2 = 2, then // 2 again -> 1 damage
+    game.next()  # monsters: 2 // 2 -> 1 damage
     assert player.hp == 9
     game.next()
 
@@ -194,7 +194,7 @@ def test_three_levels_with_several_rolls_per_level_and_rewards_in_between():
 
 def test_many_turns_without_any_attack_the_player_only_walks():
     # the monster is far away: the player walks one tile per turn, and rolls every turn
-    monster = make_monster(attack=8, hp=1, defense=1, range=2)
+    monster = make_monster(attack=4, hp=1, defense=1, range=2)
     player = new_player(hp=10, move=1, attack=1, defense=1, range=2)
     game = new_game([["P.....M"]], monster, player)
 
@@ -205,7 +205,7 @@ def test_many_turns_without_any_attack_the_player_only_walks():
         game.execute(MoveAction(0, turn, 0))
         game.next()  # end of the turn: the monsters play
         assert isinstance(game.state, StateMonster)
-        # too far to hit until the 5th move puts the player next to it (8 // 2 // 2 = 2 damage)
+        # too far to hit until the 5th move puts the player next to it (4 // 2 = 2 damage)
         assert player.hp == (10 if turn < 5 else 8)
         game.next()
 

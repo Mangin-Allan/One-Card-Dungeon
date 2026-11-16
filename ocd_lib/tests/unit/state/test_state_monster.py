@@ -95,3 +95,23 @@ def test_next_state_is_game_over_when_no_player_is_alive():
         player.hp = 0
 
     assert StateMonster(board).next(board) is StateGameOver
+
+
+
+def mock_summed_attaque(game_map: Map) -> list[int]:
+    return [8, 0]  # two monsters with 4 attack on the first player
+
+
+def test_execute_applies_the_defense_once_on_the_summed_attacks(monkeypatch: MonkeyPatch):
+    # (4 + 4) // 5 = 1 damage, even if each monster alone would do 4 // 5 = 0
+    board = sample_board()
+    board.createMap(0)
+    first_player = board.current_map.players[0] # type: ignore -> Valide car create_map est bien appelé.
+    first_player.hp = 10
+    first_player.defense_total = 5
+
+    monkeypatch.setattr(StateMonster.monster_manager, "attaque", mock_summed_attaque)
+
+    StateMonster(board)
+
+    assert first_player.hp == 9

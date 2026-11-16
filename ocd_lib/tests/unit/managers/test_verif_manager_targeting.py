@@ -135,3 +135,60 @@ def test_more_close_player_skips_a_player_the_monster_cannot_reach():
     game_map = draw(["P#M..", "##...", ".....", ".....", "....P"], players=2)
 
     assert VerifManager.more_close_player(game_map.monsters[0], game_map) == 1
+
+
+### line of sight through a corner (the line passes exactly between two tiles) ###
+
+def test_line_of_sight_passes_a_corner_when_one_side_is_free():
+    # from (0,0) to (2,1) the line passes between (1,0) and (1,1): (1,0) is free
+    game_map = draw(["M....", ".#P..", *OPEN_5[2:]])
+    monster, player = game_map.monsters[0], game_map.players[0]
+
+    assert VerifManager.has_line_of_sight(monster, player, game_map) is True
+    assert VerifManager.has_line_of_sight(player, monster, game_map) is True
+
+
+def test_line_of_sight_is_blocked_by_a_corner_walled_on_both_sides():
+    game_map = draw(["M#...", ".#P..", *OPEN_5[2:]])
+    monster, player = game_map.monsters[0], game_map.players[0]
+
+    assert VerifManager.has_line_of_sight(monster, player, game_map) is False
+    assert VerifManager.has_line_of_sight(player, monster, game_map) is False
+
+
+def test_line_of_sight_is_symmetric_everywhere():
+    rows = ["M.#.....", "..#..#..", "....#...", ".#......", "...##..#", "#.......", "..#..#..", ".......P"]
+    game_map = draw(rows)
+    a, b = game_map.monsters[0], game_map.players[0]
+    cells = [(x, y) for y, row in enumerate(rows) for x, char in enumerate(row) if char != "#"]
+
+    for ax, ay in cells:
+        for bx, by in cells:
+            a.posx, a.posy, b.posx, b.posy = ax, ay, bx, by
+            assert VerifManager.has_line_of_sight(a, b, game_map) == VerifManager.has_line_of_sight(b, a, game_map), (
+                (ax, ay), (bx, by)
+            )
+
+
+def test_more_close_attackable_player_skips_a_closer_player_it_cannot_hit():
+    # P1 (2,0) is the cheapest by path but hidden by the wall; P2 (3,2) can be hit
+    game_map = ascii_map(["M#P..", ".....", "...P.", "....."], [make_player(), make_player()], make_monster(range=8))
+
+    assert VerifManager.more_close_player(game_map.monsters[0], game_map) == 0
+    assert VerifManager.more_close_attackable_player(game_map.monsters[0], game_map) == 1
+
+
+def test_more_close_attackable_player_returns_minus_one_when_nobody_can_be_hit():
+    game_map = ascii_map(["M#P..", ".....", ".....", "....."], [make_player()], make_monster(range=8))
+
+    assert VerifManager.more_close_attackable_player(game_map.monsters[0], game_map) == -1
+
+
+def test_line_of_sight_goes_between_two_walls_touching_by_the_corner():
+    # game rule: an exact diagonal passes between two walls that only touch by the corner
+    # (consistent with the moves, Dijkstra also walks through it)
+    game_map = draw(["M#...", "#P...", *OPEN_5[2:]])
+    monster, player = game_map.monsters[0], game_map.players[0]
+
+    assert VerifManager.has_line_of_sight(monster, player, game_map) is True
+    assert VerifManager.has_line_of_sight(player, monster, game_map) is True

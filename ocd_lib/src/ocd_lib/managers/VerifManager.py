@@ -24,13 +24,18 @@ class VerifManager(BaseModel):
             Check if an entity can move to the given tile.
         more_close_player(entity: AbcEntity, map: Map) -> int:
             Find the index of the player closest to the entity.
+        more_close_attackable_player(entity: AbcEntity, map: Map) -> int:
+            Find the index of the closest player the entity can hit right now.
     """
 
     @staticmethod
     def has_line_of_sight(entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
         """
         Check if there is a direct line of sight (without wall or obstacle) between two entities.
-        It uses the Bresenham line algorithm on the grid.
+        It walks the exact line between the centers of the two tiles (like Bresenham).
+        When the line passes exactly between two tiles (through a corner), the sight goes
+        through if at least one of the two tiles is walkable. That makes the check symmetric:
+        A sees B if and only if B sees A.
         It acts as the "eyes" of the monster: a direct line that checks if the sight is blocked by an obstacle.
 
         Args:
@@ -46,36 +51,40 @@ class VerifManager(BaseModel):
         x1, y1 = entity1.posx, entity1.posy
         x2, y2 = entity2.posx, entity2.posy
 
-        # Calcul des deltas absolus
+        # Calcul des deltas absolus et du sens (+1 ou -1) sur chaque axe
         delta_x = abs(x2 - x1)
         delta_y = abs(y2 - y1)
-
-        # --- 2. Initialisation des variables de parcours de Bresenham ---
-        current_x, current_y = x1, y1
-        error = delta_x - delta_y
-        
-        # Sens du déplacement (+1 ou -1) sur l'axe X et Y
         step_x = 1 if x1 < x2 else -1
         step_y = 1 if y1 < y2 else -1
 
-        # --- 3. Traçage du rayon case par case ---
-        while True:
-            # Si la case actuelle n'est pas traversable (ex: mur), le rayon est bloqué
-            if not tiles[current_y][current_x].walkable:
-                return False
-            
-            # Si le rayon atteint la cible sans encombre, la vue est dégagée
-            if (current_x, current_y) == (x2, y2):
-                return True
+        # --- 2. Choix de l'axe principal (celui qui avance d'une case à chaque pas) ---
+        steps = max(delta_x, delta_y)
+        minor_delta = min(delta_x, delta_y)
+        x_is_major = delta_x >= delta_y
 
-            # Ajustement de l'accumulateur d'erreur pour déterminer la prochaine case
-            double_error = 2 * error
-            if double_error > -delta_y:
-                error -= delta_y
-                current_x += step_x
-            if double_error < delta_x:
-                error += delta_x
-                current_y += step_y
+        # --- 3. Traçage du rayon case par case ---
+        for i in range(steps + 1):
+            # Position exacte sur l'axe secondaire : i * minor_delta / steps (en entiers, x2)
+            double_offset = 2 * i * minor_delta
+            if steps and double_offset % steps == 0 and (double_offset // steps) % 2 == 1:
+                # Le rayon passe pile entre deux cases : on garde les deux candidates
+                offsets = [(double_offset // steps - 1) // 2, (double_offset // steps + 1) // 2]
+            else:
+                # Sinon on prend la case la plus proche du rayon
+                offsets = [(double_offset + steps) // (2 * steps) if steps else 0]
+
+            candidates = [
+                (x1 + i * step_x, y1 + offset * step_y) if x_is_major
+                else (x1 + offset * step_x, y1 + i * step_y)
+                for offset in offsets
+            ]
+
+            # Le rayon est bloqué seulement si toutes les cases candidates sont des murs
+            if not any(tiles[y][x].walkable for x, y in candidates):
+                return False
+
+        # Le rayon atteint la cible sans encombre : la vue est dégagée
+        return True
 
     @staticmethod
     def is_in_range(entity1: AbcEntity, entity2: AbcEntity, map: Map) -> bool:
@@ -213,6 +222,7 @@ class VerifManager(BaseModel):
     def more_close_player(entity: AbcEntity, map: Map) -> int:
         """
         Find the index of the player closest to the entity, by real move cost (Dijkstra).
+        In range or not: it is the target to walk toward.
         In case of a tie, the player in direct line of sight has the priority.
         It acts as the "tactical brain" of the entity: it reads the GPS to target the easiest prey,
         and uses the line of sight to break ties.
@@ -224,25 +234,55 @@ class VerifManager(BaseModel):
         Returns:
             int: The index of the player in map.players, or -1 if no player is reachable.
         """
-        # --- 1. Garde de sécurité : Liste de joueurs vide ---
-        #on aura jamais 0 player 
-        
-        # --- 2. Génération de la carte globale des coûts de trajet depuis l'entité ---
+        alive = [index for index, player in enumerate(map.players) if player.hp > 0]
+        return VerifManager._closest_player_among(entity, map, alive)
+
+    @staticmethod
+    def more_close_attackable_player(entity: AbcEntity, map: Map) -> int:
+        """
+        Find the index of the closest player that the entity can hit right now
+        (alive, in range and in line of sight), by real move cost (Dijkstra).
+        A closer player hidden behind a wall does not prevent hitting another one.
+
+        Args:
+            entity (AbcEntity): The attacking entity.
+            map (Map): The map on which the entities are.
+
+        Returns:
+            int: The index of the player in map.players, or -1 if no player can be hit.
+        """
+        attackable = [
+            index for index, player in enumerate(map.players)
+            if player.hp > 0 and VerifManager.is_in_range(entity, player, map)
+        ]
+        return VerifManager._closest_player_among(entity, map, attackable)
+
+    @staticmethod
+    def _closest_player_among(entity: AbcEntity, map: Map, candidates: list[int]) -> int:
+        """
+        Find, among the given player indexes, the one closest to the entity by move cost.
+        In case of a tie, the player in direct line of sight has the priority.
+
+        Args:
+            entity (AbcEntity): The entity that looks for a target.
+            map (Map): The map on which the entities are.
+            candidates (list[int]): The indexes in map.players that can be chosen.
+
+        Returns:
+            int: The index of the chosen player, or -1 if no candidate is reachable.
+        """
+        # --- 1. Génération de la carte globale des coûts de trajet depuis l'entité ---
         path_costs = VerifManager._get_shortest_paths(entity.posx, entity.posy, map)
 
         closest_index = -1
         min_cost = float('inf')
         has_los_priority = False
 
-        # --- 3. Évaluation comparative de chaque joueur présent ---
-        for index, player in enumerate(map.players):
-            # cas où le joueur n'a plus de hp
-            if player.hp <= 0:
-                continue
-
+        # --- 2. Évaluation comparative de chaque joueur candidat ---
+        for index in candidates:
+            player = map.players[index]
             player_pos = (player.posx, player.posy)
 
-            #le coût est celui du player i, puis voir si y a pas de mur niveau de la visé
             # un joueur muré (hors du chemin du monstre) ne peut pas être ciblé
             if player_pos not in path_costs:
                 continue
