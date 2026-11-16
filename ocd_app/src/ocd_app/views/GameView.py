@@ -14,6 +14,7 @@ from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.GameViewModel import GameViewModel
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.EndGameView import EndGameView
+from ocd_app.views.EndLvlView import EndLevelView
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateMonster import StateMonster
@@ -285,6 +286,23 @@ class GameView(AbcView):
                 *self._get_tray_die_rects(),
                 self.action_buttons[StatePlayer].rect,
             ])
+            if self.view_model.is_end_level:
+                self.draw()
+                current_hp, max_hp = self.view_model.player_hp
+                self.navigation_manager.goto(
+                    lambda screen, manager: EndLevelView(
+                        screen=screen,
+                        navigation_manager=manager,
+                        current_hp=current_hp,
+                        max_hp=max_hp,
+                        base_stats=self.view_model.player_base_stats,
+                        on_heal=self.view_model.heal_player,
+                        on_upgrade_stat=self.view_model.upgrade_player_stat,
+                        return_view=lambda s, m: GameView(
+                            s, m, self.view_model.game_manager)
+                        ),
+                    )
+                
 
     def _on_end_turn_monster(self) -> None:
         if self.view_model.end_turn_monster():

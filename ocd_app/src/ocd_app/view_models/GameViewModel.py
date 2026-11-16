@@ -2,14 +2,17 @@ from ctypes import ArgumentError
 from dataclasses import dataclass
 
 from ocd_app.managers.AbcGameManagerService import AbcGameManagerService
+from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
@@ -81,6 +84,36 @@ class GameViewModel:
     def is_game_over(self) -> bool:
         """Return whether the game has reached StateGameOver."""
         return self.is_state_active(StateGameOver)
+
+    @property
+    def is_end_level(self) -> bool:
+        """Return whether the controller transitioned to StateEndLvl."""
+        return self.is_state_active(StateEndLvl)
+
+    @property
+    def player_hp(self) -> tuple[int, int]:
+        """Return (current_hp, max_hp) of the player."""
+        return self.player.hp, self.player.max_hp
+
+    @property
+    def player_base_stats(self) -> tuple[tuple[str, int, str], ...]:
+        """Return the 4 base stats (key, value, icon_name) without dice bonuses."""
+        return (
+            ("move", self.player.move, "move"),
+            ("attack", self.player.attack, "attack"),
+            ("defense", self.player.defense, "defense"),
+            ("range", self.player.range, "range"),
+        )
+
+    def heal_player(self) -> None:
+        """Execute the heal reward action in StateEndLvl and advance state."""
+        self.game_manager.execute(RewardHpAction(self.player_index))
+        self.game_manager.next()
+
+    def upgrade_player_stat(self, stats: tuple[int, int, int, int]) -> None:
+        """Execute the base stat upgrade action in StateEndLvl and advance state."""
+        self.game_manager.execute(RewardStatAction(self.player_index, *stats))
+        self.game_manager.next()
 
     def is_state_active(self, state_type: type[AbcState]) -> bool:
         """Return whether a state-specific action can currently be used."""
