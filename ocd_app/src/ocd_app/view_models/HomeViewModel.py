@@ -12,6 +12,7 @@ class HomeAction(Enum):
 
     NONE = "none"
     NEW_GAME = "new_game"
+    LEADERBOARD = "leaderboard"
     QUIT = "quit"
 
 
@@ -65,8 +66,12 @@ class HomeViewModel:
         return self._show_placeholder(HomeMenuItem.LOAD_GAME)
 
     def leaderboard(self) -> HomeAction:
-        """Request the Leaderboard screen."""
-        return self._show_placeholder(HomeMenuItem.LEADERBOARD)
+        """Navigate to the Leaderboard screen."""
+        if self.navigation_manager is not None:
+            from ocd_app.views.LeaderboardView import LeaderboardView
+
+            self.navigation_manager.goto(LeaderboardView)
+        return HomeAction.LEADERBOARD
 
     def setting(self) -> HomeAction:
         """Request the Settings screen."""
