@@ -1,7 +1,7 @@
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
-from ocd_app.managers.AbcGameManagerService import AbcGameManagerService
+from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Themes import Theme
@@ -40,7 +40,7 @@ class GameView(AbcView):
         self,
         screen: Surface,
         navigation_manager: NavigationManager,
-        game_manager: AbcGameManagerService,
+        game_manager: IGameManagerService,
         replay_view: ViewFactory | None = None,
     ) -> None:
         self.screen = screen

@@ -1,13 +1,20 @@
 from ctypes import ArgumentError
 
-from ocd_app.managers.AbcGameManagerService import AbcGameManagerService
 from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.interfaces.ILoader import ILoader
+from ocd_lib.interfaces.ISaver import ISaver
+from ocd_lib.loaders.BoardLoader import BoardLoader
+from ocd_lib.loaders.GridLoader import GridLoader
+from ocd_lib.managers.MonsterManager import MonsterManager
+from ocd_lib.managers.PlayerManager import PlayerManager
+from ocd_lib.models.board.Board import Board
+from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateRollDice import StateRollDice
 
 
-class GameManager(AbcGameManagerService):
+class GameManager():
     """
     The manager that runs the whole game.
     It links the board, the gamers and the entity managers together.
@@ -30,6 +37,14 @@ class GameManager(AbcGameManagerService):
             End the current level when the players win.
     """
 
+    board: Board
+    loader_new_game: ILoader[Board]
+    loader_maps: ILoader[list[Grid]]
+    saver: ISaver[Board]
+    player_manager: PlayerManager
+    monster_manager: MonsterManager
+    state: AbcState
+
     def __init__(self, path: str, players: list[AbcPlayer] | None) -> None:
         """
         Create a game manager.
@@ -38,7 +53,15 @@ class GameManager(AbcGameManagerService):
             path: The path to the game data.
             players: The players for a new game, or None when loading a saved game.
         """
-        super().__init__(path, players)
+        self.loader_new_game = BoardLoader()
+        self.loader_maps = GridLoader()
+        if players is not None:
+            grid = self.loader_maps.load(path)
+            self.board = Board(grid, players, 0)
+        else:
+            self.board = self.loader_new_game.load(path)
+        self.player_manager = PlayerManager()
+        self.monster_manager = MonsterManager()
         self.board.createMap(0)
         self.state: AbcState = StateRollDice(self.board)
     

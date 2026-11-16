@@ -1,7 +1,7 @@
 from ctypes import ArgumentError
 from dataclasses import dataclass
 
-from ocd_app.managers.AbcGameManagerService import AbcGameManagerService
+from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
@@ -30,10 +30,10 @@ class MonsterStat:
 
 class GameViewModel:
 
-    def __init__(self, game_manager: AbcGameManagerService) -> None:
+    def __init__(self, game_manager: IGameManagerService) -> None:
         self.game_manager = game_manager
-        game_map = game_manager.board.current_map
-        level = game_manager.board.current_map_index
+        game_map = game_manager.board().current_map
+        level = game_manager.board().current_map_index
         if game_map is None or level is None:
             raise ValueError("A game view requires a current map.")
 
@@ -117,16 +117,16 @@ class GameViewModel:
 
     def is_state_active(self, state_type: type[AbcState]) -> bool:
         """Return whether a state-specific action can currently be used."""
-        return isinstance(self.game_manager.state, state_type)
+        return isinstance(self.game_manager.state(), state_type)
 
     def roll_dice(self) -> bool:
         """Roll player dice if currently in StateRollDice."""
         if not self.is_state_active(StateRollDice):
             return False
-        previous_state = self.game_manager.state
+        previous_state = self.game_manager.state()
         self.game_manager.execute(RollDiceAction(self.player_index))
         self.game_manager.next()
-        return self.game_manager.state is not previous_state
+        return self.game_manager.state() is not previous_state
 
     def assign_dice(self, indices: tuple[int, int, int] = (0, 1, 2)) -> bool:
         """Assign player dice if currently in StateAssignDice."""
@@ -135,7 +135,7 @@ class GameViewModel:
         previous_state = self.game_manager.state
         self.game_manager.execute(AssignDiceAction(self.player_index, *indices))
         self.game_manager.next()
-        return self.game_manager.state is not previous_state
+        return self.game_manager.state() is not previous_state
 
     def end_turn(self) -> bool:
         """End the player's turn if currently in StatePlayer."""
@@ -152,7 +152,7 @@ class GameViewModel:
     def is_state_changed(self) -> bool:
         previous_state = self.game_manager.state
         self.game_manager.next()
-        return self.game_manager.state is not previous_state
+        return self.game_manager.state() is not previous_state
 
 
     def create_move_action(
