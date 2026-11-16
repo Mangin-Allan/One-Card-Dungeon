@@ -13,8 +13,8 @@ cache:
 .python-job:
   image: python:3.11
   before_script:
-    - python -m venv venv
-    - source venv/bin/activate
+    - python -m venv .venv
+    - source .venv/bin/activate
     - pip install --upgrade pip
     - pip install -r packages.txt
     - pip install -e ./ocd_lib
