@@ -3,7 +3,7 @@ from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.AbcGameManagerService import AbcGameManagerService
 from ocd_app.managers.AssetManager import AssetManager
-from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Themes import Theme
 from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.view_models.DiceAssignmentViewModel import (
@@ -11,6 +11,7 @@ from ocd_app.view_models.DiceAssignmentViewModel import (
     DiceSlot,
 )
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
+from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.GameViewModel import GameViewModel
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.EndGameView import EndGameView
@@ -26,27 +27,32 @@ from pygame.event import Event
 
 class GameView(AbcView):
     MAP_TOP = 16
-    MONSTER_PANEL_HEIGHT = 112
-    SIDE_PANEL_WIDTH = 160
     SCREEN_MARGIN = 16
-    DICE_SIZE = 48
-    ACTION_BUTTON_SIZE = (144, 48)
+    RIGHT_PANEL_WIDTH = 288
+    CARD_WIDTH = 64
+    CARD_GAP = 5
+    MONSTER_PANEL_HEIGHT = 148
+    PLAYER_PANEL_HEIGHT = 152
+    DICE_SIZE = 44
+    ACTION_BUTTON_SIZE = (240, 48)
 
     def __init__(
         self,
         screen: Surface,
         navigation_manager: NavigationManager,
         game_manager: AbcGameManagerService,
+        replay_view: ViewFactory | None = None,
     ) -> None:
         self.screen = screen
+        self._replay_view = replay_view
         self.view_model = GameViewModel(game_manager)
         self.theme: Theme = navigation_manager.theme
         self._monster_image = pygame.transform.scale(
-            self._get_asset(self.view_model.monster_name.lower()), (64, 64)
+            self._get_asset(self.view_model.monster_name.lower()), (48, 48)
         )
         self._stat_assets = {
             stat.icon_name: pygame.transform.scale(
-                self._get_asset(stat.icon_name), (32, 32)
+                self._get_asset(stat.icon_name), (24, 24)
             )
             for stat in self.view_model.monster_stats
         }
@@ -101,7 +107,8 @@ class GameView(AbcView):
         self.screen.blit(self._background, (0, 0))
         map_surface, map_rect = self._get_display_map()
         self.screen.blit(map_surface, map_rect)
-        self._draw_monster_panel(map_rect)
+        self._draw_monster_panel()
+        self._draw_player_panel()
         self._draw_player_dice()
         for button in self.action_buttons.values():
             if button.enabled:
@@ -111,22 +118,16 @@ class GameView(AbcView):
     # --- Layout & Rect helpers -----------------------------------------------
 
     def _get_display_map(self) -> tuple[Surface, pygame.Rect]:
-        """Return a reduced map surface leaving space for the bottom panel and right dice column."""
+        """Return the map scaled to fill the left half of the screen."""
         if self.changed or self._cached_display_map is None or self._cached_map_rect is None:
             self.map.draw_changed()
             self.changed.clear()
 
-            available_height = (
-                self.screen.get_height()
-                - self.MAP_TOP
-                - self.theme.GRID
-                - self.MONSTER_PANEL_HEIGHT
-                - self.SCREEN_MARGIN
-            )
+            available_height = self.screen.get_height() - 2 * self.SCREEN_MARGIN
             available_width = (
                 self.screen.get_width()
                 - 2 * self.SCREEN_MARGIN
-                - self.SIDE_PANEL_WIDTH
+                - self.RIGHT_PANEL_WIDTH
                 - self.theme.GRID
             )
             scale = min(
@@ -148,27 +149,53 @@ class GameView(AbcView):
             )
         return self._cached_display_map, self._cached_map_rect
 
-    def _get_monster_panel_rect(self, map_rect: pygame.Rect) -> pygame.Rect:
+    def _get_right_column_rect(self) -> pygame.Rect:
         return pygame.Rect(
-            self.SCREEN_MARGIN,
-            map_rect.bottom + self.theme.GRID,
-            self.screen.get_width()
-            - 2 * self.SCREEN_MARGIN
-            - self.SIDE_PANEL_WIDTH
-            - self.theme.GRID,
+            self.screen.get_width() - self.SCREEN_MARGIN - self.RIGHT_PANEL_WIDTH,
+            self.MAP_TOP,
+            self.RIGHT_PANEL_WIDTH,
+            self.screen.get_height() - 2 * self.SCREEN_MARGIN,
+        )
+
+    def _get_monster_panel_rect(self) -> pygame.Rect:
+        right_col = self._get_right_column_rect()
+        return pygame.Rect(
+            right_col.left,
+            right_col.top,
+            right_col.width,
             self.MONSTER_PANEL_HEIGHT,
         )
 
-    def _get_slot_rects(self, map_rect: pygame.Rect) -> dict[DiceSlot, pygame.Rect]:
-        """Return the drop rectangles for Move, Attack, and Defense inside the stat cards."""
-        panel_rect = self._get_monster_panel_rect(map_rect)
+    def _get_player_panel_rect(self) -> pygame.Rect:
+        monster_panel = self._get_monster_panel_rect()
+        return pygame.Rect(
+            monster_panel.left,
+            monster_panel.bottom + self.theme.GRID,
+            monster_panel.width,
+            self.PLAYER_PANEL_HEIGHT,
+        )
+
+    def _get_dice_tray_panel_rect(self) -> pygame.Rect:
+        player_panel = self._get_player_panel_rect()
+        return pygame.Rect(
+            player_panel.left,
+            player_panel.bottom + self.theme.GRID,
+            player_panel.width,
+            self.DICE_SIZE + 32,
+        )
+
+    def _get_slot_rects(self) -> dict[DiceSlot, pygame.Rect]:
+        """Return the drop rectangles for Move, Attack, and Defense inside the player cards."""
+        panel_rect = self._get_player_panel_rect()
         slots = (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
         slot_rects: dict[DiceSlot, pygame.Rect] = {}
+        cards_start_x = panel_rect.left + 8
+        card_bottom = panel_rect.bottom - 8
+
         for index, slot in enumerate(slots):
-            card_left = panel_rect.left + 88 + index * 96
-            card_bottom = panel_rect.top + 8 + 104
+            card_left = cards_start_x + index * (self.CARD_WIDTH + self.CARD_GAP)
             slot_rects[slot] = pygame.Rect(
-                card_left + (88 - self.DICE_SIZE) // 2,
+                card_left + (self.CARD_WIDTH - self.DICE_SIZE) // 2,
                 card_bottom - self.DICE_SIZE - 4,
                 self.DICE_SIZE,
                 self.DICE_SIZE,
@@ -176,22 +203,21 @@ class GameView(AbcView):
         return slot_rects
 
     def _get_tray_die_rects(self) -> list[pygame.Rect]:
-        """Return the screen rectangles of the 3 dice stacked vertically on the right."""
-        side_x = (
-            self.screen.get_width()
-            - self.SCREEN_MARGIN
-            - (self.SIDE_PANEL_WIDTH + self.DICE_SIZE) // 2
-        )
-        start_y = self.MAP_TOP + 40
-        gap = 12
+        """Return the screen rectangles of the 3 dice aligned horizontally on the right."""
+        tray_panel = self._get_dice_tray_panel_rect()
+        count = len(self.view_model.player_dice)
+        gap = 16
+        total_width = count * self.DICE_SIZE + max(0, count - 1) * gap
+        start_x = tray_panel.centerx - total_width // 2
+        y = tray_panel.top + 24
         return [
             pygame.Rect(
-                side_x,
-                start_y + index * (self.DICE_SIZE + gap),
+                start_x + index * (self.DICE_SIZE + gap),
+                y,
                 self.DICE_SIZE,
                 self.DICE_SIZE,
             )
-            for index in range(len(self.view_model.player_dice))
+            for index in range(count)
         ]
 
     def _die_rect_at(self, center: tuple[int, int]) -> pygame.Rect:
@@ -204,9 +230,10 @@ class GameView(AbcView):
 
     def _create_action_buttons(self) -> dict[type[AbcState], Button]:
         width, height = self.ACTION_BUTTON_SIZE
+        right_col = self._get_right_column_rect()
         shared_rect = pygame.Rect(
-            self.screen.get_width() - self.SCREEN_MARGIN - width,
-            self.screen.get_height() - self.SCREEN_MARGIN - height,
+            right_col.right - width,
+            right_col.bottom - height,
             width,
             height,
         )
@@ -214,8 +241,8 @@ class GameView(AbcView):
         button_configs = (
             (StateRollDice, "Roll Dice", True, self._on_roll_dice),
             (StateAssignDice, "Assign Dice", False, self._on_assign_dice),
-            (StatePlayer, "End Turn", False, self._on_end_turn),
-            (StateMonster, "End Turn", False, self._on_end_turn_monster),
+            (StatePlayer, "Player End Turn", False, self._on_end_turn),
+            (StateMonster, "Monster End Turn", False, self._on_end_turn_monster),
         )
         for state_type, label, primary, callback in button_configs:
             state_buttons[state_type] = Button(
@@ -255,10 +282,9 @@ class GameView(AbcView):
             self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
             self._dice_assignment = DiceAssignmentViewModel(self.view_model.player_dice)
             self._sync_action_buttons()
-            _, map_rect = self._get_display_map()
             self.refresh_rects([
-                self._get_monster_panel_rect(map_rect),
-                *self._get_tray_die_rects(),
+                self._get_player_panel_rect(),
+                self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateRollDice].rect,
             ])
 
@@ -269,10 +295,9 @@ class GameView(AbcView):
             self._dice_assignment = None
             self._dragged_die = None
             self._sync_action_buttons()
-            _, map_rect = self._get_display_map()
             self.refresh_rects([
-                self._get_monster_panel_rect(map_rect),
-                *self._get_tray_die_rects(),
+                self._get_player_panel_rect(),
+                self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateAssignDice].rect,
             ])
 
@@ -282,27 +307,31 @@ class GameView(AbcView):
             _, map_rect = self._get_display_map()
             self.refresh_rects([
                 map_rect,
-                self._get_monster_panel_rect(map_rect),
-                *self._get_tray_die_rects(),
+                self._get_monster_panel_rect(),
+                self._get_player_panel_rect(),
+                self._get_dice_tray_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
             ])
             if self.view_model.is_end_level:
                 self.draw()
                 current_hp, max_hp = self.view_model.player_hp
+                end_lvl_vm = EndLvlViewModel(
+                    current_hp=current_hp,
+                    max_hp=max_hp,
+                    base_stats=self.view_model.player_base_stats,
+                    on_heal=self.view_model.heal_player,
+                    on_upgrade_stat=self.view_model.upgrade_player_stat,
+                )
                 self.navigation_manager.goto(
                     lambda screen, manager: EndLevelView(
                         screen=screen,
                         navigation_manager=manager,
-                        current_hp=current_hp,
-                        max_hp=max_hp,
-                        base_stats=self.view_model.player_base_stats,
-                        on_heal=self.view_model.heal_player,
-                        on_upgrade_stat=self.view_model.upgrade_player_stat,
+                        view_model=end_lvl_vm,
                         return_view=lambda s, m: GameView(
-                            s, m, self.view_model.game_manager)
+                            s, m, self.view_model.game_manager, replay_view=self._replay_view
                         ),
                     )
-                
+                )
 
     def _on_end_turn_monster(self) -> None:
         if self.view_model.end_turn_monster():
@@ -310,17 +339,20 @@ class GameView(AbcView):
             _, map_rect = self._get_display_map()
             self.refresh_rects([
                 map_rect,
-                self._get_monster_panel_rect(map_rect),
-                *self._get_tray_die_rects(),
+                self._get_monster_panel_rect(),
+                self._get_player_panel_rect(),
+                self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateMonster].rect,
             ])
             if self.view_model.is_game_over:
+                self.draw()
                 self.navigation_manager.goto(
                     lambda screen, manager: EndGameView(
                         screen,
                         manager,
                         won=False,
                         level=self.view_model.level,
+                        replay_view=self._replay_view,
                     )
                 )
 
@@ -338,22 +370,27 @@ class GameView(AbcView):
             die.blit(self._pip_assets[value], (0, 0))
         return die
 
-    def _draw_monster_panel(self, map_rect: pygame.Rect) -> None:
-        panel_rect = self._get_monster_panel_rect(map_rect)
+    def _draw_monster_panel(self) -> None:
+        """Top-right frame: monster sprite centered above its 4 stat cards."""
+        panel_rect = self._get_monster_panel_rect()
         pygame.draw.rect(self.screen, self.theme.FER_NOIR, panel_rect)
 
-        self.screen.blit(self._monster_image, (panel_rect.left + 8, panel_rect.top + 12))
+        self.screen.blit(
+            self._monster_image,
+            self._monster_image.get_rect(midtop=(panel_rect.centerx, panel_rect.top + 6)),
+        )
 
         stat_font = self.theme.get_font(self.theme.GRID * 3)
-        slot_rects = self._get_slot_rects(map_rect)
-        slot_order = (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
+        cards_start_x = panel_rect.left + 8
+        cards_top = panel_rect.top + 58
+        card_height = panel_rect.bottom - 8 - cards_top
 
         for index, stat in enumerate(self.view_model.monster_stats):
             card_rect = pygame.Rect(
-                panel_rect.left + 88 + index * 96,
-                panel_rect.top + 8,
-                88,
-                104,
+                cards_start_x + index * (self.CARD_WIDTH + self.CARD_GAP),
+                cards_top,
+                self.CARD_WIDTH,
+                card_height,
             )
             PixelFrame(
                 card_rect,
@@ -371,10 +408,58 @@ class GameView(AbcView):
             )
             self.screen.blit(
                 monster_value,
-                monster_value.get_rect(midtop=(card_rect.centerx, card_rect.top + 45)),
+                monster_value.get_rect(midbottom=(card_rect.centerx, card_rect.bottom - 8)),
             )
 
-            # During dice assignment, show drop slots on Move, Attack, and Defense cards
+    def _draw_player_panel(self) -> None:
+        """Second frame: PLAYER title centered above the 4 player stat cards."""
+        panel_rect = self._get_player_panel_rect()
+        pygame.draw.rect(self.screen, self.theme.FER_NOIR, panel_rect)
+
+        title_font = self.theme.get_font(self.theme.GRID * 2)
+        small_font = self.theme.get_font(self.theme.GRID * 2)
+        stat_font = self.theme.get_font(self.theme.GRID * 3)
+
+        player_title = title_font.render("PLAYER", True, self.theme.CUIVRE_TEXTE)
+        self.screen.blit(
+            player_title,
+            player_title.get_rect(midtop=(panel_rect.centerx, panel_rect.top + 8)),
+        )
+
+        slot_rects = self._get_slot_rects()
+        slot_order = (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
+        cards_start_x = panel_rect.left + 8
+        cards_top = panel_rect.top + 30
+        card_height = panel_rect.bottom - 8 - cards_top
+        base_stats = self.view_model.player_base_stats
+        total_stats = self.view_model.player_stats
+
+        for index, (_, base_val, icon_name) in enumerate(base_stats):
+            card_rect = pygame.Rect(
+                cards_start_x + index * (self.CARD_WIDTH + self.CARD_GAP),
+                cards_top,
+                self.CARD_WIDTH,
+                card_height,
+            )
+            PixelFrame(
+                card_rect,
+                self.theme,
+                fill=self.theme.CHARBON,
+                border=self.theme.GRIS_BORD,
+                decorative_corners=False,
+            ).draw(self.screen)
+
+            icon = self._stat_assets[icon_name]
+            self.screen.blit(
+                icon, icon.get_rect(midtop=(card_rect.centerx, card_rect.top + 4))
+            )
+
+            base_surface = small_font.render(str(base_val), True, self.theme.GRIS_TEXTE)
+            self.screen.blit(
+                base_surface,
+                base_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 32)),
+            )
+
             if self._dice_assignment is not None and index < len(slot_order):
                 slot = slot_order[index]
                 slot_rect = slot_rects[slot]
@@ -386,30 +471,25 @@ class GameView(AbcView):
                     die_value = self.view_model.player_dice[assigned_die]
                     self.screen.blit(self._render_die_surface(die_value), slot_rect)
             else:
-                player_value = stat_font.render(
-                    str(self.view_model.player_stats[index]),
-                    True,
-                    self.theme.OS_CLAIR,
+                total_surface = stat_font.render(
+                    str(total_stats[index]), True, self.theme.OS_CLAIR
                 )
                 self.screen.blit(
-                    player_value,
-                    player_value.get_rect(midbottom=(card_rect.centerx, card_rect.bottom - 6)),
+                    total_surface,
+                    total_surface.get_rect(midbottom=(card_rect.centerx, card_rect.bottom - 6)),
                 )
 
     def _draw_player_dice(self) -> None:
-        """Draw the side panel on the right and all dice currently in the tray."""
-        side_rect = pygame.Rect(
-            self.screen.get_width() - self.SCREEN_MARGIN - self.SIDE_PANEL_WIDTH,
-            self.MAP_TOP,
-            self.SIDE_PANEL_WIDTH,
-            self.screen.get_height() - 2 * self.SCREEN_MARGIN,
-        )
-        pygame.draw.rect(self.screen, self.theme.FER_NOIR, side_rect)
+        """Draw the horizontal dice tray below the player stats panel."""
+        if not self._is_dice_tray_visible():
+            return
+        tray_panel = self._get_dice_tray_panel_rect()
+        pygame.draw.rect(self.screen, self.theme.FER_NOIR, tray_panel)
 
         title = self.theme.get_font(self.theme.GRID * 2).render(
-            "DICE", True, self.theme.OS_CLAIR
+            "DICE", True, self.theme.GRIS_TEXTE
         )
-        self.screen.blit(title, title.get_rect(midtop=(side_rect.centerx, side_rect.top + 12)))
+        self.screen.blit(title, title.get_rect(midtop=(tray_panel.centerx, tray_panel.top + 6)))
 
         dice_values = (
             self._dice_animation.faces
@@ -451,15 +531,17 @@ class GameView(AbcView):
 
     _get_tile_at = get_tile_at
 
+    def _is_dice_tray_visible(self) -> bool:
+        return self.view_model.is_state_active(StateRollDice) or self.view_model.is_state_active(StateAssignDice)
+
     def _find_die_at(self, pos: tuple[int, int]) -> int | None:
-        """Return the index of the die under pos (either in the side tray or in a stat slot)."""
+        """Return the index of the die under pos (either in the horizontal tray or in a stat slot)."""
         if self._dice_assignment is None:
             return None
         for index, rect in enumerate(self._get_tray_die_rects()):
             if self._dice_assignment.slot_of(index) is None and rect.collidepoint(pos):
                 return index
-        _, map_rect = self._get_display_map()
-        for slot, rect in self._get_slot_rects(map_rect).items():
+        for slot, rect in self._get_slot_rects().items():
             if rect.collidepoint(pos):
                 return self._dice_assignment.die_in(slot)
         return None
@@ -498,11 +580,10 @@ class GameView(AbcView):
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             if self._dragged_die is not None and self._dice_assignment is not None:
                 old_rect = self._die_rect_at(self._drag_pos)
-                _, map_rect = self._get_display_map()
                 dropped_slot = next(
                     (
                         slot
-                        for slot, rect in self._get_slot_rects(map_rect).items()
+                        for slot, rect in self._get_slot_rects().items()
                         if rect.collidepoint(event.pos)
                     ),
                     None,
@@ -516,8 +597,8 @@ class GameView(AbcView):
                 self._sync_action_buttons()
                 self.refresh_rects([
                     old_rect,
-                    *self._get_slot_rects(map_rect).values(),
-                    *self._get_tray_die_rects(),
+                    self._get_player_panel_rect(),
+                    self._get_dice_tray_panel_rect(),
                     self.action_buttons[StateAssignDice].rect,
                 ])
 
@@ -532,7 +613,8 @@ class GameView(AbcView):
             self._sync_action_buttons()
             self.refresh_rects([
                 map_rect,
-                self._get_monster_panel_rect(map_rect),
+                self._get_monster_panel_rect(),
+                self._get_player_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
                 self.action_buttons[StateMonster].rect,
             ])
