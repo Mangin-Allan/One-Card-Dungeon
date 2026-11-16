@@ -2,11 +2,10 @@
 from ctypes import ArgumentError
 
 import pytest
-from utils.create_map import sample_monster, sample_player
-
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.board.Tile import Tile
+from utils.create_map import sample_monster, sample_player
 
 
 def test_nominal_player():

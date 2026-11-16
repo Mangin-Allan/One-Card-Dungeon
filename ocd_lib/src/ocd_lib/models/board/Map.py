@@ -1,11 +1,10 @@
 
 from ctypes import ArgumentError
 
-from pydantic import BaseModel, PrivateAttr, computed_field
-
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
+from pydantic import BaseModel, PrivateAttr, computed_field
 
 
 class Map(BaseModel):

@@ -1,7 +1,5 @@
 from unittest.mock import Mock
 
-from utils.ascii_map import make_grid
-
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.DefinedRollDiceAction import DefinedRollDiceAction
 from ocd_lib.managers.GameManager import GameManager
@@ -12,6 +10,7 @@ from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.models.entities.Monster import Monster
 from ocd_lib.models.entities.playerType.Player_base import PlayerBase
+from utils.ascii_map import make_grid
 
 
 def new_player(hp: int = 10, move: int = 1, attack: int = 1, defense: int = 1, range: int = 2) -> PlayerBase:

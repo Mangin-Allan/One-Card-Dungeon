@@ -1,13 +1,12 @@
 import json
 from typing import Any, cast
 
-from pydantic import PrivateAttr
-
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.interfaces.ILoader import ILoader
 from ocd_lib.loaders.GridLoader import GridLoader
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
+from pydantic import PrivateAttr
 
 
 class BoardLoader(ILoader[Board]):

@@ -1,6 +1,4 @@
 import pytest
-from utils.create_map import sample_board
-
 from ocd_lib.actions.interfaces.IPlayerAction import IPlayerAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
@@ -9,6 +7,7 @@ from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateWin import StateWin
+from utils.create_map import sample_board
 
 
 class MockPlayerAction(IPlayerAction):

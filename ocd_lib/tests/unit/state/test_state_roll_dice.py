@@ -1,10 +1,9 @@
-from utils.create_map import sample_board
-
 from ocd_lib.actions.interfaces.IRollDiceAction import IRollDiceAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateRollDice import StateRollDice
+from utils.create_map import sample_board
 
 
 class MockRollDiceAction(IRollDiceAction):

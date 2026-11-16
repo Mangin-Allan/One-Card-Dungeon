@@ -1,5 +1,4 @@
 import pytest
-
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map

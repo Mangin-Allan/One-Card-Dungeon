@@ -1,11 +1,10 @@
 import pytest
-from utils.create_map import sample_map
-
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
+from utils.create_map import sample_map
 
 
 @pytest.mark.parametrize(

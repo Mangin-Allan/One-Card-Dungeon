@@ -1,8 +1,7 @@
 
-from utils.create_map import sample_map
-
 from ocd_lib.actions.DefinedRollDiceAction import DefinedRollDiceAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
+from utils.create_map import sample_map
 
 
 def test_defined_roll_dice():
