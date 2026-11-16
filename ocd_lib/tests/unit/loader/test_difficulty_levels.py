@@ -1,9 +1,10 @@
 from pathlib import Path
 
 import pytest
+from utils.create_map import sample_player
+
 from ocd_lib.loaders.GridLoader import GridLoader
 from ocd_lib.models.board.Map import Map
-from utils.create_map import sample_player
 
 LEVELS_DIR = Path(__file__).parents[3] / "src" / "ocd_lib" / "loaders" / "difficultyLevel"
 CASES = [

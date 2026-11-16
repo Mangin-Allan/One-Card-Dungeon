@@ -1,6 +1,7 @@
 from ctypes import ArgumentError
 
 import pytest
+
 from ocd_lib.models.board.Tile import Tile
 
 

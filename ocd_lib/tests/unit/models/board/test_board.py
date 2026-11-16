@@ -1,6 +1,7 @@
 import pytest
-from ocd_lib.models.board.Board import Board
 from utils.create_map import sample_board, sample_tiles_bis
+
+from ocd_lib.models.board.Board import Board
 
 
 def test_create_map():

@@ -1,4 +1,6 @@
 import pytest
+from utils.create_map import close_player_map, far_player_map
+
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.errors.MonsterNotExiste import MonsterNotExiste
@@ -9,7 +11,6 @@ from ocd_lib.actions.errors.PlayerNotExiste import PlayerNotExiste
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
-from utils.create_map import close_player_map, far_player_map
 
 
 def test_nominal() -> None:

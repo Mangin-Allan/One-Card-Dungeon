@@ -1,5 +1,6 @@
-from ocd_lib.managers.VerifManager import VerifManager
 from utils.ascii_map import ascii_map, make_monster, make_player
+
+from ocd_lib.managers.VerifManager import VerifManager
 
 OPEN_5 = [".....", ".....", ".....", ".....", "....."]
 

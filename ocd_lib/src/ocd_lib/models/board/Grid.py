@@ -1,7 +1,8 @@
 
+from pydantic import BaseModel, PrivateAttr, computed_field
+
 from ocd_lib.models.board.Tile import Tile
 from ocd_lib.models.entities.AbcEntity import AbcEntity
-from pydantic import BaseModel, PrivateAttr, computed_field
 
 
 class Grid(BaseModel):

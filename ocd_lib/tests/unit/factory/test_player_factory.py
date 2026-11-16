@@ -1,6 +1,7 @@
 from typing import Any
 
 import pytest
+
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.models.entities.playerType.Barbarian import Barbarian
 from ocd_lib.models.entities.playerType.Paladin import Paladin

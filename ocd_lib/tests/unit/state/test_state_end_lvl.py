@@ -1,10 +1,11 @@
 import pytest
+from utils.create_map import sample_board
+
 from ocd_lib.actions.interfaces.IEndLvlAction import IEndLVLAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateRollDice import StateRollDice
-from utils.create_map import sample_board
 
 
 class MockEndLvlAction(IEndLVLAction):

@@ -9,6 +9,9 @@ in the next one (position, dice, totals, hp, stats).
 from ctypes import ArgumentError
 
 import pytest
+from utils.ascii_map import make_monster
+from utils.game_helpers import map_of, new_game, new_player, roll_and_assign
+
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.errors.NotEnoughAttack import NotEnoughAttack
 from ocd_lib.actions.MoveAction import MoveAction
@@ -19,8 +22,6 @@ from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StateRollDice import StateRollDice
 from ocd_lib.state.StateWin import StateWin
-from utils.ascii_map import make_monster
-from utils.game_helpers import map_of, new_game, new_player, roll_and_assign
 
 
 def test_two_levels_won_over_several_turns():

@@ -1,8 +1,9 @@
 import json
 
+from pydantic import TypeAdapter
+
 from ocd_lib.interfaces.ISaver import ISaver
 from ocd_lib.models.board.Grid import Grid
-from pydantic import TypeAdapter
 
 
 class GridSaver(ISaver[list[Grid]]):

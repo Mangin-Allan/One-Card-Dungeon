@@ -1,8 +1,9 @@
 from abc import abstractmethod
 
+from pydantic import PrivateAttr, computed_field
+
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.entities.AbcEntity import AbcEntity
-from pydantic import PrivateAttr, computed_field
 
 
 class AbcPlayer(AbcEntity):

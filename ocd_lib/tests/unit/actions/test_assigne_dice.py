@@ -1,9 +1,10 @@
 from ctypes import ArgumentError
 
 import pytest
+from utils.create_map import sample_map
+
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
-from utils.create_map import sample_map
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,6 @@
-from ocd_lib.managers.MonsterManager import MonsterManager
 from utils.ascii_map import ascii_map, make_monster, make_player
+
+from ocd_lib.managers.MonsterManager import MonsterManager
 
 # range is counted in cost points: 2 per straight step, 3 per diagonal step
 # square maps only: see test_verif_manager_targeting.py for why

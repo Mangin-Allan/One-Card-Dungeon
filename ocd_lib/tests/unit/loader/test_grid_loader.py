@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from ocd_lib.loaders.GridLoader import GridLoader
 
 TEST_DATA_PATH = Path(__file__).parent / "grid.json"

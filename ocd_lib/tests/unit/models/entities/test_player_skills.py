@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 import pytest
+
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.models.entities.playerType.Barbarian import Barbarian
 from ocd_lib.models.entities.playerType.Paladin import Paladin

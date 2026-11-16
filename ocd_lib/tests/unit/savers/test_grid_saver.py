@@ -1,8 +1,9 @@
 import json
 from pathlib import Path
 
-from ocd_lib.savers.GridSaver import GridSaver
 from utils.create_map import sample_grid, sample_grid_bis
+
+from ocd_lib.savers.GridSaver import GridSaver
 
 TEST_DATA_PATH = Path(__file__).parent / "grid.json"
 

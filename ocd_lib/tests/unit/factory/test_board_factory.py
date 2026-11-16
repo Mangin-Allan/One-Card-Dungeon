@@ -1,9 +1,10 @@
 from pathlib import Path
 
 import pytest
+from utils.create_map import sample_grid, sample_player
+
 from ocd_lib.factory.BoardFactory import BoardFactory
 from ocd_lib.loaders.GridLoader import GridLoader
-from utils.create_map import sample_grid, sample_player
 
 DIFFICULTY_DIR = (
     Path(__file__).parents[3]

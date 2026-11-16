@@ -1,9 +1,10 @@
 import json
 from pathlib import Path
 
+from utils.create_map import sample_board
+
 from ocd_lib.savers.BoardSaver import BoardSaver
 from ocd_lib.savers.GridSaver import GridSaver
-from utils.create_map import sample_board
 
 
 def test_board_saver_writes_the_serialised_board(tmp_path: Path):

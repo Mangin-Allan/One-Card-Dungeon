@@ -1,8 +1,9 @@
 import pytest
+from utils.ascii_map import make_monster, make_player
+
 from ocd_lib.managers.AbcEntityManager import EntityManager
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.PlayerManager import PlayerManager
-from utils.ascii_map import make_monster, make_player
 
 
 @pytest.mark.parametrize("manager", [PlayerManager(), MonsterManager()])

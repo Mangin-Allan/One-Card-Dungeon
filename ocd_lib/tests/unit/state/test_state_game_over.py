@@ -1,7 +1,8 @@
 import pytest
+from utils.create_map import sample_board
+
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.state.StateGameOver import StateGameOver
-from utils.create_map import sample_board
 
 
 def test_no_action_valid():
