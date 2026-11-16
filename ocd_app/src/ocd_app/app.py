@@ -1,10 +1,9 @@
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.Config import Config
 from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
-from ocd_app.services.Config import Config
-
 
 
 def main(start_view: ViewFactory = HomeView) -> None:

@@ -3,15 +3,14 @@ from __future__ import annotations
 from datetime import datetime
 
 import pygame
-from pygame import Rect, Surface
-from pygame.event import Event
-
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.LoadGameViewModel import LoadGameAction, LoadGameViewModel
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.HomeView import HomeView
+from pygame import Rect, Surface
+from pygame.event import Event
 
 
 class LoadGameView(AbcView):
@@ -87,9 +86,8 @@ class LoadGameView(AbcView):
             elif event.key in (pygame.K_DOWN, pygame.K_PAGEDOWN):
                 if self.view_model.move_scroll(1):
                     self.refresh_rects([self.table_rect, self.scrollbar_track])
-            elif event.key in (pygame.K_UP, pygame.K_PAGEUP):
-                if self.view_model.move_scroll(-1):
-                    self.refresh_rects([self.table_rect, self.scrollbar_track])
+            elif event.key in (pygame.K_UP, pygame.K_PAGEUP) and self.view_model.move_scroll(-1):
+                self.refresh_rects([self.table_rect, self.scrollbar_track])
 
     def draw(self) -> None:
         theme = self.theme
