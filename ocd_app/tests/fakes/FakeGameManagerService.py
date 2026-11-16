@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from ocd_app.services.IGameManagerService import IGameManagerService
@@ -19,10 +20,11 @@ class FakeGameManagerService(IGameManagerService):
         map (Map): The map of the game, typed without None to be used directly in the tests.
         executed (list[IAction]): Every action given to execute, in order.
         next_calls (int): How many times next was called.
+        saved_paths (list[Path]): Every path given to save, in order. Nothing is written.
         on_next (Callable[[], None] | None): Called by next, to simulate a state change.
     """
 
-    def __init__(self, current_map: Map, state_type: type[AbcState] = StateRollDice):
+    def __init__(self, current_map: Map, state_type: type[AbcState] = StateRollDice, game_id: str = "game_test"):
         self.map = current_map
         self._board = MagicMock(spec=Board)
         self._board.current_map = current_map
@@ -30,6 +32,8 @@ class FakeGameManagerService(IGameManagerService):
         self._state: AbcState = state_type(self._board)
         self.executed: list[IAction] = []
         self.next_calls = 0
+        self.saved_paths: list[Path] = []
+        self._game_id = game_id
         self.on_next: Callable[[], None] | None = None
 
     def remove_current_map(self) -> None:
@@ -54,3 +58,9 @@ class FakeGameManagerService(IGameManagerService):
 
     def state(self) -> AbcState:
         return self._state
+
+    def save(self, path: Path) -> None:
+        self.saved_paths.append(path)
+
+    def game_id(self) -> str:
+        return self._game_id

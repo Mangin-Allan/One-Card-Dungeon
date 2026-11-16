@@ -1,3 +1,5 @@
+from pathlib import Path
+
 
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_lib.interfaces.IAction import IAction
@@ -13,8 +15,17 @@ class LibGameManagerService(IGameManagerService):
     It provides the necessary methods to manage the game state and actions.
     """
 
-    def __init__(self, path: str, players : list[AbcPlayer] | None):
+    def __init__(self, path: str, players : list[AbcPlayer] | None, game_id: str):
+        """
+        Start a new game, or open a saved one.
+
+        Args:
+            path (str): The map file of a new game, or the save file of a saved game.
+            players (list[AbcPlayer] | None): The players of a new game, None to open a saved game.
+            game_id (str): The identifier of the game, which names its save file.
+        """
         self.manager = GameManager(path, players)
+        self._game_id = game_id
 
     def next(self) -> None:
         """Advance the game state to the next turn."""
@@ -37,3 +48,16 @@ class LibGameManagerService(IGameManagerService):
     def state(self) -> AbcState:
         """Return the current state of the game."""
         return self.manager.state
+
+    def save(self, path: Path) -> None:
+        """
+        Save the current game to a file.
+
+        Args:
+            path (Path): The file to write.
+        """
+        self.manager.save(str(path))
+
+    def game_id(self) -> str:
+        """Return the identifier of the game, which names its save file."""
+        return self._game_id

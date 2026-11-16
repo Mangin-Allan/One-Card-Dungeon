@@ -1,5 +1,6 @@
 from ctypes import ArgumentError
 from dataclasses import dataclass
+from pathlib import Path
 
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
@@ -118,6 +119,30 @@ class GameViewModel:
     def is_state_active(self, state_type: type[AbcState]) -> bool:
         """Return whether a state-specific action can currently be used."""
         return isinstance(self.game_manager.state(), state_type)
+
+    @property
+    def can_save(self) -> bool:
+        """The game is saved between two turns only, before the dice are rolled."""
+        return self.is_state_active(StateRollDice)
+
+    def save_game(self, folder: Path) -> Path | None:
+        """
+        Save the game in the folder, in the file named after the game.
+
+        The same game always goes to the same file: saving it again replaces its previous save.
+
+        Args:
+            folder (Path): The folder of the saves, created if it doesn't exist.
+
+        Returns:
+            Path | None: The save file, or None if the game can't be saved now (the dice are rolled).
+        """
+        if not self.can_save:
+            return None
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{self.game_manager.game_id()}.json"
+        self.game_manager.save(path)
+        return path
 
     def roll_dice(self) -> bool:
         """Roll player dice if currently in StateRollDice."""

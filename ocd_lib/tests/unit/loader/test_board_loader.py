@@ -51,3 +51,27 @@ def test_accepts_a_board_without_current_map(tmp_path: Path):
     board = BoardLoader().load(write_board(tmp_path, current_map_index=None))
 
     assert board.current_map_index is None
+
+
+def test_a_save_with_monsters_resumes_the_current_map(tmp_path: Path):
+    one_player = json.loads(TEST_DATA_PATH.read_text(encoding="utf-8"))["players"][:1]
+    one_player[0]["posx"], one_player[0]["posy"] = 3, 2
+    path = write_board(tmp_path, players=one_player, monsters=[{"posx": 2, "posy": 3, "hp": 1}])
+
+    board = BoardLoader().load(path)
+
+    assert board.current_map is not None
+    assert [(m.posx, m.posy, m.hp) for m in board.current_map.monsters] == [(2, 3, 1)]
+    assert [(p.posx, p.posy) for p in board.current_map.players] == [(3, 2)]
+
+
+def test_a_save_without_monsters_leaves_the_map_to_create(tmp_path: Path):
+    board = BoardLoader().load(write_board(tmp_path))
+
+    assert board.current_map is None
+
+
+@pytest.mark.parametrize("monsters", [{}, [{"posx": 1}], [{"posx": "1", "posy": 1, "hp": 1}]])
+def test_rejects_monsters_that_are_not_valid(tmp_path: Path, monsters: object):
+    with pytest.raises(TypeError):
+        BoardLoader().load(write_board(tmp_path, monsters=monsters))

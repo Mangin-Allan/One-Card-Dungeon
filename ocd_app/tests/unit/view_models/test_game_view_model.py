@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from ocd_app.view_models.GameViewModel import GameViewModel
@@ -216,3 +218,44 @@ def test_buttons_return_false_when_next_does_not_change_the_state() -> None:
 
     gm.set_state(StatePlayer)
     assert not GameViewModel(gm).end_turn()
+
+
+@pytest.mark.parametrize(
+    ("state_type", "expected"),
+    [(StateRollDice, True), (StateAssignDice, False), (StatePlayer, False), (StateMonster, False)],
+)
+def test_game_can_be_saved_only_before_rolling_dice(state_type, expected) -> None:
+    gm = build_game_manager()
+    gm.set_state(state_type)
+    vm = GameViewModel(gm)
+
+    assert vm.can_save is expected
+
+
+def test_save_game_writes_the_file_named_after_the_game(tmp_path: Path) -> None:
+    gm = FakeGameManagerService(build_sample_map(), game_id="game_3f9a1c2e")
+    vm = GameViewModel(gm)
+
+    saved = vm.save_game(tmp_path)
+
+    expected = tmp_path / "game_3f9a1c2e.json"
+    assert saved == expected
+    assert gm.saved_paths == [expected]
+
+
+def test_save_game_is_refused_once_the_dice_are_rolled(tmp_path: Path) -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+
+    assert vm.save_game(tmp_path) is None
+    assert gm.saved_paths == []
+
+
+def test_save_game_creates_the_missing_save_folder(tmp_path: Path) -> None:
+    vm = GameViewModel(build_game_manager())
+    folder = tmp_path / "games"
+
+    vm.save_game(folder)
+
+    assert folder.is_dir()

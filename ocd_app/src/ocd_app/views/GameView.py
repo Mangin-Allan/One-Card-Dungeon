@@ -1,8 +1,12 @@
+from pathlib import Path
+
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.components.SettingsButton import SettingsButton
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.Config import Config
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.Themes import Theme
 from ocd_app.surfaces.MapSurface import MapSurface
@@ -13,9 +17,11 @@ from ocd_app.view_models.DiceAssignmentViewModel import (
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.GameViewModel import GameViewModel
+from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.EndGameView import EndGameView
 from ocd_app.views.EndLvlView import EndLevelView
+from ocd_app.views.PauseMenuView import PauseMenuView
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateMonster import StateMonster
@@ -35,6 +41,7 @@ class GameView(AbcView):
     PLAYER_PANEL_HEIGHT = 152
     DICE_SIZE = 44
     ACTION_BUTTON_SIZE = (240, 48)
+    SETTINGS_BUTTON_SIZE = 32
 
     def __init__(
         self,
@@ -77,6 +84,7 @@ class GameView(AbcView):
             self.changed,
         )
         self.action_buttons = self._create_action_buttons()
+        self.settings_button = self._create_settings_button()
         self._sync_action_buttons()
 
         self._background = Surface(screen.get_size())
@@ -113,6 +121,7 @@ class GameView(AbcView):
         for button in self.action_buttons.values():
             if button.enabled:
                 button.draw(self.screen)
+        self.settings_button.draw(self.screen)
         self._draw_dragged_die()
 
     # --- Layout & Rect helpers -----------------------------------------------
@@ -254,8 +263,17 @@ class GameView(AbcView):
             )
         return state_buttons
 
+    def _create_settings_button(self) -> SettingsButton:
+        """The gear in the top-right corner of the monster panel, which opens the pause popup."""
+        size = self.SETTINGS_BUTTON_SIZE
+        panel = self._get_monster_panel_rect()
+        rect = pygame.Rect(panel.right - size - 4, panel.top + 4, size, size)
+        return SettingsButton(rect, self.theme, "", self._on_settings)
+
     def _sync_action_buttons(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
+        self.settings_button.enabled = self.view_model.can_save
+        self.settings_button.update_hover(mouse_pos)
         is_assign_state = self.view_model.is_state_active(StateAssignDice)
 
         if is_assign_state and self._dice_assignment is None:
@@ -286,7 +304,25 @@ class GameView(AbcView):
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateRollDice].rect,
+                self.settings_button.rect,
             ])
+
+    def _on_settings(self) -> None:
+        """Open the pause popup: the game is only paused (and saved) before the dice are rolled."""
+        if not self.view_model.can_save:
+            return
+        game_manager = self.view_model.game_manager
+        replay_view = self._replay_view
+        pause_menu = PauseMenuViewModel(
+            self.navigation_manager,
+            on_save=lambda: self.view_model.save_game(Path(Config.SAVED_GAME_FOLDER)),
+            resume_view=lambda screen, manager: GameView(
+                screen, manager, game_manager, replay_view=replay_view
+            ),
+        )
+        self.navigation_manager.goto(
+            lambda screen, manager: PauseMenuView(screen, manager, pause_menu)
+        )
 
     def _on_assign_dice(self) -> None:
         if self._dice_assignment is None or not self._dice_assignment.is_complete:
@@ -555,7 +591,7 @@ class GameView(AbcView):
                 return
             changed_rects = [
                 button.rect
-                for button in self.action_buttons.values()
+                for button in (*self.action_buttons.values(), self.settings_button)
                 if button.enabled and button.update_hover(event.pos)
             ]
             if changed_rects:
@@ -571,7 +607,7 @@ class GameView(AbcView):
                     self.refresh_rects([self._die_rect_at(self._drag_pos)])
                     return
 
-            for button in self.action_buttons.values():
+            for button in (*self.action_buttons.values(), self.settings_button):
                 if button.enabled and button.click(event.pos):
                     return
             self._handle_grid_click(event.pos)

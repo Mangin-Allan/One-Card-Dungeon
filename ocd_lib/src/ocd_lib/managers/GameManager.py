@@ -10,6 +10,7 @@ from ocd_lib.managers.PlayerManager import PlayerManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
+from ocd_lib.savers.BoardSaver import BoardSaver
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateRollDice import StateRollDice
 
@@ -29,6 +30,8 @@ class GameManager:
         level (int): The index of the level currently played.
 
     Methods:
+        save(self, path: str) -> None:
+            Save the board to a file, to be loaded back later.
         startGame(self) -> None:
             Start the game on the first level.
         _gameOver(self) -> None:
@@ -55,6 +58,7 @@ class GameManager:
         """
         self.loader_new_game = BoardLoader()
         self.loader_maps = GridLoader()
+        self.saver = BoardSaver()
         if players is not None:
             grid = self.loader_maps.load(path)
             self.board = Board(grid, players, 0)
@@ -62,9 +66,20 @@ class GameManager:
             self.board = self.loader_new_game.load(path)
         self.player_manager = PlayerManager()
         self.monster_manager = MonsterManager()
-        self.board.createMap(0)
+        if self.board.current_map is None:
+            self.board.createMap(self.board.current_map_index or 0)
         self.state: AbcState = StateRollDice(self.board)
     
+
+    def save(self, path: str) -> None:
+        """
+        Save the board to a file, to be loaded back later.
+
+        Args:
+            path: The path of the file to write.
+        """
+        self.saver.save(path, self.board)
+
 
     def next(self):
         """
