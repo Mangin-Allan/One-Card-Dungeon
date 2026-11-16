@@ -18,3 +18,15 @@ def test_saver():
     assert a == b
 
 
+
+
+def test_saver_writes_the_monsters_of_the_current_map():
+    board = sample_board()
+    board.createMap(0)
+    assert board.current_map is not None
+    monster = board.current_map.monsters[0]
+    monster.posx, monster.posy, monster.hp = 3, 1, 2
+
+    saved = json.loads(BoardSaver().serialise(board))
+
+    assert saved["monsters"] == [{"posx": 3, "posy": 1, "hp": 2}]

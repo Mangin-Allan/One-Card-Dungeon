@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 
 import pygame
@@ -18,40 +19,54 @@ class LoadGameView(AbcView):
 
     MARGIN = 32
     HEADER_HEIGHT = 112
-    ROW_HEIGHT = 72
+    ROWS_PER_PAGE = 4
+    ROW_HEIGHT = 72  # the greatest height of a row: the rows are smaller if the window is too short
     ROW_GAP = 8
     TABLE_WIDTH = 560
     SCROLLBAR_WIDTH = 8
     SCROLLBAR_GAP = 12
+    DELETE_BUTTON_SIZE = 36
+    POPUP_SIZE = (420, 200)
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         self.theme: Theme = navigation_manager.theme
         width, height = screen.get_size()
         table_width = min(self.TABLE_WIDTH, width - 2 * self.MARGIN - self.SCROLLBAR_GAP - self.SCROLLBAR_WIDTH)
         table_left = (width - table_width - self.SCROLLBAR_GAP - self.SCROLLBAR_WIDTH) // 2
-        self.table_rect = Rect(table_left, self.HEADER_HEIGHT + 16, table_width,
-                               height - self.HEADER_HEIGHT - self.MARGIN - 16)
-        self.row_rects = [
-            Rect(table_left, self.table_rect.top + index * (self.ROW_HEIGHT + self.ROW_GAP),
-                 table_width, self.ROW_HEIGHT)
-            for index in range(self._row_count(self.table_rect.height))
-        ]
+        # Always ROWS_PER_PAGE saves on a page, the next ones are reached with the scrollbar.
+        available_height = height - self.HEADER_HEIGHT - self.MARGIN - 16
+        gaps_height = (self.ROWS_PER_PAGE - 1) * self.ROW_GAP
+        row_height = min(self.ROW_HEIGHT, (available_height - gaps_height) // self.ROWS_PER_PAGE)
+        table_height = self.ROWS_PER_PAGE * row_height + gaps_height
+        self.table_rect = Rect(table_left, self.HEADER_HEIGHT + 16, table_width, table_height)
+        self.row_rects: list[Rect] = []
+        for index in range(self.ROWS_PER_PAGE):
+            top = self.table_rect.top + index * (row_height + self.ROW_GAP)
+            self.row_rects.append(Rect(table_left, top, table_width, row_height))
         scrollbar_x = self.table_rect.right + self.SCROLLBAR_GAP
         self.scrollbar_track = Rect(scrollbar_x, self.table_rect.top, self.SCROLLBAR_WIDTH,
                                     self.table_rect.height)
         self.scrollbar_dragging = False
         self.view_model = LoadGameViewModel(navigation_manager, len(self.row_rects))
         self.back_button = Button(Rect(self.MARGIN, self.MARGIN, 64, 56), self.theme, "<", self._back)
+        self.delete_buttons = self._create_delete_buttons()
+        self._create_delete_popup(width, height)
         self._title = self._render("LOAD GAME", self.theme.GRID * 5, self.theme.OS_CLAIR)
         self._title_rect = self._title.get_rect(center=(width // 2, self.MARGIN + 34))
         self._empty_message = self._render("NO SAVED GAME", self.theme.GRID * 3, self.theme.GRIS_TEXTE)
         super().__init__(screen, navigation_manager)
 
     def handle_event(self, event: Event) -> None:
+        if self.view_model.pending_delete is not None:
+            self._handle_delete_popup_event(event)
+            return
         if event.type == pygame.MOUSEMOTION:
             dirty: list[Rect] = []
             if self.back_button.update_hover(event.pos):
                 dirty.append(self.back_button.rect)
+            for button in self._visible_delete_buttons():
+                if button.update_hover(event.pos):
+                    dirty.append(button.rect)
             if self.scrollbar_dragging:
                 if self._set_scroll_from_position(event.pos[1]):
                     dirty.append(self.table_rect)
@@ -66,6 +81,9 @@ class LoadGameView(AbcView):
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if self.back_button.click(event.pos):
                 return
+            for button in self._visible_delete_buttons():
+                if button.click(event.pos):
+                    return
             if self.scrollbar_track.collidepoint(event.pos) and self.view_model.max_scroll:
                 self.scrollbar_dragging = True
                 self._set_scroll_from_position(event.pos[1])
@@ -103,6 +121,8 @@ class LoadGameView(AbcView):
         if not self.view_model.saved_files:
             self.screen.blit(self._empty_message, self._empty_message.get_rect(center=self.table_rect.center))
         self._draw_scrollbar()
+        if self.view_model.pending_delete is not None:
+            self._draw_delete_popup()
 
     def _draw_rows(self) -> None:
         for row, rect in enumerate(self.row_rects):
@@ -114,14 +134,17 @@ class LoadGameView(AbcView):
             fill = self.theme.CUIVRE if hovered else self.theme.BOIS_SOMBRE
             border = self.theme.CUIVRE_CLAIR if hovered else self.theme.CUIVRE
             self._draw_pixel_frame(rect, fill, border, decorative_corners=False)
-            name = self._truncate(path.stem, self.theme.GRID * 3, rect.width - 190)
+            name = self._truncate(path.stem, self.theme.GRID * 3, rect.width - 240)
             name_surface = self._render(name, self.theme.GRID * 3, self.theme.OS_CLAIR)
             self.screen.blit(name_surface, (rect.left + 18, rect.top + 13))
             save_surface = self._render("SAVE", self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
             self.screen.blit(save_surface, (rect.left + 18, rect.top + 43))
             date = datetime.fromtimestamp(timestamp).strftime("%d/%m/%y")
             date_surface = self._render(date, self.theme.GRID * 2, self.theme.GRIS_TEXTE)
-            self.screen.blit(date_surface, date_surface.get_rect(midright=(rect.right - 18, rect.centery)))
+            delete_button = self.delete_buttons[row]
+            date_right = delete_button.rect.left - 12
+            self.screen.blit(date_surface, date_surface.get_rect(midright=(date_right, rect.centery)))
+            delete_button.draw(self.screen)
 
     def _draw_scrollbar(self) -> None:
         if not self.view_model.max_scroll:
@@ -152,6 +175,95 @@ class LoadGameView(AbcView):
     def _row_dirty_area(self, row: int) -> Rect:
         return self.row_rects[row] if 0 <= row < len(self.row_rects) else Rect(0, 0, 0, 0)
 
+    # --- Deletion of a save ----------------------------------------------------
+
+    def _create_delete_buttons(self) -> list[Button]:
+        """A cross at the right of each row, which asks to delete the save of the row."""
+        buttons: list[Button] = []
+        size = self.DELETE_BUTTON_SIZE
+        for row, row_rect in enumerate(self.row_rects):
+            rect = Rect(0, 0, size, size)
+            rect.midright = (row_rect.right - 12, row_rect.centery)
+            buttons.append(Button(rect, self.theme, "X", self._make_delete_callback(row)))
+        return buttons
+
+    def _make_delete_callback(self, row: int) -> Callable[[], None]:
+        """Build the action of the cross of a row (a function per row, to keep its number)."""
+        def ask_delete() -> None:
+            save = self.view_model.save_at_row(row)
+            if save is not None:
+                self.view_model.ask_delete(save)
+                self.refresh()
+        return ask_delete
+
+    def _visible_delete_buttons(self) -> list[Button]:
+        """The crosses of the rows that show a save."""
+        visible: list[Button] = []
+        for row, button in enumerate(self.delete_buttons):
+            if self.view_model.save_at_row(row) is not None:
+                visible.append(button)
+        return visible
+
+    def _create_delete_popup(self, width: int, height: int) -> None:
+        """Place the confirmation popup in the middle of the screen, with its two buttons."""
+        self.delete_popup_rect = Rect((0, 0), self.POPUP_SIZE)
+        self.delete_popup_rect.center = (width // 2, height // 2)
+        button_width = (self.delete_popup_rect.width - 3 * 24) // 2
+        button_top = self.delete_popup_rect.bottom - 24 - self.theme.BUTTON_HEIGHT
+        self.cancel_delete_button = Button(
+            Rect(self.delete_popup_rect.left + 24, button_top, button_width, self.theme.BUTTON_HEIGHT),
+            self.theme, "Cancel", self._cancel_delete, primary=True,
+        )
+        self.confirm_delete_button = Button(
+            Rect(self.delete_popup_rect.right - 24 - button_width, button_top, button_width, self.theme.BUTTON_HEIGHT),
+            self.theme, "Delete", self._confirm_delete,
+        )
+        self._delete_veil = Surface((width, height), pygame.SRCALPHA)
+        self._delete_veil.fill((*self.theme.CHARBON, 200))
+        self._delete_title = self._render("DELETE THIS SAVE?", self.theme.GRID * 3, self.theme.OS_CLAIR)
+
+    def _handle_delete_popup_event(self, event: Event) -> None:
+        """While the popup is open, only its buttons and Escape (cancel) respond."""
+        popup_buttons = [self.cancel_delete_button, self.confirm_delete_button]
+        if event.type == pygame.MOUSEMOTION:
+            dirty: list[Rect] = []
+            for button in popup_buttons:
+                if button.update_hover(event.pos):
+                    dirty.append(button.rect)
+            self.refresh_rects(dirty)
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for button in popup_buttons:
+                if button.click(event.pos):
+                    return
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self._cancel_delete()
+
+    def _cancel_delete(self) -> None:
+        self.view_model.cancel_delete()
+        self.refresh()
+
+    def _confirm_delete(self) -> None:
+        self.view_model.confirm_delete()
+        self.refresh()
+
+    def _draw_delete_popup(self) -> None:
+        """Darken the screen, then draw the popup with the name of the save to delete."""
+        pending = self.view_model.pending_delete
+        if pending is None:
+            return
+        popup = self.delete_popup_rect
+        self.screen.blit(self._delete_veil, (0, 0))
+        pygame.draw.rect(self.screen, (0, 0, 0), popup.move(0, 4))
+        pygame.draw.rect(self.screen, self.theme.FER_NOIR, popup)
+        pygame.draw.rect(self.screen, self.theme.GRIS_BORD, popup, 2)
+        pygame.draw.rect(self.screen, self.theme.ROUILLE, (popup.left + 32, popup.top, popup.width - 64, 2))
+        self.screen.blit(self._delete_title, self._delete_title.get_rect(center=(popup.centerx, popup.top + 36)))
+        name = self._truncate(pending.stem, self.theme.GRID * 2, popup.width - 48)
+        name_surface = self._render(name, self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
+        self.screen.blit(name_surface, name_surface.get_rect(center=(popup.centerx, popup.top + 72)))
+        self.cancel_delete_button.draw(self.screen)
+        self.confirm_delete_button.draw(self.screen)
+
     def _back(self) -> None:
         if self.view_model.back() is LoadGameAction.BACK:
             self.navigation_manager.goto(HomeView)
@@ -166,9 +278,6 @@ class LoadGameView(AbcView):
         while text and font.size(f"{text}...")[0] > max_width:
             text = text[:-1]
         return f"{text}..."
-
-    def _row_count(self, height: int) -> int:
-        return max(1, (height + self.ROW_GAP) // (self.ROW_HEIGHT + self.ROW_GAP))
 
     def _draw_pixel_frame(
         self, rect: Rect, fill: Color, border: Color, decorative_corners: bool = True

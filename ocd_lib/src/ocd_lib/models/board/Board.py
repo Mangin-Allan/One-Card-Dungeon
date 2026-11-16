@@ -1,6 +1,7 @@
 
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map
+from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from pydantic import BaseModel, PrivateAttr, computed_field
 
@@ -93,11 +94,48 @@ class Board(BaseModel):
         Raises:
             ValueError: If the grid index is unknown
         """
+        self._build_map(level)
+
+    def _build_map(self, level: int) -> Map:
+        """
+        Replace the current map with a new one of the level, and return it.
+
+        Raises:
+            ValueError: If the grid index is unknown
+        """
         if not 0 <= level < len(self._grids):
             raise ValueError(f"Unknown grid index: {level}.")
-        
+
         self._set_current_map_index(level)
-        self._current_map = Map(self.grids[level], self._players) # type: ignore -> AbcPlayer est bien fille de AbcEntity
+        current_map = Map(self.grids[level], self._players) # type: ignore -> AbcPlayer est bien fille de AbcEntity
+        self._current_map = current_map
+        return current_map
+
+    def resumeMap(self, level: int, monsters: list[tuple[int, int, int]]) -> None:
+        """
+        Create the map of a level as it was saved: each player keeps its position,
+        and only the saved monsters (the ones still alive) are brought back,
+        with their position and health points.
+
+        Args:
+            level (int): The index/level of the map to resume. It start at 0.
+            monsters (list[tuple[int, int, int]]): The (posx, posy, hp) of each monster still alive.
+
+        Raises:
+            ValueError: If the grid index is unknown.
+        """
+        positions = [(player.posx, player.posy) for player in self._players]
+        current_map = self._build_map(level)
+
+        for player, (posx, posy) in zip(self._players, positions):
+            player.posx, player.posy = posx, posy
+
+        resumed: list[AbcEntity] = []
+        for posx, posy, hp in monsters:
+            monster = self._grids[level].monster.model_copy()
+            monster.posx, monster.posy, monster.hp = posx, posy, hp
+            resumed.append(monster)
+        current_map.monsters[:] = resumed
 
     def _set_current_map_index(self, level: int | None):
         # ne charge pas la grile si pas none ?

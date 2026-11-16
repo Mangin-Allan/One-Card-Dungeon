@@ -8,6 +8,7 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
+from ocd_app.services.GameId import new_game_id
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameViewModel
@@ -219,7 +220,8 @@ class NewGameView(AbcView):
                 / "onePlayer"
                 / f"DifficultyMap{config.difficulty.value.title()}.json"
             )
-        game_manager = LibGameManagerService(str(map_path), self.view_model.build_players())
+        # No pseudo yet: they will go in the identifier once the players can choose one.
+        game_manager = LibGameManagerService.new_game(str(map_path), self.view_model.build_players(), new_game_id([]))
         self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
 
     # --- layout and drawing helpers -----------------------------------------

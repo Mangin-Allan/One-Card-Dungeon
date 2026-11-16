@@ -13,6 +13,7 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+games/
 develop-eggs/
 dist/
 downloads/
@@ -194,3 +195,7 @@ pyrightconfig.json
 .ionide
 
 # End of https://www.toptal.com/developers/gitignore/api/python,visualstudiocode
+
+
+# Player preferences (language, sound), written by the game
+preferences.json

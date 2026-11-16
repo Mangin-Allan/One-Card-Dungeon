@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from ctypes import ArgumentError
 from enum import Enum
 from pathlib import Path
 
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Config import Config
-from ocd_app.views.TemporaryView import TemporaryView
+from ocd_app.services.LibGameManagerService import LibGameManagerService
+from ocd_app.views.GameView import GameView
 
 SaveFile = tuple[Path, float]
 
@@ -15,6 +17,7 @@ class LoadGameAction(Enum):
 
     NONE = "none"
     BACK = "back"
+    INVALID_SAVE = "invalid_save"
 
 
 class LoadGameViewModel:
@@ -26,6 +29,7 @@ class LoadGameViewModel:
         self.visible_rows = max(1, visible_rows)
         self.scroll_offset = 0
         self.hovered_row = -1
+        self.pending_delete: Path | None = None
 
     def _get_saved_files(self) -> list[SaveFile]:
         """Return JSON saves, newest first, without failing when the folder is absent."""
@@ -87,9 +91,47 @@ class LoadGameViewModel:
         return self.saved_files[index][0]
 
     def load_party(self, file: Path) -> LoadGameAction:
-        """Open the game represented by a save file."""
-        self.navigation_manager.goto(TemporaryView)
+        """Open the game of a save file, or stay on the screen if the file is not a valid save."""
+        try:
+            game_manager = LibGameManagerService.open_save(file)
+        except (OSError, ValueError, TypeError, KeyError, ArgumentError):
+            return LoadGameAction.INVALID_SAVE
+        self.navigation_manager.goto(
+            lambda screen, manager: GameView(screen, manager, game_manager)
+        )
         return LoadGameAction.NONE
+
+    def ask_delete(self, file: Path) -> None:
+        """
+        Ask to delete a save: nothing is deleted until the deletion is confirmed.
+
+        Args:
+            file (Path): The save to delete.
+        """
+        self.pending_delete = file
+
+    def cancel_delete(self) -> None:
+        """Give up the deletion asked, the save is kept."""
+        self.pending_delete = None
+
+    def confirm_delete(self) -> None:
+        """Delete the save asked: its file, and its row in the list."""
+        file = self.pending_delete
+        if file is None:
+            return
+        self.pending_delete = None
+
+        # The file may already be gone (deleted outside the game): the row goes anyway.
+        file.unlink(missing_ok=True)
+
+        remaining: list[SaveFile] = []
+        for save in self.saved_files:
+            if save[0] != file:
+                remaining.append(save)
+        self.saved_files = remaining
+
+        self.scroll_offset = min(self.scroll_offset, self.max_scroll)
+        self.hovered_row = -1
 
     def back(self) -> LoadGameAction:
         """Ask the view to return to the main menu."""
