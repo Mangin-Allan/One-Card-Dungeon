@@ -144,7 +144,7 @@ def test_load_party_opens_the_saved_game(
 ) -> None:
     view_model = make_view_model(monkeypatch, tmp_path)
     save = tmp_path / "game_3f9a1c2e.json"
-    LibGameManagerService(str(GRID_PATH), [PlayerFactory.create_default("PlayerBase")], "game_3f9a1c2e").save(save)
+    LibGameManagerService.new_game(str(GRID_PATH), [PlayerFactory.create_default("PlayerBase")], "game_3f9a1c2e").save(save)
     game_view = Mock()
     monkeypatch.setattr(load_game_module, "GameView", game_view)
 

@@ -12,19 +12,55 @@ class LibGameManagerService(IGameManagerService):
     """
     This class is a concrete implementation of the AbcGameManagerService interface.
     It provides the necessary methods to manage the game state and actions.
+
+    It is also where the save files are read and written: the library only gives
+    and takes the JSON of a game, the application decides where it is kept.
     """
 
-    def __init__(self, path: str, players : list[AbcPlayer] | None, game_id: str):
+    def __init__(self, manager: GameManager, game_id: str):
         """
-        Start a new game, or open a saved one.
+        Wrap a game. Use new_game or open_save to create one.
 
         Args:
-            path (str): The map file of a new game, or the save file of a saved game.
-            players (list[AbcPlayer] | None): The players of a new game, None to open a saved game.
+            manager (GameManager): The game of the library.
             game_id (str): The identifier of the game, which names its save file.
         """
-        self.manager = GameManager(path, players)
+        self.manager = manager
         self._game_id = game_id
+
+    @classmethod
+    def new_game(cls, map_path: str, players: list[AbcPlayer], game_id: str) -> "LibGameManagerService":
+        """
+        Start a new game.
+
+        Args:
+            map_path (str): The JSON file of the maps (a difficulty level).
+            players (list[AbcPlayer]): The players of the game.
+            game_id (str): The identifier of the game, which names its save file.
+
+        Returns:
+            LibGameManagerService: The new game.
+        """
+        return cls(GameManager.new_game(map_path, players), game_id)
+
+    @classmethod
+    def open_save(cls, path: Path) -> "LibGameManagerService":
+        """
+        Open a saved game: read its file, then give its JSON to the library.
+
+        Args:
+            path (Path): The save file. Its name (without .json) is the identifier of the game.
+
+        Returns:
+            LibGameManagerService: The saved game, ready to be played again.
+
+        Raises:
+            OSError: If the file can't be read.
+            ValueError: If the file is not valid JSON.
+            TypeError: If the JSON is not a valid saved game.
+        """
+        save_json = path.read_text(encoding="utf-8")
+        return cls(GameManager.from_save(save_json), path.stem)
 
     def next(self) -> None:
         """Advance the game state to the next turn."""
@@ -50,12 +86,13 @@ class LibGameManagerService(IGameManagerService):
 
     def save(self, path: Path) -> None:
         """
-        Save the current game to a file.
+        Save the current game to a file: the library gives its JSON, the file is written here.
+        A file already there (the previous save of the same game) is replaced.
 
         Args:
             path (Path): The file to write.
         """
-        self.manager.save(str(path))
+        path.write_text(self.manager.serialise(), encoding="utf-8")
 
     def game_id(self) -> str:
         """Return the identifier of the game, which names its save file."""

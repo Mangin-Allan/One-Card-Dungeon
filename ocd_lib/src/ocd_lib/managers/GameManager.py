@@ -1,14 +1,12 @@
 from ctypes import ArgumentError
 
 from ocd_lib.interfaces.IAction import IAction
-from ocd_lib.interfaces.ILoader import ILoader
 from ocd_lib.interfaces.ISaver import ISaver
 from ocd_lib.loaders.BoardLoader import BoardLoader
 from ocd_lib.loaders.GridLoader import GridLoader
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.PlayerManager import PlayerManager
 from ocd_lib.models.board.Board import Board
-from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.savers.BoardSaver import BoardSaver
 from ocd_lib.state.AbcState import AbcState
@@ -20,18 +18,23 @@ class GameManager:
     The manager that runs the whole game.
     It links the board, the gamers and the entity managers together.
 
+    It never reads nor writes a save file: a saved game goes in and out as a JSON text,
+    the application decides where it is kept.
+
     Attributes:
         board (Board): The board that stores the whole game.
-        loader (ILoader): The loader used to load a saved game.
-        saver (ISaver): The saver used to save the current game.
+        saver (ISaver): The saver used to turn the current game into JSON.
         player_manager (PlayerManager): The manager that handles the actions of the players.
         monster_manager (MonsterManager): The manager that handles the actions of the monsters.
-        grid_loader (GridLoader): The loader used to load the grids of the game.
-        level (int): The index of the level currently played.
+        state (AbcState): The current state of the game.
 
     Methods:
-        save(self, path: str) -> None:
-            Save the board to a file, to be loaded back later.
+        new_game(cls, map_path: str, players: list[AbcPlayer]) -> GameManager:
+            Start a new game on the maps of a file.
+        from_save(cls, save_json: str) -> GameManager:
+            Resume a saved game from its JSON.
+        serialise(self) -> str:
+            Turn the game into JSON, to be resumed later with from_save.
         startGame(self) -> None:
             Start the game on the first level.
         _gameOver(self) -> None:
@@ -41,44 +44,66 @@ class GameManager:
     """
 
     board: Board
-    loader_new_game: ILoader[Board]
-    loader_maps: ILoader[list[Grid]]
     saver: ISaver[Board]
     player_manager: PlayerManager
     monster_manager: MonsterManager
     state: AbcState
 
-    def __init__(self, path: str, players: list[AbcPlayer] | None) -> None:
+    def __init__(self, board: Board) -> None:
         """
-        Create a game manager.
+        Create a game manager on a board. Use new_game or from_save to build the board.
 
         Args:
-            path: The path to the game data.
-            players: The players for a new game, or None when loading a saved game.
+            board (Board): The board of the game. Its current map is created if it has none.
         """
-        self.loader_new_game = BoardLoader()
-        self.loader_maps = GridLoader()
+        self.board = board
         self.saver = BoardSaver()
-        if players is not None:
-            grid = self.loader_maps.load(path)
-            self.board = Board(grid, players, 0)
-        else:
-            self.board = self.loader_new_game.load(path)
         self.player_manager = PlayerManager()
         self.monster_manager = MonsterManager()
         if self.board.current_map is None:
             self.board.createMap(self.board.current_map_index or 0)
         self.state: AbcState = StateRollDice(self.board)
-    
 
-    def save(self, path: str) -> None:
+    @classmethod
+    def new_game(cls, map_path: str, players: list[AbcPlayer]) -> "GameManager":
         """
-        Save the board to a file, to be loaded back later.
+        Start a new game on the first level of a maps file.
 
         Args:
-            path: The path of the file to write.
+            map_path (str): The JSON file of the maps (a difficulty level).
+            players (list[AbcPlayer]): The players of the game.
+
+        Returns:
+            GameManager: The manager of the new game.
         """
-        self.saver.save(path, self.board)
+        grids = GridLoader().load(map_path)
+        return cls(Board(grids, players, 0))
+
+    @classmethod
+    def from_save(cls, save_json: str) -> "GameManager":
+        """
+        Resume a saved game from its JSON, as given by serialise.
+
+        Args:
+            save_json (str): The JSON of the saved game.
+
+        Returns:
+            GameManager: The manager of the saved game, on the level and the map it was saved.
+
+        Raises:
+            ValueError: If the text is not valid JSON.
+            TypeError: If the JSON is not a valid saved game.
+        """
+        return cls(BoardLoader().load_json(save_json))
+
+    def serialise(self) -> str:
+        """
+        Turn the game into JSON, to be resumed later with from_save.
+
+        Returns:
+            str: The JSON of the game. Where to keep it is up to the application.
+        """
+        return self.saver.serialise(self.board)
 
 
     def next(self):

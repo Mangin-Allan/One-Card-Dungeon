@@ -93,7 +93,7 @@ class LoadGameViewModel:
     def load_party(self, file: Path) -> LoadGameAction:
         """Open the game of a save file, or stay on the screen if the file is not a valid save."""
         try:
-            game_manager = LibGameManagerService(str(file), None, file.stem)
+            game_manager = LibGameManagerService.open_save(file)
         except (OSError, ValueError, TypeError, KeyError, ArgumentError):
             return LoadGameAction.INVALID_SAVE
         self.navigation_manager.goto(

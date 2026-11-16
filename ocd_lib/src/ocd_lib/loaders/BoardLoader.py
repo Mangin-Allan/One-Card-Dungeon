@@ -26,7 +26,22 @@ class BoardLoader(ILoader[Board]):
             file_path (str): The path to the file to load.
         """
         with open(file_path, encoding="utf-8") as file:
-            raw_data: object = json.load(file)
+            return self.load_json(file.read())
+
+    def load_json(self, json_text: str) -> Board:
+        """ Load a board from a JSON text, for example a saved game read by the app.
+
+        Args:
+            json_text (str): The JSON of the board.
+
+        Returns:
+            Board: The board, with its current map resumed if the JSON is a saved game.
+
+        Raises:
+            ValueError: If the text is not valid JSON.
+            TypeError: If the JSON is not a valid board.
+        """
+        raw_data: object = json.loads(json_text)
 
         if not isinstance(raw_data, dict):
             raise TypeError("The JSON file must contain a board object.")

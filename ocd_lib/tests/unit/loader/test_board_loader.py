@@ -75,3 +75,15 @@ def test_a_save_without_monsters_leaves_the_map_to_create(tmp_path: Path):
 def test_rejects_monsters_that_are_not_valid(tmp_path: Path, monsters: object):
     with pytest.raises(TypeError):
         BoardLoader().load(write_board(tmp_path, monsters=monsters))
+
+
+def test_a_board_is_loaded_from_a_json_text_without_any_file():
+    board = BoardLoader().load_json(TEST_DATA_PATH.read_text(encoding="utf-8"))
+
+    assert len(board.grids) == 2
+    assert [player.name for player in board.players] == ["Barbarian", "Ranger"]
+
+
+def test_a_json_text_that_is_not_a_board_is_rejected():
+    with pytest.raises(TypeError):
+        BoardLoader().load_json("[]")

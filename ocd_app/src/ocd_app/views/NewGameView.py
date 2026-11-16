@@ -221,7 +221,7 @@ class NewGameView(AbcView):
                 / f"DifficultyMap{config.difficulty.value.title()}.json"
             )
         # No pseudo yet: they will go in the identifier once the players can choose one.
-        game_manager = LibGameManagerService(str(map_path), self.view_model.build_players(), new_game_id([]))
+        game_manager = LibGameManagerService.new_game(str(map_path), self.view_model.build_players(), new_game_id([]))
         self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
 
     # --- layout and drawing helpers -----------------------------------------
