@@ -35,8 +35,8 @@ def test_home_view_pushes_only_what_changes(screen: Surface) -> None:
             motion((5, 5)),
             motion(view.profile_center),
             click(view.profile_center),  # footer message
-            motion(centers[2]),
-            click(centers[2]),  # footer message
+            motion(centers[3]),
+            click(centers[3]),  # setting: footer message (leaderboard opens its own screen)
         ])
 
     assert updates[1] == []
