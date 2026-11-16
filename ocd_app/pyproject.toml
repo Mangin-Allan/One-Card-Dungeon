@@ -14,3 +14,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests", "templates"]
 pythonpath = ["src", "tests"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+extraPaths = ["../ocd_lib/src", "./src"]
