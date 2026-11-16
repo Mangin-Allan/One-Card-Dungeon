@@ -1,4 +1,7 @@
-from ocd_app.view_models.LeaderboardViewModel import LeaderboardAction, LeaderboardViewModel
+from ocd_app.view_models.LeaderboardViewModel import (
+    LeaderboardAction,
+    LeaderboardViewModel,
+)
 
 
 def test_the_leaderboard_has_no_score_while_there_is_no_database() -> None:

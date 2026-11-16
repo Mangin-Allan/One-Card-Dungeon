@@ -5,7 +5,10 @@ from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.view_models.LeaderboardViewModel import LeaderboardAction, LeaderboardViewModel
+from ocd_app.view_models.LeaderboardViewModel import (
+    LeaderboardAction,
+    LeaderboardViewModel,
+)
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.HomeView import HomeView
 from pygame import Rect, Surface
