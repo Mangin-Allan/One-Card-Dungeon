@@ -1,7 +1,5 @@
 from unittest.mock import Mock
 
-from unittest.mock import Mock
-
 import pytest
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.views.LeaderboardView import LeaderboardView
@@ -38,8 +36,6 @@ def test_activate_profile_sets_message() -> None:
     ("method_name", "message"),
     [
         ("load_game", "LOAD GAME - COMING SOON"),
-        ("setting", "SETTING - COMING SOON"),
-        ("leaderboard", "LEADERBOARD - COMING SOON"),
     ],
 )
 def test_each_menu_action_has_a_dedicated_method(
@@ -65,8 +61,6 @@ def test_quit_has_a_dedicated_method() -> None:
     ("index", "label"),
     [
         (1, HomeMenuItem.LOAD_GAME),
-        (2, HomeMenuItem.LEADERBOARD),
-        (3, HomeMenuItem.SETTING),
     ],
 )
 def test_activate_menu_button_sets_message(index: int, label: HomeMenuItem) -> None:
