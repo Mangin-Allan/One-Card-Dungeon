@@ -577,30 +577,29 @@ class GameView(AbcView):
             self._handle_grid_click(event.pos)
             return
 
-        if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-            if self._dragged_die is not None and self._dice_assignment is not None:
-                old_rect = self._die_rect_at(self._drag_pos)
-                dropped_slot = next(
-                    (
-                        slot
-                        for slot, rect in self._get_slot_rects().items()
-                        if rect.collidepoint(event.pos)
-                    ),
-                    None,
-                )
-                if dropped_slot is not None:
-                    self._dice_assignment.assign(self._dragged_die, dropped_slot)
-                else:
-                    self._dice_assignment.unassign(self._dragged_die)
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self._dragged_die is not None and self._dice_assignment is not None:
+            old_rect = self._die_rect_at(self._drag_pos)
+            dropped_slot = next(
+                (
+                    slot
+                    for slot, rect in self._get_slot_rects().items()
+                    if rect.collidepoint(event.pos)
+                ),
+                None,
+            )
+            if dropped_slot is not None:
+                self._dice_assignment.assign(self._dragged_die, dropped_slot)
+            else:
+                self._dice_assignment.unassign(self._dragged_die)
 
-                self._dragged_die = None
-                self._sync_action_buttons()
-                self.refresh_rects([
-                    old_rect,
-                    self._get_player_panel_rect(),
-                    self._get_dice_tray_panel_rect(),
-                    self.action_buttons[StateAssignDice].rect,
-                ])
+            self._dragged_die = None
+            self._sync_action_buttons()
+            self.refresh_rects([
+                old_rect,
+                self._get_player_panel_rect(),
+                self._get_dice_tray_panel_rect(),
+                self.action_buttons[StateAssignDice].rect,
+            ])
 
     def _handle_grid_click(self, pos: tuple[int, int]) -> bool:
         if not self.view_model.is_state_active(StatePlayer):

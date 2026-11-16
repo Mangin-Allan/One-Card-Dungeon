@@ -7,8 +7,8 @@ from ocd_lib.loaders.BoardLoader import BoardLoader
 from ocd_lib.loaders.GridLoader import GridLoader
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.PlayerManager import PlayerManager
-from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Board import Board
+from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.AbcState import AbcState
 
