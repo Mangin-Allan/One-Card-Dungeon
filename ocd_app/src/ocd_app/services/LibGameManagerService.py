@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.managers.GameManager import GameManager

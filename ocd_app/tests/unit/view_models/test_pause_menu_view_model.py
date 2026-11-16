@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock
 
-from ocd_app.views.HomeView import HomeView
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
+from ocd_app.views.HomeView import HomeView
 
 
 def build_view_model() -> tuple[PauseMenuViewModel, MagicMock, MagicMock, MagicMock]:

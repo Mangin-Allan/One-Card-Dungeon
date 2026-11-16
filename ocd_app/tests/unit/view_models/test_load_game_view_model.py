@@ -4,11 +4,11 @@ from unittest.mock import Mock
 import ocd_app.view_models.LoadGameViewModel as load_game_module
 import pytest
 from ocd_app.services.Config import Config
+from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.view_models.LoadGameViewModel import (
     LoadGameAction,
     LoadGameViewModel,
 )
-from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 
 

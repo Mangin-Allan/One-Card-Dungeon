@@ -1,5 +1,5 @@
-from ctypes import ArgumentError
 import json
+from ctypes import ArgumentError
 from pathlib import Path
 from unittest.mock import Mock
 

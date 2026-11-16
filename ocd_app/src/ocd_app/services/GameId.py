@@ -24,7 +24,6 @@ def new_game_id(pseudos: list[str], token: str | None = None) -> str:
         token = uuid4().hex[:TOKEN_LENGTH]
 
     parts = ["game"]
-    for pseudo in pseudos:
-        parts.append(pseudo)
+    parts.extend(pseudos)
     parts.append(token)
     return "_".join(parts)
