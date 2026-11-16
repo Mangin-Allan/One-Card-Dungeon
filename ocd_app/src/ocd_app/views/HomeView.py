@@ -16,7 +16,7 @@ class HomeView(AbcView):
     """Main menu styled after the game's used-copper-and-pixel design."""
 
     def __init__(self, screen: Surface, navigation_manager : NavigationManager) -> None:
-        self.view_model = HomeViewModel()
+        self.view_model = HomeViewModel(navigation_manager)
         self._profile_center = (0, 0)
         self._profile_radius = 22
         self._title_font: Font
@@ -285,11 +285,6 @@ class HomeView(AbcView):
         action = self.view_model.activate_button(index)
         if action is HomeAction.QUIT:
             pygame.event.post(pygame.event.Event(pygame.QUIT))
-            return
-        if index == 1:
-            from ocd_app.views.LoadGameView import LoadGameView
-
-            self.navigation_manager.goto(LoadGameView)
             return
         # Menu actions only change the footer message for now. A navigation to
         # another view redraws the whole screen by itself.
