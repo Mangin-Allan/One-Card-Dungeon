@@ -13,8 +13,8 @@ cache:
 .python-job:
   image: python:3.11
   before_script:
-    - python -m venv venv
-    - source venv/bin/activate
+    - python -m venv .venv
+    - source .venv/bin/activate
     - pip install --upgrade pip
     - pip install -r packages.txt
     - pip install -e ./ocd_lib
@@ -26,8 +26,9 @@ ocb-lib_fast_lint:
   extends: .python-job
   stage: lint
   script:
-    - pip install ruff
+    - pip install ruff pyright
     - ruff check ocd_lib/
+    - pyright --warnings -p ocd_lib/pyproject.toml
   when: manual
   allow_failure: false
 
@@ -35,8 +36,9 @@ ocd_app_fast_lint:
   extends: .python-job
   stage: lint
   script:
-    - pip install ruff
+    - pip install ruff pyright
     - ruff check ocd_app/
+    - pyright --warnings -p ocd_app/pyproject.toml
   when: manual
   allow_failure: false
 

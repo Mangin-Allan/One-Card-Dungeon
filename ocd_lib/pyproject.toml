@@ -14,3 +14,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["./src"]
