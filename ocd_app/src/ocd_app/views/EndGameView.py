@@ -55,9 +55,8 @@ class EndGameView(AbcView):
             won (bool): If the game is won.
             level (int): The index (starting at 0) of the level where the game ended.
         """
-        theme: Theme = navigation_manager.theme
         screen_size: tuple[int, int] = screen.get_size()
-        self.theme: Theme = theme
+        self.theme: Theme = navigation_manager.theme
         self.view_model: EndGameViewModel = EndGameViewModel(won, level)
         self.backdrop: pygame.Surface = screen.copy()
         self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self._menu}
@@ -65,27 +64,27 @@ class EndGameView(AbcView):
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
 
         models: list[ButtonModel] = self.view_model.buttons
-        step: int = theme.BUTTON_HEIGHT + self.BUTTON_GAP
+        step: int = self.theme.BUTTON_HEIGHT + self.BUTTON_GAP
         first_top: int = self.panel.bottom - 40 - len(models) * step
         self.buttons: list[Button] = []
         button_index: int
         model: ButtonModel
         for button_index, model in enumerate(models):
-            rect: pygame.Rect = pygame.Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, theme.BUTTON_HEIGHT)
+            rect: pygame.Rect = pygame.Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
             rect.centerx = self.panel.centerx
             rect.top = first_top + button_index * step
-            self.buttons.append(Button(rect, theme, model.label, self.actions[model.action], primary=model.primary))
+            self.buttons.append(Button(rect, self.theme, model.label, self.actions[model.action], primary=model.primary))
 
         self.veil: pygame.Surface = pygame.Surface(screen_size, pygame.SRCALPHA)
-        self.veil.fill((*theme.CHARBON, 200))
+        self.veil.fill((*self.theme.CHARBON, 200))
 
         # The view model never changes, so the texts are rendered only once.
-        title_color: Color = theme.ROUILLE
+        title_color: Color = self.theme.ROUILLE
         if won:
-            title_color = theme.OS_CLAIR
-        header: pygame.Surface = theme.get_font(14).render(self.view_model.header, False, theme.GRIS_TEXTE)
-        title: pygame.Surface = theme.get_font(48).render(self.view_model.title, False, title_color)
-        subtitle: pygame.Surface = theme.get_font(18).render(self.view_model.subtitle, False, theme.CUIVRE_TEXTE)
+            title_color = self.theme.OS_CLAIR
+        header: pygame.Surface = self.theme.get_font(14).render(self.view_model.header, False, self.theme.GRIS_TEXTE)
+        title: pygame.Surface = self.theme.get_font(48).render(self.view_model.title, False, title_color)
+        subtitle: pygame.Surface = self.theme.get_font(18).render(self.view_model.subtitle, False, self.theme.CUIVRE_TEXTE)
         self.texts: list[tuple[pygame.Surface, pygame.Rect]] = [
             (header, header.get_rect(topleft=(self.panel.left + 32, self.panel.top + 24))),
             (title, title.get_rect(center=(self.panel.centerx, self.panel.top + 100))),

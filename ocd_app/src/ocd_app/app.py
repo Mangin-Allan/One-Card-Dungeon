@@ -1,11 +1,9 @@
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.Config import Config
 from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
-
-WINDOW_ASPECT_RATIO = 9 / 7
-MIN_WINDOW_SIZE = (600, 466)
 
 
 def main(start_view: ViewFactory = HomeView) -> None:
@@ -17,7 +15,7 @@ def main(start_view: ViewFactory = HomeView) -> None:
             view can be given to try it on its own, e.g. the view template.
     """
     pygame.init()
-    screen = pygame.display.set_mode((640, 480))
+    screen = pygame.display.set_mode(Config.MIN_WINDOW_SIZE)
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
 

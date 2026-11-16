@@ -2,6 +2,8 @@
 
 from enum import Enum
 
+from ocd_app.managers.NavigationManager import NavigationManager
+
 
 class HomeAction(Enum):
     """Actions requested by the home menu."""
@@ -23,7 +25,8 @@ class HomeMenuItem(Enum):
 class HomeViewModel:
     """Own the home menu state without depending on pygame."""
 
-    def __init__(self) -> None:
+    def __init__(self, navigation_manager: NavigationManager | None = None) -> None:
+        self.navigation_manager = navigation_manager
         self.hovered_button = -1
         self.profile_hovered = False
         self.message = ""
@@ -48,6 +51,10 @@ class HomeViewModel:
 
     def load_game(self) -> HomeAction:
         """Request the Load Game screen."""
+        if self.navigation_manager != None:
+            from ocd_app.views.LoadGameView import LoadGameView
+            self.navigation_manager.goto(LoadGameView)
+            
         return self._show_placeholder(HomeMenuItem.LOAD_GAME)
 
     def leaderboard(self) -> HomeAction:

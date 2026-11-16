@@ -16,7 +16,7 @@ class HomeView(AbcView):
     """Main menu styled after the game's used-copper-and-pixel design."""
 
     def __init__(self, screen: Surface, navigation_manager : NavigationManager) -> None:
-        self.view_model = HomeViewModel()
+        self.view_model = HomeViewModel(navigation_manager)
         self._profile_center = (0, 0)
         self._profile_radius = 22
         self._title_font: Font
