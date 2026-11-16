@@ -105,7 +105,7 @@ class VerifManager(BaseModel):
         # --- 1. Calcul de la distance géométrique pondérée ---
         delta_x = abs(entity2.posx - entity1.posx)
         delta_y = abs(entity2.posy - entity1.posy)
-        
+
         # Combinaison des pas diagonaux (coût 3) et orthogonaux restants (coût 2)
         distance = min(delta_x, delta_y) * 3 + abs(delta_x - delta_y) * 2
 
@@ -117,7 +117,13 @@ class VerifManager(BaseModel):
         return VerifManager.has_line_of_sight(entity1, entity2, map)
 
     @staticmethod
-    def is_valid_movement(entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
+    def is_valid_movement(
+        entity: AbcEntity,
+        new_x: int,
+        new_y: int,
+        map: Map,
+        max_distance: int | None = None,
+    ) -> bool:
         """
         Check if an entity is allowed to move to the tile (new_x, new_y).
         The tile must be in the grid, in the move range, walkable and free.
@@ -127,6 +133,7 @@ class VerifManager(BaseModel):
             new_x (int): The x position of the destination.
             new_y (int): The y position of the destination.
             map (Map): The map on which the entity is.
+            max_distance (int | None): An optional maximum allowed movement cost.
 
         Returns:
             bool: True if the move is valid, False otherwise.
@@ -141,29 +148,26 @@ class VerifManager(BaseModel):
         delta_x = abs(new_x - entity.posx)
         delta_y = abs(new_y - entity.posy)
         distance = min(delta_x, delta_y) * 3 + abs(delta_x - delta_y) * 2
-        available_move = (
-            entity.move_total if isinstance(entity, AbcPlayer) else entity.move
-        )
+        if max_distance is not None:
+            available_move = max_distance
+        else:
+            available_move = (
+                entity.move_total if isinstance(entity, AbcPlayer) else entity.move
+            )
 
         # --- 3. Validation : coût <= points de mouvement, case marchable et libre ---
         occupied = any(
-            other.posx == new_x
-            and other.posy == new_y
-            for other in map.monsters
-        ) or any(
-            other.posx == new_x
-            and other.posy == new_y
-            for other in map.players
-        )
+            other.posx == new_x and other.posy == new_y for other in map.monsters
+        ) or any(other.posx == new_x and other.posy == new_y for other in map.players)
 
         return (
-            distance <= available_move
-            and tiles[new_y][new_x].walkable
-            and not occupied
+            distance <= available_move and tiles[new_y][new_x].walkable and not occupied
         )
 
     @staticmethod
-    def _get_shortest_paths(start_x: int, start_y: int, map: Map) -> dict[tuple[int, int], int]:
+    def _get_shortest_paths(
+        start_x: int, start_y: int, map: Map
+    ) -> dict[tuple[int, int], int]:
         """
         Compute the minimal move cost from (start_x, start_y) to every reachable tile
         of the map, using the Dijkstra algorithm.
@@ -185,14 +189,20 @@ class VerifManager(BaseModel):
 
         # File de priorité (heapq) : éléments sous la forme (coût_cumulé, x, y)
         pq: list[tuple[int, int, int]] = [(0, start_x, start_y)]
-        
+
         # Dictionnaire associant chaque coordonnée (x, y) à son coût minimal
         distances: dict[tuple[int, int], int] = {(start_x, start_y): 0}
 
         # --- 2. Définition des 8 directions et de leurs coûts respectifs ---
         directions = [
-            (0, 1, 2), (0, -1, 2), (1, 0, 2), (-1, 0, 2),     # Direction Orthogonale (coût 2)
-            (1, 1, 3), (1, -1, 3), (-1, 1, 3), (-1, -1, 3)      # Direction Diagonale (coût 3)
+            (0, 1, 2),
+            (0, -1, 2),
+            (1, 0, 2),
+            (-1, 0, 2),  # Direction Orthogonale (coût 2)
+            (1, 1, 3),
+            (1, -1, 3),
+            (-1, 1, 3),
+            (-1, -1, 3),  # Direction Diagonale (coût 3)
         ]
 
         # --- 3. Exploration Dijkstra ---
@@ -200,7 +210,7 @@ class VerifManager(BaseModel):
             current_cost, x, y = heapq.heappop(pq)
 
             # Ignore si un chemin plus court vers (x, y) a déjà été traité
-            if current_cost > distances.get((x, y), float('inf')):
+            if current_cost > distances.get((x, y), float("inf")):
                 continue
 
             # Évaluation des 8 cases voisines
@@ -210,13 +220,37 @@ class VerifManager(BaseModel):
                 # Contrôle que le voisin est dans la carte et traversable
                 if 0 <= nx < width and 0 <= ny < height and tiles[ny][nx].walkable:
                     new_cost = current_cost + move_cost
-                        
+
                     # Mise à jour si un chemin plus économique est découvert
-                    if new_cost < distances.get((nx, ny), float('inf')):
+                    if new_cost < distances.get((nx, ny), float("inf")):
                         distances[(nx, ny)] = new_cost
                         heapq.heappush(pq, (new_cost, nx, ny))
 
         return distances
+
+    @staticmethod
+    def optimal_travel(
+        start_x: int, start_y: int, target_x: int, target_y: int, map: Map
+    ) -> int | float:
+        """
+        Compute the minimal move cost from (start_x, start_y) to (target_x, target_y)
+        using the Dijkstra algorithm.
+        Move costs: Orthogonal = 2, Diagonal = 3.
+        It acts as the "GPS" of the legs: it finds the cheapest path, going around the
+        non walkable tiles.
+
+        Args:
+            start_x (int): The x position of the start.
+            start_y (int): The y position of the start.
+            target_x (int): The x position of the target.
+            target_y (int): The y position of the target.
+            map (Map): The map on which to compute the paths.
+
+        Returns:
+            int | float: The minimal cost to reach (target_x, target_y), or float('inf') if unreachable.
+        """
+        shortest_paths = VerifManager._get_shortest_paths(start_x, start_y, map)
+        return shortest_paths.get((target_x, target_y), float("inf"))
 
     @staticmethod
     def more_close_player(entity: AbcEntity, map: Map) -> int:
@@ -275,7 +309,7 @@ class VerifManager(BaseModel):
         path_costs = VerifManager._get_shortest_paths(entity.posx, entity.posy, map)
 
         closest_index = -1
-        min_cost = float('inf')
+        min_cost = float("inf")
         has_los_priority = False
 
         # --- 2. Évaluation comparative de chaque joueur candidat ---

@@ -11,12 +11,14 @@ from utils.create_map import close_player_map, far_player_map
 def test_nominal() -> None:
     map: Map = far_player_map()
     player: AbcPlayer = map.players[0]
+    initial_move: int = player.move_total
 
     action: MoveAction = MoveAction(0, 2, 1)
     action.execute(map)
 
     assert player.posx == 2
     assert player.posy == 1
+    assert player.move_total == initial_move - 2
 
 
 @pytest.mark.parametrize(

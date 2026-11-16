@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pygame
 from ocd_app.components.Button import Button
+from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
@@ -44,51 +45,6 @@ class HomeView(AbcView):
         self, text: str, font: Font, color: tuple[int, int, int], position: tuple[int, int]
     ) -> None:
         self.screen.blit(font.render(text, True, color), position)
-
-    def _draw_pixel_frame(
-        self,
-        rect: Rect,
-        fill: tuple[int, int, int],
-        border: tuple[int, int, int],
-        decorative_corners: bool = True,
-    ) -> None:
-        """Draw the stepped double-line frame used by the pixel-art interface."""
-        pygame.draw.rect(self.screen, fill, rect)
-        frame_border = border if not decorative_corners else self.theme.GRIS_BORD
-        pygame.draw.rect(self.screen, frame_border, rect, 3)
-        inner = rect.inflate(-8, -8)
-        pygame.draw.rect(self.screen, border, inner, 1)
-        if not decorative_corners:
-            return
-
-        corner_size = min(18, rect.width // 6, rect.height // 3)
-        left, top, right, bottom = rect.left, rect.top, rect.right - 1, rect.bottom - 1
-        copper_corners = [
-            ((left + 5, top + corner_size), (left + 5, top + 5), (left + corner_size, top + 5)),
-            ((right - corner_size, top + 5), (right - 5, top + 5), (right - 5, top + corner_size)),
-            ((left + 5, bottom - corner_size), (left + 5, bottom - 5), (left + corner_size, bottom - 5)),
-            ((right - corner_size, bottom - 5), (right - 5, bottom - 5), (right - 5, bottom - corner_size)),
-        ]
-        for first, middle, last in copper_corners:
-            pygame.draw.line(self.screen, self.theme.CUIVRE_CLAIR, first, middle, 3)
-            pygame.draw.line(self.screen, self.theme.CUIVRE_CLAIR, middle, last, 3)
-
-        square_size = 4
-        corner_squares = (
-            Rect(left + 10, top + 10, square_size, square_size),
-            Rect(right - 13, top + 10, square_size, square_size),
-            Rect(left + 10, bottom - 13, square_size, square_size),
-            Rect(right - 13, bottom - 13, square_size, square_size),
-        )
-        for square in corner_squares:
-            pygame.draw.rect(self.screen, self.theme.CUIVRE_CLAIR, square)
-
-        teal_segments = [
-            ((right - 42, top + 5), (right - 24, top + 5)),
-            ((left + 24, bottom - 5), (left + 42, bottom - 5)),
-        ]
-        for start, end in teal_segments:
-            pygame.draw.line(self.screen, self.theme.VERT_DE_GRIS, start, end, 3)
 
     def _draw_blood_splatter(self, button_rect: Rect) -> None:
         """Draw fixed pixel-like blood drops around the hovered quit button."""
@@ -143,7 +99,7 @@ class HomeView(AbcView):
 
         margin = 0
         panel_rect = Rect(margin, margin, width - margin * 2, height - margin * 2)
-        self._draw_pixel_frame(panel_rect, self.theme.FER_NOIR, self.theme.GRIS_BORD)
+        PixelFrame(panel_rect, self.theme).draw(self.screen)
 
         self._profile_center = (width - margin - 48, margin + 42)
         profile_fill = self.theme.CUIVRE if self.view_model.profile_hovered else self.theme.FER_NOIR
@@ -199,7 +155,7 @@ class HomeView(AbcView):
                 self.theme.ROUGE_HORREUR_CLAIR if is_quit and hovered else
                 self.theme.CUIVRE_CLAIR if hovered else self.theme.CUIVRE
             )
-            self._draw_pixel_frame(rect, fill, border, decorative_corners=False)
+            PixelFrame(rect, self.theme, fill, border, decorative_corners=False).draw(self.screen)
             label_surface = self._body_font.render(label, True, self.theme.OS_CLAIR)
             self.screen.blit(label_surface, label_surface.get_rect(center=rect.center))
             if hovered and item in {HomeMenuItem.NEW_GAME, HomeMenuItem.LOAD_GAME}:

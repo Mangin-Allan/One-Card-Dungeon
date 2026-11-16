@@ -31,7 +31,6 @@ def test_activate_profile_sets_message() -> None:
 @pytest.mark.parametrize(
     ("method_name", "message"),
     [
-        ("new_game", "NEW GAME - COMING SOON"),
         ("load_game", "LOAD GAME - COMING SOON"),
         ("leaderboard", "LEADERBOARD - COMING SOON"),
         ("setting", "SETTING - COMING SOON"),
@@ -48,6 +47,10 @@ def test_each_menu_action_has_a_dedicated_method(
     assert view_model.message == message
 
 
+def test_new_game_returns_navigation_action() -> None:
+    assert HomeViewModel().new_game() is HomeAction.NEW_GAME
+
+
 def test_quit_has_a_dedicated_method() -> None:
     assert HomeViewModel().quit() is HomeAction.QUIT
 
@@ -55,7 +58,6 @@ def test_quit_has_a_dedicated_method() -> None:
 @pytest.mark.parametrize(
     ("index", "label"),
     [
-        (0, HomeMenuItem.NEW_GAME),
         (1, HomeMenuItem.LOAD_GAME),
         (2, HomeMenuItem.LEADERBOARD),
         (3, HomeMenuItem.SETTING),
@@ -68,6 +70,14 @@ def test_activate_menu_button_sets_message(index: int, label: HomeMenuItem) -> N
 
     assert action is HomeAction.NONE
     assert view_model.message == f"{label.value} - COMING SOON"
+
+
+def test_activate_new_game_returns_navigation_action() -> None:
+    view_model = HomeViewModel()
+
+    action = view_model.activate_button(0)
+
+    assert action is HomeAction.NEW_GAME
 
 
 def test_activate_quit_returns_quit_action() -> None:

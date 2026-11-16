@@ -25,7 +25,7 @@ from utils.game_helpers import map_of, new_game, new_player, roll_and_assign
 
 def test_two_levels_won_over_several_turns():
     # level 1 and 2: the player starts on the left, the monster stands on the right
-    monster = make_monster(attack=4, hp=2, defense=1, range=2)
+    monster = make_monster(attack=4, hp=2, defense=1, range=2, move=1)
     player = new_player(hp=10, move=1, attack=1, defense=1, range=2)
     game = new_game([["P..M"], ["P..M"]], monster, player)
 
@@ -57,7 +57,10 @@ def test_two_levels_won_over_several_turns():
     game.next()
     assert isinstance(game.state, StateEndLvl)
     assert game.board.current_map_index == 1
-    assert (player.posx, player.posy) == (0, 0)  # the new map puts the player back on its spawn
+    assert (player.posx, player.posy) == (
+        0,
+        0,
+    )  # the new map puts the player back on its spawn
     assert player.hp == 8  # the hp lost on level 1 are kept
 
     game.execute(RewardHpAction(0))
@@ -194,7 +197,7 @@ def test_three_levels_with_several_rolls_per_level_and_rewards_in_between():
 
 def test_many_turns_without_any_attack_the_player_only_walks():
     # the monster is far away: the player walks one tile per turn, and rolls every turn
-    monster = make_monster(attack=4, hp=1, defense=1, range=2)
+    monster = make_monster(attack=4, hp=1, defense=1, range=2, move=1)
     player = new_player(hp=10, move=1, attack=1, defense=1, range=2)
     game = new_game([["P.....M"]], monster, player)
 

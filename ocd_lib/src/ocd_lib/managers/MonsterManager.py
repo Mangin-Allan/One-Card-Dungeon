@@ -19,12 +19,97 @@ class MonsterManager(EntityManager):
 
     def move(self, map_actuelle: Map) -> None:
         """
-        Move the monsters on the map.
-        Not implemented yet.
+        Move the monsters on the map toward the closest player.
 
         Args:
             map_actuelle (Map): The map containing the monsters to move.
         """
+        for monster in map_actuelle.monsters:
+            # Un monstre mort ne se déplace pas
+            if monster.hp <= 0:
+                continue
+
+            # 1. On identifie le joueur le plus proche
+            id_target_player = VerifManager.more_close_player(monster, map_actuelle)
+            if id_target_player == -1:
+                continue
+
+            target_player = map_actuelle.players[id_target_player]
+
+            # 2. Si le monstre est déjà à portée d'attaque et en ligne de vue, il ne bouge pas
+            if VerifManager.is_in_range(monster, target_player, map_actuelle):
+                continue
+
+            # 3. Déplacement pas à pas selon les points de mouvement disponibles
+            remaining_move = monster.move
+
+            directions = [
+                (0, 1, 2),
+                (0, -1, 2),
+                (1, 0, 2),
+                (-1, 0, 2),
+                (1, 1, 3),
+                (1, -1, 3),
+                (-1, 1, 3),
+                (-1, -1, 3),
+            ]
+
+            while remaining_move >= 2:
+                best_step = None
+                best_cost = VerifManager.optimal_travel(
+                    monster.posx,
+                    monster.posy,
+                    target_player.posx,
+                    target_player.posy,
+                    map_actuelle,
+                )
+                best_has_los = VerifManager.has_line_of_sight(
+                    monster, target_player, map_actuelle
+                )
+
+                for dx, dy, step_cost in directions:
+                    if step_cost > remaining_move:
+                        continue
+
+                    nx = monster.posx + dx
+                    ny = monster.posy + dy
+
+                    if not VerifManager.is_valid_movement(
+                        monster, nx, ny, map_actuelle, max_distance=step_cost
+                    ):
+                        continue
+
+                    cost_to_target = VerifManager.optimal_travel(
+                        nx, ny, target_player.posx, target_player.posy, map_actuelle
+                    )
+
+                    if cost_to_target > best_cost:
+                        continue
+
+                    old_x, old_y = monster.posx, monster.posy
+                    monster.posx, monster.posy = nx, ny
+                    los = VerifManager.has_line_of_sight(
+                        monster, target_player, map_actuelle
+                    )
+                    monster.posx, monster.posy = old_x, old_y
+
+                    if cost_to_target < best_cost or (
+                        cost_to_target == best_cost and los and not best_has_los
+                    ):
+                        best_cost = cost_to_target
+                        best_has_los = los
+                        best_step = (nx, ny, step_cost)
+
+                if best_step is None:
+                    break
+
+                nx, ny, step_cost = best_step
+                monster.posx = nx
+                monster.posy = ny
+                remaining_move -= step_cost
+
+                if VerifManager.is_in_range(monster, target_player, map_actuelle):
+                    break
 
     def attaque(self, map_actuelle: Map) -> list[int]:
         """

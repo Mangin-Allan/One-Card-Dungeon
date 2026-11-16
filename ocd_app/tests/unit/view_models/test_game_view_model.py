@@ -1,0 +1,218 @@
+import pytest
+from fakes.FakeGameManagerService import FakeGameManagerService
+from ocd_app.view_models.GameViewModel import GameViewModel
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.RollDiceAction import RollDiceAction
+from ocd_lib.factory.PlayerFactory import PlayerFactory
+from ocd_lib.models.board.Grid import Grid
+from ocd_lib.models.board.Map import Map
+from ocd_lib.models.board.Tile import Tile
+from ocd_lib.models.entities.Monster import Monster
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+
+
+def build_sample_map() -> Map:
+    tiles = [
+        [Tile(True, False, True), Tile(True, False, False), Tile(True, False, False)],
+        [Tile(True, False, False), Tile(False, False, False), Tile(True, False, False)],
+        [Tile(True, False, False), Tile(True, False, False), Tile(True, True, False)],
+    ]
+    monster = Monster(5, 2, 2, 1, 1, 2, 2, "Goblin")
+    player = PlayerFactory.create_default("PlayerBase")
+    player.move_total = 4
+    grid = Grid(tiles=tiles, monster=monster)
+    return Map(grid=grid, players=[player])
+
+
+def build_game_manager(current_map: Map | None = None) -> FakeGameManagerService:
+    return FakeGameManagerService(build_sample_map() if current_map is None else current_map)
+
+
+def test_game_view_model_initialization_and_properties() -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+
+    assert vm.monster_name == "Goblin"
+    assert vm.level == 0
+    assert vm.grid_size == (3, 3)
+    assert len(vm.monster_stats) == 4
+    assert len(vm.player_stats) == 4
+    assert vm.player_dice == (0, 0, 0)
+
+
+def test_game_view_model_raises_on_invalid_board() -> None:
+    gm = build_game_manager()
+    gm.remove_current_map()
+    with pytest.raises(ValueError, match="requires a current map"):
+        GameViewModel(gm)
+
+
+def test_is_state_active() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+
+    assert vm.is_state_active(StatePlayer)
+    assert not vm.is_state_active(StateRollDice)
+
+
+def test_create_move_action() -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+
+    action = vm.create_move_action(2, 1)
+    assert isinstance(action, MoveAction)
+    assert action.player == 0
+    assert action.new_x == 2
+    assert action.new_y == 1
+
+
+def test_move_player_ignored_when_not_in_state_player() -> None:
+    gm = build_game_manager()
+    gm.set_state(StateRollDice)
+    vm = GameViewModel(gm)
+
+    assert not vm.move_player(1, 0)
+    assert gm.map.players[0].posx == 0
+    assert gm.map.players[0].posy == 0
+
+
+def test_move_player_during_state_player_success() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+    initial_move = gm.map.players[0].move_total
+
+    assert vm.move_player(1, 0)
+    assert gm.map.players[0].posx == 1
+    assert gm.map.players[0].posy == 0
+    # Orthogonal movement costs 2 points
+    assert gm.map.players[0].move_total == initial_move - 2
+
+
+def test_attack_monster_during_state_player() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    player = gm.map.players[0]
+    monster = gm.map.monsters[0]
+
+    # Place player adjacent to monster (monster is at (2, 2))
+    player.posx = 2
+    player.posy = 1
+    player.attack_total = 4
+    monster.defense = 1
+    monster.hp = 5
+
+    vm = GameViewModel(gm)
+    assert vm.get_monster_at(2, 2) == 0
+    assert vm.get_monster_at(0, 0) is None
+
+    assert vm.attack_monster(0)
+    # Monster took damage and player attack_total is decremented by monster.defense
+    assert monster.hp == 4
+    assert player.attack_total == 3
+
+
+def test_attack_monster_ignored_when_not_in_state_player() -> None:
+    gm = build_game_manager()
+    gm.set_state(StateRollDice)
+    vm = GameViewModel(gm)
+
+    assert not vm.attack_monster(0)
+
+
+def test_on_grid_click_attacks_monster_or_moves() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    player = gm.map.players[0]
+    monster = gm.map.monsters[0]
+
+    player.posx = 1
+    player.posy = 2
+    player.attack_total = 3
+    monster.defense = 1
+    monster.hp = 5
+    vm = GameViewModel(gm)
+
+    # Click on monster tile (2, 2) triggers attack
+    assert vm.on_grid_click(2, 2)
+    assert monster.hp == 4
+    assert player.attack_total == 2
+
+    # Click on empty reachable tile (0, 2) triggers move
+    player.move_total = 4
+    assert vm.on_grid_click(0, 2)
+    assert player.posx == 0
+    assert player.posy == 2
+    assert player.move_total == 2
+
+
+def test_move_player_during_state_player_invalid_move_returns_false() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+
+    # (1, 1) is a wall tile (walkable=False)
+    assert not vm.move_player(1, 1)
+    assert gm.map.players[0].posx == 0
+    assert gm.map.players[0].posy == 0
+
+    # (99, 99) is out of bounds
+    assert not vm.move_player(99, 99)
+
+
+def test_button_dedicated_methods() -> None:
+    gm = build_game_manager()
+
+    # RollDice phase
+    gm.set_state(StateRollDice)
+    vm = GameViewModel(gm)
+    assert not vm.assign_dice()
+    assert not vm.end_turn()
+
+    def transition_assign():
+        gm.set_state(StateAssignDice)
+
+    gm.on_next = transition_assign
+    assert vm.roll_dice()
+    assert isinstance(gm.executed[-1], RollDiceAction)
+
+    # AssignDice phase
+    assert not vm.roll_dice()
+    assert not vm.end_turn()
+
+    def transition_player():
+        gm.set_state(StatePlayer)
+
+    gm.on_next = transition_player
+    assert vm.assign_dice()
+    assert isinstance(gm.executed[-1], AssignDiceAction)
+
+    # StatePlayer phase (End Turn)
+    assert not vm.roll_dice()
+    assert not vm.assign_dice()
+
+    def transition_monster():
+        gm.set_state(StateMonster)
+
+    gm.on_next = transition_monster
+    assert vm.end_turn()
+    assert vm.is_state_active(StateMonster)
+
+
+def test_buttons_return_false_when_next_does_not_change_the_state() -> None:
+    # without on_next, next() keeps the same state: the action must report no change
+    gm = build_game_manager()
+
+    gm.set_state(StateRollDice)
+    assert not GameViewModel(gm).roll_dice()
+
+    gm.set_state(StateAssignDice)
+    assert not GameViewModel(gm).assign_dice()
+
+    gm.set_state(StatePlayer)
+    assert not GameViewModel(gm).end_turn()

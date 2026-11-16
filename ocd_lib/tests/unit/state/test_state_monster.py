@@ -14,6 +14,7 @@ class MockMonsterAction(IMonsterAction):
     def execute(self, map: Map):
         return
 
+
 class MockIAction(IAction):
     def execute(self, map: Map) -> None:
         return
@@ -23,11 +24,10 @@ def mock_attaque(game_map: Map) -> list[int]:
     return [2, 0]
 
 
-
 def test_execute_applies_damage_and_removes_dead_players(monkeypatch: MonkeyPatch):
     board = sample_board()
     board.createMap(0)
-    dead_player, alive_player = board.current_map.players # type: ignore -> Valide car create_map est bien appelé.
+    dead_player, alive_player = board.current_map.players  # type: ignore -> Valide car create_map est bien appelé.
     dead_player.hp = 0
     take_damage = Mock()
 
@@ -46,13 +46,12 @@ def test_execute_applies_damage_and_removes_dead_players(monkeypatch: MonkeyPatc
     assert board.players[0] is alive_player
 
 
-
 def test_execute_keeps_a_player_alive_after_taking_damage(
     monkeypatch: MonkeyPatch,
 ):
     board = sample_board()
     board.createMap(0)
-    player = board.current_map.players[0] # type: ignore -> Valide car create_map est bien appelé.
+    player = board.current_map.players[0]  # type: ignore -> Valide car create_map est bien appelé.
     player.hp = 5
     take_damage = Mock()
 
@@ -65,11 +64,13 @@ def test_execute_keeps_a_player_alive_after_taking_damage(
 
     StateMonster(board)
 
-    take_damage.assert_has_calls([call(2, 1, player), call(0, 1, board.current_map.players[1])]) # type: ignore -> Valide car create_map est bien appelé.
+    take_damage.assert_has_calls(
+        [call(2, 1, player), call(0, 1, board.current_map.players[1])]
+    )  # type: ignore -> Valide car create_map est bien appelé.
     assert take_damage.call_count == 2
     assert player.hp == 5
     assert player in board.players
-    assert player in board.current_map.players # type: ignore -> Valide car create_map est bien appelé.
+    assert player in board.current_map.players  # type: ignore -> Valide car create_map est bien appelé.
 
 
 def test_validates_only_monster_actions():

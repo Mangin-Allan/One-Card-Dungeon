@@ -55,3 +55,23 @@ class PlayerFactory:
             ) from error
 
         return player_class(**player_values)
+
+    @classmethod
+    def create_default(cls, player_type: str) -> AbcPlayer:
+        """Create a new player with the default starting statistics."""
+        return cls.create(
+            {
+                "name": player_type,
+                "hp": 6,
+                "max_hp": 6,
+                "move": 1,
+                "attack": 1,
+                "defense": 1,
+                "range": 2,
+                "posx": 0,
+                "posy": 0,
+                "move_total": 1,
+                "attack_total": 1,
+                "defense_total": 1,
+            }
+        )

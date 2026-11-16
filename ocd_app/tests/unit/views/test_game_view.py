@@ -1,0 +1,155 @@
+import os
+from pathlib import Path
+from unittest.mock import MagicMock
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+
+import pygame
+import pytest
+from fakes.FakeGameManagerService import FakeGameManagerService
+from ocd_app.managers.AssetManager import AssetManager
+from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.Themes import Theme
+from ocd_app.views.GameView import GameView
+from ocd_lib.factory.PlayerFactory import PlayerFactory
+from ocd_lib.models.board.Grid import Grid
+from ocd_lib.models.board.Map import Map
+from ocd_lib.models.board.Tile import Tile
+from ocd_lib.models.entities.Monster import Monster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+
+ASSETS_DIRECTORY = Path(__file__).resolve().parents[3] / "assets"
+
+
+def build_sample_map() -> Map:
+    tiles = [
+        [Tile(True, False, True), Tile(True, False, False), Tile(True, False, False)],
+        [Tile(True, False, False), Tile(False, False, False), Tile(True, False, False)],
+        [Tile(True, False, False), Tile(True, False, False), Tile(True, True, False)],
+    ]
+    monster = Monster(5, 2, 2, 1, 1, 2, 2, "orc")
+    player = PlayerFactory.create_default("PlayerBase")
+    player.move_total = 4
+    grid = Grid(tiles=tiles, monster=monster)
+    return Map(grid=grid, players=[player])
+
+
+@pytest.fixture(autouse=True)
+def setup_pygame_and_assets():
+    pygame.init()
+    AssetManager.instance(str(ASSETS_DIRECTORY))
+    yield
+    pygame.quit()
+
+
+def create_game_view(state_type=StatePlayer):
+    screen = pygame.display.set_mode((640, 480))
+    sample_map = build_sample_map()
+    gm = FakeGameManagerService(sample_map, state_type)
+    nav = NavigationManager(lambda s, n: None, screen, Theme())
+    view = GameView(screen, nav, gm)
+    return view, sample_map, gm
+
+
+def test_get_tile_at() -> None:
+    view, _, _ = create_game_view()
+    _, map_rect = view._get_display_map()
+
+    # Click outside the map
+    assert view.get_tile_at((0, 0)) is None
+    assert view.get_tile_at((map_rect.right + 50, map_rect.bottom + 50)) is None
+
+    # Click inside tile (0, 0)
+    assert view.get_tile_at((map_rect.left + 5, map_rect.top + 5)) == (0, 0)
+
+    # Click inside tile (1, 0)
+    cols, _ = view.view_model.grid_size
+    col_w = map_rect.width / cols
+    target_x = int(map_rect.left + 1.5 * col_w)
+    target_y = int(map_rect.top + 5)
+    assert view.get_tile_at((target_x, target_y)) == (1, 0)
+
+
+def test_handle_event_moves_player_during_state_player() -> None:
+    view, sample_map, _ = create_game_view(StatePlayer)
+    _, map_rect = view._get_display_map()
+
+    cols, _ = view.view_model.grid_size
+    col_w = map_rect.width / cols
+    target_x = int(map_rect.left + 1.5 * col_w)
+    target_y = int(map_rect.top + 5)
+
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(target_x, target_y))
+    view.handle_event(event)
+
+    assert sample_map.players[0].posx == 1
+    assert sample_map.players[0].posy == 0
+    assert sample_map.players[0].move_total == 2
+
+
+def test_handle_event_ignores_grid_click_when_not_in_state_player() -> None:
+    view, sample_map, _ = create_game_view(StateRollDice)
+    _, map_rect = view._get_display_map()
+
+    cols, _ = view.view_model.grid_size
+    col_w = map_rect.width / cols
+    target_x = int(map_rect.left + 1.5 * col_w)
+    target_y = int(map_rect.top + 5)
+
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(target_x, target_y))
+    view.handle_event(event)
+
+    assert sample_map.players[0].posx == 0
+    assert sample_map.players[0].posy == 0
+
+
+def test_handle_event_ignores_non_left_click() -> None:
+    view, sample_map, _ = create_game_view(StatePlayer)
+    _, map_rect = view._get_display_map()
+
+    cols, _ = view.view_model.grid_size
+    col_w = map_rect.width / cols
+    target_x = int(map_rect.left + 1.5 * col_w)
+    target_y = int(map_rect.top + 5)
+
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=(target_x, target_y))
+    view.handle_event(event)
+
+    assert sample_map.players[0].posx == 0
+    assert sample_map.players[0].posy == 0
+
+
+def test_handle_event_button_click_takes_precedence() -> None:
+    view, _, _ = create_game_view(StatePlayer)
+    button = view.action_buttons[StatePlayer]
+    view.view_model.end_turn = MagicMock(return_value=True)
+
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=button.rect.center)
+    view.handle_event(event)
+
+    view.view_model.end_turn.assert_called_once()
+
+
+def test_handle_event_attacks_monster_when_clicking_monster_tile() -> None:
+    view, sample_map, _ = create_game_view(StatePlayer)
+    _, map_rect = view._get_display_map()
+
+    # Move player right next to the monster (monster is at (2, 2))
+    sample_map.players[0].posx = 1
+    sample_map.players[0].posy = 2
+    sample_map.players[0].attack_total = 4
+    sample_map.monsters[0].hp = 5
+    sample_map.monsters[0].defense = 1
+
+    cols, rows = view.view_model.grid_size
+    col_w = map_rect.width / cols
+    row_h = map_rect.height / rows
+    target_x = int(map_rect.left + 2.5 * col_w)
+    target_y = int(map_rect.top + 2.5 * row_h)
+
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(target_x, target_y))
+    view.handle_event(event)
+
+    assert sample_map.monsters[0].hp == 4
+    assert sample_map.players[0].attack_total == 3

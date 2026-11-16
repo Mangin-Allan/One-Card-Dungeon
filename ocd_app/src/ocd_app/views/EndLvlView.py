@@ -1,0 +1,135 @@
+import pygame
+from ocd_app.components.Button import Button
+from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.managers.AssetManager import AssetManager
+from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.Themes import Theme
+from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
+from ocd_app.views.AbcView import AbcView
+
+
+class EndLevelView(AbcView):
+    """Modal popup shown when StateEndLvl is reached to heal or upgrade a base stat."""
+
+    PANEL_SIZE = (540, 420)
+    SIDE_MARGIN = 32
+
+    def __init__(
+        self,
+        screen: pygame.Surface,
+        navigation_manager: NavigationManager,
+        view_model: EndLvlViewModel,
+        return_view: ViewFactory,
+    ) -> None:
+        self.theme: Theme = navigation_manager.theme
+        self.view_model: EndLvlViewModel = view_model
+        self._return_view: ViewFactory = return_view
+        self.backdrop: pygame.Surface = screen.copy()
+
+        screen_size = screen.get_size()
+        self.veil = pygame.Surface(screen_size, pygame.SRCALPHA)
+        self.veil.fill((*self.theme.CHARBON, 200))
+
+        self.panel = pygame.Rect((0, 0), self.PANEL_SIZE)
+        self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
+
+        self.buttons: list[Button] = []
+
+        # Bouton Heal
+        heal_rect = pygame.Rect(
+            self.panel.left + self.SIDE_MARGIN,
+            self.panel.top + 88,
+            self.panel.width - 2 * self.SIDE_MARGIN,
+            self.theme.BUTTON_HEIGHT,
+        )
+        heal_button = Button(
+            heal_rect,
+            self.theme,
+            self.view_model.heal_label,
+            self._handle_heal,
+            primary=True,
+        )
+        heal_button.enabled = self.view_model.can_heal
+        self.buttons.append(heal_button)
+
+        # 4 boutons pour les 4 stats de base (grille 2x2)
+        self._stat_icons: dict[str, pygame.Surface] = {}
+        col_gap = 16
+        row_gap = 16
+        btn_width = (self.panel.width - 2 * self.SIDE_MARGIN - col_gap) // 2
+        btn_height = 64
+        grid_top = heal_rect.bottom + 32
+
+        for option in self.view_model.stat_options:
+            icon = AssetManager.instance().get(option.icon_name)
+            if icon is not None:
+                self._stat_icons[option.key] = pygame.transform.scale(icon, (28, 28))
+
+            col = option.index % 2
+            row = option.index // 2
+            rect = pygame.Rect(
+                self.panel.left + self.SIDE_MARGIN + col * (btn_width + col_gap),
+                grid_top + row * (btn_height + row_gap),
+                btn_width,
+                btn_height,
+            )
+            self.buttons.append(
+                Button(
+                    rect,
+                    self.theme,
+                    option.label,
+                    lambda idx=option.index: self._handle_stat(idx),
+                )
+            )
+
+        title_font = self.theme.get_font(28)
+        subtitle_font = self.theme.get_font(16)
+        self._title = title_font.render(self.view_model.title, False, self.theme.OS_CLAIR)
+        self._title_rect = self._title.get_rect(midtop=(self.panel.centerx, self.panel.top + 20))
+        self._subtitle = subtitle_font.render(
+            self.view_model.subtitle, False, self.theme.CUIVRE_TEXTE
+        )
+        self._subtitle_rect = self._subtitle.get_rect(
+            midtop=(self.panel.centerx, self.panel.top + 56)
+        )
+
+        super().__init__(screen, navigation_manager)
+
+    def _handle_heal(self) -> None:
+        self.view_model.choose_heal()
+        self.navigation_manager.goto(self._return_view)
+
+    def _handle_stat(self, stat_index: int) -> None:
+        self.view_model.choose_stat(stat_index)
+        self.navigation_manager.goto(self._return_view)
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        if event.type == pygame.MOUSEMOTION:
+            changed = [
+                btn.rect
+                for btn in self.buttons
+                if btn.enabled and btn.update_hover(event.pos)
+            ]
+            if changed:
+                self.refresh_rects(changed)
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for btn in self.buttons:
+                if btn.enabled and btn.click(event.pos):
+                    return
+
+    def draw(self) -> None:
+        self.screen.blit(self.backdrop, (0, 0))
+        self.screen.blit(self.veil, (0, 0))
+
+        PixelFrame(
+            self.panel,
+            self.theme,
+            fill=self.theme.FER_NOIR,
+            border=self.theme.GRIS_BORD,
+        ).draw(self.screen)
+
+        self.screen.blit(self._title, self._title_rect)
+        self.screen.blit(self._subtitle, self._subtitle_rect)
+
+        for btn in self.buttons:
+            btn.draw(self.screen)

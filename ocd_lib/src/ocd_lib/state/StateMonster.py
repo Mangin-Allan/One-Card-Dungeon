@@ -18,10 +18,18 @@ class StateMonster(AbcState):
     monster_manager = MonsterManager()
     player_manager = PlayerManager()
 
+    def move(self, board: Board) -> None:
+        """Move the monsters on the current map."""
+        if board.current_map is not None:
+            self.monster_manager.move(board.current_map)
+
     def _execute(self, board: Board):
         """Apply monster damage and remove players whose health reaches zero."""
         if board.current_map == None:
-            raise ValueError("The board's current map is empty durring the StateMonster phase")
+            raise ValueError(
+                "The board's current map is empty durring the StateMonster phase"
+            )
+        self.move(board)
         monster_dammage = self.monster_manager.attaque(board.current_map)
         for index, dammage in enumerate(monster_dammage):
             player = board.current_map.players[index]
@@ -33,12 +41,11 @@ class StateMonster(AbcState):
                 continue
             board.players.remove(player)
             board.current_map.players.remove(player)
-    
 
     def isValidAction(self, action: IAction) -> bool:
         """Return whether ``action`` is a monster action."""
         return isinstance(action, IMonsterAction)
-    
+
     def next(self, board: Board) -> type[AbcState]:
         """Return the game-over state if no player is alive, else the dice-rolling phase."""
         from ocd_lib.state.StateGameOver import StateGameOver
@@ -48,7 +55,7 @@ class StateMonster(AbcState):
             return StateGameOver
 
         return StateRollDice
-    
+
     def after_action_execution(self, board: Board, action: IAction):
         """Handle a completed monster action."""
         return

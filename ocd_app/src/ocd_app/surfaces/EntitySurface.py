@@ -37,6 +37,9 @@ class EntitySurface(Surface):
         pips = manager.get(f"pips_{entity.hp}")
         if dice is None:
             raise FileNotFoundError("Asset 'dice_black' was not found.")
+        if entity.hp <= 0:
+            return Surface(dice.get_size(), pygame.SRCALPHA)
+        pips = manager.get(f"pips_{entity.hp}")
         if pips is None:
             raise ValueError("An entity's health points must be between 1 and 6.")
 
@@ -47,4 +50,5 @@ class EntitySurface(Surface):
         return image
 
     def _draw(self, image: Surface) -> None:
+        self.fill((0, 0, 0, 0))
         self.blit(image, (0, 0))

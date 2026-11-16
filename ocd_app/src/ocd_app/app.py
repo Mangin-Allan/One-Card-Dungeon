@@ -1,4 +1,5 @@
 import pygame
+from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Config import Config
 from ocd_app.services.RedrawDebugger import RedrawDebugger
@@ -18,6 +19,7 @@ def main(start_view: ViewFactory = HomeView) -> None:
     screen = pygame.display.set_mode(Config.MIN_WINDOW_SIZE)
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
+    AssetManager.instance("ocd_app/assets")
 
     running = True
 

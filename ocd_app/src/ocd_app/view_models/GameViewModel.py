@@ -1,0 +1,213 @@
+from ctypes import ArgumentError
+from dataclasses import dataclass
+
+from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.AttackAction import AttackAction
+from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.RewardHpAction import RewardHpAction
+from ocd_lib.actions.RewardStatAction import RewardStatAction
+from ocd_lib.actions.RollDiceAction import RollDiceAction
+from ocd_lib.interfaces.IActionError import IActionError
+from ocd_lib.models.board.Map import Map
+from ocd_lib.state.AbcState import AbcState
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+
+
+@dataclass(frozen=True)
+class MonsterStat:
+    """A monster statistic prepared for display."""
+
+    name: str
+    value: int
+    icon_name: str
+
+
+class GameViewModel:
+
+    def __init__(self, game_manager: IGameManagerService) -> None:
+        self.game_manager = game_manager
+        game_map = game_manager.board().current_map
+        level = game_manager.board().current_map_index
+        if game_map is None or level is None:
+            raise ValueError("A game view requires a current map.")
+
+        self.current_map: Map = game_map
+        self.level = level
+        if not self.current_map.monsters:
+            raise ValueError("A game view requires a map with a monster.")
+        if not self.current_map.players:
+            raise ValueError("A game view requires a map with a player.")
+
+        self.monster = self.current_map.monsters[0]
+        self.player = self.current_map.players[0]
+        self.player_index = 0
+
+    @property
+    def monster_name(self) -> str:
+        return self.monster.name
+
+    @property
+    def monster_stats(self) -> tuple[MonsterStat, ...]:
+        return (
+            MonsterStat("move", self.monster.move, "move"),
+            MonsterStat("attack", self.monster.attack, "attack"),
+            MonsterStat("defense", self.monster.defense, "defense"),
+            MonsterStat("range", self.monster.range, "range"),
+        )
+
+    @property
+    def player_stats(self) -> tuple[int, ...]:
+        return (
+            self.player.move_total,
+            self.player.attack_total,
+            self.player.defense_total,
+            self.player.range,
+        )
+
+    @property
+    def player_dice(self) -> tuple[int, int, int]:
+        return self.player.dices
+
+    @property
+    def grid_size(self) -> tuple[int, int]:
+        """Return the grid size as (columns, rows)."""
+        tiles = self.current_map.grid.tiles
+        return len(tiles[0]), len(tiles)
+
+    @property
+    def is_game_over(self) -> bool:
+        """Return whether the game has reached StateGameOver."""
+        return self.is_state_active(StateGameOver)
+
+    @property
+    def is_end_level(self) -> bool:
+        """Return whether the controller transitioned to StateEndLvl."""
+        return self.is_state_active(StateEndLvl)
+
+    @property
+    def player_hp(self) -> tuple[int, int]:
+        """Return (current_hp, max_hp) of the player."""
+        return self.player.hp, self.player.max_hp
+
+    @property
+    def player_base_stats(self) -> tuple[tuple[str, int, str], ...]:
+        """Return the 4 base stats (key, value, icon_name) without dice bonuses."""
+        return (
+            ("move", self.player.move, "move"),
+            ("attack", self.player.attack, "attack"),
+            ("defense", self.player.defense, "defense"),
+            ("range", self.player.range, "range"),
+        )
+
+    def heal_player(self) -> None:
+        """Execute the heal reward action in StateEndLvl and advance state."""
+        self.game_manager.execute(RewardHpAction(self.player_index))
+        self.game_manager.next()
+
+    def upgrade_player_stat(self, stats: tuple[int, int, int, int]) -> None:
+        """Execute the base stat upgrade action in StateEndLvl and advance state."""
+        self.game_manager.execute(RewardStatAction(self.player_index, *stats))
+        self.game_manager.next()
+
+    def is_state_active(self, state_type: type[AbcState]) -> bool:
+        """Return whether a state-specific action can currently be used."""
+        return isinstance(self.game_manager.state(), state_type)
+
+    def roll_dice(self) -> bool:
+        """Roll player dice if currently in StateRollDice."""
+        if not self.is_state_active(StateRollDice):
+            return False
+        previous_state = self.game_manager.state()
+        self.game_manager.execute(RollDiceAction(self.player_index))
+        self.game_manager.next()
+        return self.game_manager.state() is not previous_state
+
+    def assign_dice(self, indices: tuple[int, int, int] = (0, 1, 2)) -> bool:
+        """Assign player dice if currently in StateAssignDice."""
+        if not self.is_state_active(StateAssignDice):
+            return False
+        previous_state = self.game_manager.state()
+        self.game_manager.execute(AssignDiceAction(self.player_index, *indices))
+        self.game_manager.next()
+        return self.game_manager.state() is not previous_state
+
+    def end_turn(self) -> bool:
+        """End the player's turn if currently in StatePlayer."""
+        if not self.is_state_active(StatePlayer):
+            return False
+        return self.is_state_changed()
+
+    def end_turn_monster(self) -> bool:
+        """End the monster's turn if currently in StatePlayer."""
+        if not self.is_state_active(StateMonster):
+            return False
+        return self.is_state_changed()
+
+    def is_state_changed(self) -> bool:
+        previous_state = self.game_manager.state()
+        self.game_manager.next()
+        return self.game_manager.state() is not previous_state
+
+
+    def create_move_action(
+        self, new_x: int, new_y: int, player_index: int | None = None
+    ) -> MoveAction:
+        """Create a MoveAction for the specified player and destination."""
+        index = self.player_index if player_index is None else player_index
+        return MoveAction(index, new_x, new_y)
+
+    def move_player(
+        self, new_x: int, new_y: int, player_index: int | None = None
+    ) -> bool:
+        """Create and execute a MoveAction if in StatePlayer."""
+        if not self.is_state_active(StatePlayer):
+            return False
+        action = self.create_move_action(new_x, new_y, player_index)
+        try:
+            self.game_manager.execute(action)
+            return True
+        except (IActionError, ArgumentError):
+            return False
+
+    def get_monster_at(self, x: int, y: int) -> int | None:
+        """Return the index of a live monster at (x, y), or None if none found."""
+        for index, monster in enumerate(self.current_map.monsters):
+            if monster.posx == x and monster.posy == y and monster.hp > 0:
+                return index
+        return None
+
+    def create_attack_action(
+        self, monster_index: int, player_index: int | None = None
+    ) -> AttackAction:
+        """Create an AttackAction for the specified player and target monster."""
+        index = self.player_index if player_index is None else player_index
+        return AttackAction(index, monster_index)
+
+    def attack_monster(
+        self, monster_index: int, player_index: int | None = None
+    ) -> bool:
+        """Create and execute an AttackAction if in StatePlayer."""
+        if not self.is_state_active(StatePlayer):
+            return False
+        action = self.create_attack_action(monster_index, player_index)
+        try:
+            self.game_manager.execute(action)
+            return True
+        except (IActionError, ArgumentError):
+            return False
+
+    def on_grid_click(self, x: int, y: int) -> bool:
+        """Handle a grid click: attack if a monster is on the tile, otherwise move."""
+        monster_index = self.get_monster_at(x, y)
+        if monster_index is not None:
+            return self.attack_monster(monster_index)
+        return self.move_player(x, y)
+
+    execute_move = move_player
+    execute_attack = attack_monster
