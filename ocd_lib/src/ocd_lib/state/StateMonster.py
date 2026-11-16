@@ -25,7 +25,8 @@ class StateMonster(AbcState):
         monster_dammage = self.monster_manager.attaque(board.current_map)
         for index, dammage in enumerate(monster_dammage):
             player = board.current_map.players[index]
-            self.player_manager.takeDamage(dammage,player.defense_total,player)
+            # attaque() renvoie la somme des attaques des monstres : la défense s'applique une seule fois ici
+            self.player_manager.takeDamage(dammage, player.defense_total, player)
 
         for player in list(board.players):
             if player.hp > 0:

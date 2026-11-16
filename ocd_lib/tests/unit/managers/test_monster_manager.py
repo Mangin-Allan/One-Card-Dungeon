@@ -27,10 +27,11 @@ def test_attack_hits_a_player_in_range_with_attack_divided_by_defense():
     assert MonsterManager().attaque(game_map) == [4]
 
 
-def test_attack_is_reduced_by_the_defense_of_the_player():
+def test_attack_returns_the_raw_attack_the_defense_is_applied_later():
+    # the defense is applied once on the sum, in StateMonster: attaque() does not reduce it
     game_map = ascii_map(OPEN_3, [make_player(defense=2)], make_monster(attack=5, range=4))
 
-    assert MonsterManager().attaque(game_map) == [2]
+    assert MonsterManager().attaque(game_map) == [5]
 
 
 def test_attack_does_nothing_when_the_player_is_out_of_range():
@@ -39,10 +40,11 @@ def test_attack_does_nothing_when_the_player_is_out_of_range():
     assert MonsterManager().attaque(game_map) == [0]
 
 
-def test_attack_does_nothing_when_defense_absorbs_the_whole_attack():
+def test_attack_keeps_an_attack_lower_than_the_defense_so_it_can_be_summed():
+    # 2 < 3 defense: alone it does nothing, but it must still count in the sum
     game_map = ascii_map(OPEN_3, [make_player(defense=3)], make_monster(attack=2, range=4))
 
-    assert MonsterManager().attaque(game_map) == [0]
+    assert MonsterManager().attaque(game_map) == [2]
 
 
 def test_attack_targets_the_closest_player():
@@ -83,3 +85,19 @@ def test_attack_ignores_a_player_walled_off_from_the_monster():
     game_map = ascii_map(["P#M", "##.", "..."], [make_player()], make_monster(attack=4, range=4))
 
     assert MonsterManager().attaque(game_map) == [0]
+
+
+def test_attack_hits_the_player_in_range_when_the_closest_one_is_hidden():
+    # P1 is the closest by path but behind the wall, P2 is in range and in sight
+    game_map = ascii_map(
+        ["M#P..", ".....", "...P.", "....."], [make_player(), make_player()], make_monster(attack=2, range=8)
+    )
+
+    assert MonsterManager().attaque(game_map) == [0, 2]
+
+
+def test_attack_adds_up_the_attacks_of_the_monsters_on_the_same_player():
+    # alone, 4 // 5 = 0: the attacks must be summed before the defense is applied
+    game_map = ascii_map(["MPM"], [make_player(defense=5)], make_monster(attack=4, range=2))
+
+    assert MonsterManager().attaque(game_map) == [8]
