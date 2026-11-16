@@ -28,7 +28,7 @@ ocb-lib_fast_lint:
   script:
     - pip install ruff pyright
     - ruff check ocd_lib/
-    - pyright -p ocd_lib/pyproject.toml
+    - pyright --warnings -p ocd_lib/pyproject.toml
   when: manual
   allow_failure: false
 
@@ -38,7 +38,7 @@ ocd_app_fast_lint:
   script:
     - pip install ruff pyright
     - ruff check ocd_app/
-    - pyright -p ocd_app/pyproject.toml
+    - pyright --warnings -p ocd_app/pyproject.toml
   when: manual
   allow_failure: false
 

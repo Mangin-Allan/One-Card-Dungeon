@@ -17,4 +17,5 @@ pythonpath = ["src", "tests"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
+include = ["./src"]
 extraPaths = ["../ocd_lib/src", "./src"]

@@ -17,3 +17,4 @@ pythonpath = ["src", "tests"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
+include = ["./src"]

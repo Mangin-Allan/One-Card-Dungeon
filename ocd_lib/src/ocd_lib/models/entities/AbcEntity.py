@@ -29,7 +29,9 @@ class AbcEntity(ABC,BaseModel):
     _range: int = PrivateAttr()
     _posx: int = PrivateAttr()
     _posy: int = PrivateAttr()
-    _change_listeners: list[Callable[[], None]] = PrivateAttr(default_factory=list)
+    _change_listeners: list[Callable[[], None]] = PrivateAttr(
+        default_factory=lambda: list[Callable[[], None]]()
+    )
 
     def add_change_listener(self, listener: Callable[[], None]) -> None:
         """Register a callback called after one of the entity values changes."""
