@@ -14,7 +14,7 @@ from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateRollDice import StateRollDice
 
 
-class GameManager():
+class GameManager:
     """
     The manager that runs the whole game.
     It links the board, the gamers and the entity managers together.

@@ -1,10 +1,12 @@
 import os
+from pathlib import Path
 from unittest.mock import MagicMock
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
 import pytest
+from fakes.FakeGameManagerService import FakeGameManagerService
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
@@ -16,6 +18,8 @@ from ocd_lib.models.board.Tile import Tile
 from ocd_lib.models.entities.Monster import Monster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
+
+ASSETS_DIRECTORY = Path(__file__).resolve().parents[3] / "assets"
 
 
 def build_sample_map() -> Map:
@@ -31,25 +35,10 @@ def build_sample_map() -> Map:
     return Map(grid=grid, players=[player])
 
 
-def build_game_manager(current_map: Map | None = None, state=None) -> MagicMock:
-    manager = MagicMock()
-    board = MagicMock()
-    board.current_map = build_sample_map() if current_map is None else current_map
-    board.current_map_index = 0
-    manager.board = board
-    manager.state = state if state is not None else StateRollDice(board)
-
-    def fake_execute(action):
-        action.execute(manager.board.current_map)
-
-    manager.execute.side_effect = fake_execute
-    return manager
-
-
 @pytest.fixture(autouse=True)
 def setup_pygame_and_assets():
     pygame.init()
-    AssetManager.instance("ocd_app/assets")
+    AssetManager.instance(str(ASSETS_DIRECTORY))
     yield
     pygame.quit()
 
@@ -57,8 +46,7 @@ def setup_pygame_and_assets():
 def create_game_view(state_type=StatePlayer):
     screen = pygame.display.set_mode((640, 480))
     sample_map = build_sample_map()
-    gm = build_game_manager(current_map=sample_map)
-    gm.state = state_type(gm.board)
+    gm = FakeGameManagerService(sample_map, state_type)
     nav = NavigationManager(lambda s, n: None, screen, Theme())
     view = GameView(screen, nav, gm)
     return view, sample_map, gm

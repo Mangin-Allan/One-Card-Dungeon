@@ -231,7 +231,7 @@ class VerifManager(BaseModel):
     @staticmethod
     def optimal_travel(
         start_x: int, start_y: int, target_x: int, target_y: int, map: Map
-    ) -> int:
+    ) -> int | float:
         """
         Compute the minimal move cost from (start_x, start_y) to (target_x, target_y)
         using the Dijkstra algorithm.
@@ -247,7 +247,7 @@ class VerifManager(BaseModel):
             map (Map): The map on which to compute the paths.
 
         Returns:
-            int: The minimal cost to reach (target_x, target_y), or float('inf') if unreachable.
+            int | float: The minimal cost to reach (target_x, target_y), or float('inf') if unreachable.
         """
         shortest_paths = VerifManager._get_shortest_paths(start_x, start_y, map)
         return shortest_paths.get((target_x, target_y), float("inf"))

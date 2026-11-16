@@ -132,7 +132,7 @@ class GameViewModel:
         """Assign player dice if currently in StateAssignDice."""
         if not self.is_state_active(StateAssignDice):
             return False
-        previous_state = self.game_manager.state
+        previous_state = self.game_manager.state()
         self.game_manager.execute(AssignDiceAction(self.player_index, *indices))
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
@@ -150,7 +150,7 @@ class GameViewModel:
         return self.is_state_changed()
 
     def is_state_changed(self) -> bool:
-        previous_state = self.game_manager.state
+        previous_state = self.game_manager.state()
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
 
