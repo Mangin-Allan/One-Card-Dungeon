@@ -13,6 +13,7 @@ class HomeAction(Enum):
     NONE = "none"
     NEW_GAME = "new_game"
     LEADERBOARD = "leaderboard"
+    SETTING = "setting"
     QUIT = "quit"
 
 
@@ -74,8 +75,12 @@ class HomeViewModel:
         return HomeAction.LEADERBOARD
 
     def setting(self) -> HomeAction:
-        """Request the Settings screen."""
-        return self._show_placeholder(HomeMenuItem.SETTING)
+        """Navigate to the Settings screen."""
+        if self.navigation_manager is not None:
+            from ocd_app.views.SettingsView import SettingsView
+
+            self.navigation_manager.goto(SettingsView)
+        return HomeAction.SETTING
 
     def quit(self) -> HomeAction:
         """Request application shutdown."""
