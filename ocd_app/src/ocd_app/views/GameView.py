@@ -52,8 +52,6 @@ class GameView(AbcView):
     ) -> None:
         self.screen = screen
         self._replay_view = replay_view
-        # Last mouse position on the canvas: pygame.mouse gives window pixels, wrong once scaled.
-        self._mouse_pos: tuple[int, int] = (-1, -1)
         self.view_model = GameViewModel(game_manager)
         self.theme: Theme = navigation_manager.theme
         self._monster_image = pygame.transform.scale(
@@ -273,8 +271,9 @@ class GameView(AbcView):
         return SettingsButton(rect, self.theme, "", self._on_settings)
 
     def _sync_action_buttons(self) -> None:
+        mouse_pos = pygame.mouse.get_pos()
         self.settings_button.enabled = self.view_model.can_save
-        self.settings_button.update_hover(self._mouse_pos)
+        self.settings_button.update_hover(mouse_pos)
         is_assign_state = self.view_model.is_state_active(StateAssignDice)
 
         if is_assign_state and self._dice_assignment is None:
@@ -294,7 +293,7 @@ class GameView(AbcView):
                 )
             button.enabled = active
             if button.enabled:
-                button.update_hover(self._mouse_pos)
+                button.update_hover(mouse_pos)
 
     def _on_roll_dice(self) -> None:
         if self.view_model.roll_dice():
@@ -585,7 +584,6 @@ class GameView(AbcView):
 
     def handle_event(self, event: Event) -> None:
         if event.type == pygame.MOUSEMOTION:
-            self._mouse_pos = event.pos
             if self._dragged_die is not None:
                 old_rect = self._die_rect_at(self._drag_pos)
                 self._drag_pos = event.pos

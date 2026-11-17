@@ -6,7 +6,6 @@ from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Config import Config
 from ocd_app.services.RedrawDebugger import RedrawDebugger
-from ocd_app.services.ScaledDisplay import ScaledDisplay
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
 
@@ -20,7 +19,9 @@ def main(start_view: ViewFactory = HomeView) -> None:
             view can be given to try it on its own, e.g. the view template.
     """
     pygame.init()
-    pygame.display.set_mode(Config.MIN_WINDOW_SIZE, pygame.RESIZABLE)
+    # SCALED: the views draw on a surface of fixed size, scaled to the window with black bars
+    # (pygame also converts the mouse positions). RESIZABLE: the player can resize the window.
+    screen = pygame.display.set_mode(Config.MIN_WINDOW_SIZE, pygame.SCALED | pygame.RESIZABLE)
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
     assets_dir = Path(str(files("ocd_app") / "assets"))
@@ -35,12 +36,6 @@ def main(start_view: ViewFactory = HomeView) -> None:
     redraw_debugger = RedrawDebugger()
     redraw_debugger.install()
 
-    # Installed after the debugger: the debugger then sees the regions of the window.
-    # The views draw on a canvas of fixed size, scaled to the window (black bars around).
-    display = ScaledDisplay(Config.MIN_WINDOW_SIZE)
-    display.install()
-    screen = display.canvas
-
     theme = Theme()  # created after pygame.init(): its fonts need pygame
     navigator = NavigationManager(start_view, screen, theme)
 
@@ -50,10 +45,7 @@ def main(start_view: ViewFactory = HomeView) -> None:
                 running = False
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
                 redraw_debugger.toggle()
-            elif event.type == pygame.VIDEORESIZE:
-                display.resize(_resized_window(display, (event.w, event.h)))
             else:
-                event = display.map_event(event)
                 redraw_debugger.begin_event(event)
                 navigator.current_view.handle_event(event)
                 redraw_debugger.end_event()
@@ -63,23 +55,6 @@ def main(start_view: ViewFactory = HomeView) -> None:
         navigator.current_view.update(dt_ms)
         redraw_debugger.end_event()
         redraw_debugger.tick()
-
-
-def _resized_window(display: ScaledDisplay, size: tuple[int, int]) -> pygame.Surface:
-    """
-    Get the window after a resize, raised to the minimum size when it is too small.
-
-    Args:
-        display (ScaledDisplay): The display that knows the minimum size.
-        size (tuple[int, int]): The size chosen by the user.
-
-    Returns:
-        pygame.Surface: The display surface of the window.
-    """
-    clamped = display.viewport.clamp_window(size)
-    if clamped != size:
-        return pygame.display.set_mode(clamped, pygame.RESIZABLE)
-    return pygame.display.get_surface()
 
 
 if __name__ == "__main__":
