@@ -36,7 +36,7 @@ class GameViewModel:
 
     def __init__(self, game_manager: IGameManagerService, audio: AudioManager | None = None) -> None:
         self.game_manager = game_manager
-        self.audio = AudioManager.silent() if audio is None else audio
+        self.audio = AudioManager.instance() if audio is None else audio
         game_map = game_manager.board().current_map
         level = game_manager.board().current_map_index
         if game_map is None or level is None:

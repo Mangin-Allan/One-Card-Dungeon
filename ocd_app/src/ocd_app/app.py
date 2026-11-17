@@ -38,9 +38,8 @@ def main(start_view: ViewFactory = HomeView) -> None:
 
     theme = Theme()  # created after pygame.init(): its fonts need pygame
     preferences = PreferencesStore(Path(Config.PREFERENCES_FILE)).load()
-    audio = AudioManager(Path(Config.SOUNDS_FOLDER), preferences)
-    audio.start_music()
-    navigator = NavigationManager(start_view, screen, theme, audio)
+    AudioManager.instance(Path(Config.SOUNDS_FOLDER), preferences).start_music()
+    navigator = NavigationManager(start_view, screen, theme)
 
     while running:
         for event in pygame.event.get():

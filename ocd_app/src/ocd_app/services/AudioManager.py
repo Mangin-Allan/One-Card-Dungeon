@@ -1,6 +1,7 @@
 """The sounds of the game: a background music and short sound effects, at the volumes of the preferences."""
 
 from pathlib import Path
+from typing import ClassVar
 
 import pygame
 from ocd_app.services.Preferences import MAX_VOLUME, Preferences
@@ -11,7 +12,7 @@ MUSIC_FILE = "ambiance.wav"
 
 class AudioManager:
     """
-    Play the music and the sound effects of a folder with pygame.mixer.
+    Play the music and the sound effects of a folder with pygame.mixer, through one shared instance.
 
     Without a sound device or without a file, the sound is just not played: the game never stops for it.
 
@@ -20,8 +21,8 @@ class AudioManager:
         sounds (dict[SoundEffect, pygame.mixer.Sound]): The effects whose file could be loaded.
 
     Methods:
-        silent(cls) -> AudioManager:
-            A manager that plays nothing.
+        instance(cls, folder: Path | None = None, preferences: Preferences | None = None) -> AudioManager:
+            The shared manager, configured on the first call with a folder.
         play(self, effect: SoundEffect) -> None:
             Play a sound effect at the effects volume.
         start_music(self) -> None:
@@ -29,6 +30,8 @@ class AudioManager:
         apply(self, preferences: Preferences) -> None:
             Use new volumes at once.
     """
+
+    _instance: ClassVar["AudioManager | None"] = None
 
     def __init__(self, folder: Path | None, preferences: Preferences) -> None:
         """
@@ -51,14 +54,23 @@ class AudioManager:
             self._music = folder / MUSIC_FILE
 
     @classmethod
-    def silent(cls) -> "AudioManager":
+    def instance(cls, folder: Path | None = None, preferences: Preferences | None = None) -> "AudioManager":
         """
-        Get a manager that plays nothing.
+        Get the shared manager. The app configures it once at launch with the folder of the sounds;
+        without configuration (tests, a view tried alone) it is a silent manager.
+
+        Args:
+            folder (Path | None): The folder of the sounds, given once by the app.
+            preferences (Preferences | None): The volumes, given with the folder.
 
         Returns:
-            AudioManager: A manager without sounds.
+            AudioManager: The shared manager.
         """
-        return cls(None, Preferences())
+        if folder is not None:
+            cls._instance = cls(folder, preferences or Preferences())
+        elif cls._instance is None:
+            cls._instance = cls(None, Preferences())
+        return cls._instance
 
     def play(self, effect: SoundEffect) -> None:
         """

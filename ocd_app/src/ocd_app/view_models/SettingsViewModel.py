@@ -52,11 +52,11 @@ class SettingsViewModel:
 
         Args:
             store (PreferencesStore): Where the preferences are read and written.
-            audio (AudioManager | None): The sounds of the game (silent if not given).
+            audio (AudioManager | None): The sounds of the game (the shared manager if not given).
         """
         self.store = store
         self.preferences: Preferences = store.load()
-        self.audio = AudioManager.silent() if audio is None else audio
+        self.audio = AudioManager.instance() if audio is None else audio
 
     # --- language ----------------------------------------------------------------
 

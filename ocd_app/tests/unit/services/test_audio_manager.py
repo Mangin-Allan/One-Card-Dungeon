@@ -12,8 +12,9 @@ SOUNDS = Path(__file__).resolve().parents[3] / "assets" / "sounds"
 
 
 @pytest.fixture(autouse=True)
-def dummy_audio() -> Iterator[None]:
+def dummy_audio(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     os.environ["SDL_AUDIODRIVER"] = "dummy"
+    monkeypatch.setattr(AudioManager, "_instance", None)
     yield
     pygame.mixer.quit()
 
@@ -46,3 +47,20 @@ def test_a_missing_folder_gives_a_silent_manager(tmp_path: Path) -> None:
     audio.play(SoundEffect.DICE)
 
     assert audio.sounds == {}
+
+
+def test_the_configured_manager_is_shared() -> None:
+    configured = AudioManager.instance(SOUNDS, Preferences())
+
+    assert AudioManager.instance() is configured
+    assert set(configured.sounds) == set(SoundEffect)
+
+
+def test_without_configuration_the_shared_manager_is_silent() -> None:
+    audio = AudioManager.instance()
+
+    audio.start_music()
+    audio.play(SoundEffect.DICE)
+
+    assert audio.sounds == {}
+    assert AudioManager.instance() is audio
