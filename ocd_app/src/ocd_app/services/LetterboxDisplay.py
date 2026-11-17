@@ -49,6 +49,7 @@ class LetterboxDisplay:
         self.canvas = Surface(size)
         self._original_update: Callable[..., None] = pygame.display.update
         self._original_flip: Callable[[], None] = pygame.display.flip
+        self._painted_size: tuple[int, int] | None = None  # the window size whose bars are painted
 
     def install(self) -> None:
         """Wrap pygame.display.update and flip."""
@@ -65,9 +66,8 @@ class LetterboxDisplay:
 
     def resize(self) -> None:
         """Show the whole canvas and the bars in the resized window (nothing else would redraw it)."""
-        pygame.display.get_surface().fill(_BARS)
+        self._painted_size = None
         self._update(None)
-        self._original_update()
 
     def map_event(self, event: Event) -> Event:
         """
@@ -104,6 +104,12 @@ class LetterboxDisplay:
     def _update(self, rectangle: UpdateArgument = None) -> None:
         """Scale the canvas into the window and push the window regions of the canvas regions."""
         window = pygame.display.get_surface()
+        repaint = window.get_size() != self._painted_size
+        if repaint:
+            # A new window surface (after a resize) holds anything: paint the bars, push it all.
+            self._painted_size = window.get_size()
+            window.fill(_BARS)
+            rectangle = None
         if rectangle is None:
             regions = [self.canvas.get_rect()]
         elif isinstance(rectangle, Rect):
@@ -121,4 +127,4 @@ class LetterboxDisplay:
             ).clip(viewport)
             for region in map(Rect, regions)
         ]
-        self._original_update(pushed)
+        self._original_update([window.get_rect()] if repaint else pushed)

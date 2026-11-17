@@ -71,3 +71,12 @@ def test_a_resize_shows_the_whole_canvas_at_once(display: LetterboxDisplay) -> N
 
     assert window.get_at((150, 5))[:3] == BLACK
     assert window.get_at((150, 200))[:3] == RED
+
+
+def test_the_bars_are_painted_after_a_resize_even_without_resize_call(display: LetterboxDisplay) -> None:
+    window = pygame.display.set_mode((300, 400), pygame.RESIZABLE)
+    window.fill((0, 255, 0))  # what SDL leaves in a new window: anything
+
+    pygame.display.update(Rect(10, 10, 1, 1))
+
+    assert window.get_at((150, 5))[:3] == BLACK
