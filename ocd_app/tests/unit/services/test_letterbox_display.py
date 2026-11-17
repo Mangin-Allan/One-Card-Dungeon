@@ -65,12 +65,12 @@ def test_other_events_are_untouched(display: LetterboxDisplay) -> None:
 
 def test_a_resize_shows_the_whole_canvas_at_once(display: LetterboxDisplay) -> None:
     display.canvas.fill(RED)
-    window = pygame.display.set_mode((300, 400), pygame.RESIZABLE)  # taller: bars on top and bottom
+    window = pygame.display.set_mode((600, 800), pygame.RESIZABLE)  # taller: bars on top and bottom
 
     display.resize()
 
-    assert window.get_at((150, 5))[:3] == BLACK
-    assert window.get_at((150, 200))[:3] == RED
+    assert window.get_at((300, 5))[:3] == BLACK
+    assert window.get_at((300, 400))[:3] == RED
 
 
 def test_the_bars_are_painted_after_a_resize_even_without_resize_call(display: LetterboxDisplay) -> None:
@@ -80,3 +80,11 @@ def test_the_bars_are_painted_after_a_resize_even_without_resize_call(display: L
     pygame.display.update(Rect(10, 10, 1, 1))
 
     assert window.get_at((150, 5))[:3] == BLACK
+
+
+def test_a_window_smaller_than_the_canvas_is_brought_back_to_its_size(display: LetterboxDisplay) -> None:
+    pygame.display.set_mode((300, 600), pygame.RESIZABLE)
+
+    display.resize()
+
+    assert pygame.display.get_surface().get_size() == (600, 600)

@@ -65,7 +65,15 @@ class LetterboxDisplay:
         setattr(pygame.display, "flip", self._original_flip)  # noqa: B010
 
     def resize(self) -> None:
-        """Show the whole canvas and the bars in the resized window (nothing else would redraw it)."""
+        """
+        Show the whole canvas and the bars in the resized window (nothing else would redraw it).
+        A window smaller than the canvas is brought back to the size of the canvas.
+        """
+        width, height = pygame.display.get_surface().get_size()
+        min_width, min_height = self.canvas.get_size()
+        if width < min_width or height < min_height:
+            # set_mode reopens the window at the size; pygame's Window.size crashes pygame 2.6 here.
+            pygame.display.set_mode((max(width, min_width), max(height, min_height)), pygame.RESIZABLE)
         self._painted_size = None
         self._update(None)
 
