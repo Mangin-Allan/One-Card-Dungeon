@@ -4,12 +4,10 @@ Every interaction goes through RedrawCheck.play: besides the scenario, each step
 the views push to the display every pixel they change.
 """
 
-from collections.abc import Iterator
-
 import pygame
-from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
-from ocd_app.services.RedrawCheck import UpdateSpy, click, key, motion, play
+from ocd_app.services.RedrawCheck import UpdateSpy, key, motion, play
+from ocd_app.services.RedrawCheck import click as click_event
 from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
@@ -49,13 +47,9 @@ class AppDriver:
             for event in events:
                 play(self.view, spy, [event])  # one by one: the view may change between two events
 
-    def click_at(self, position: tuple[int, int]) -> None:
+    def click(self, position: tuple[int, int]) -> None:
         """Move the mouse to a position, then click (a player always hovers before clicking)."""
-        self.send(motion(position), click(position))
-
-    def click(self, label: str) -> None:
-        """Click the enabled button of the view that shows this label."""
-        self.click_at(self.button(label).rect.center)
+        self.send(motion(position), click_event(position))
 
     def press(self, key_code: int) -> None:
         """Press a key."""
@@ -65,39 +59,6 @@ class AppDriver:
         """Let the time pass, frame by frame, as the game loop does."""
         for _ in range(duration_ms // FRAME_MS + 1):
             self.view.update(FRAME_MS)
-
-    def button(self, label: str) -> Button:
-        """
-        Find the enabled button of the view that shows this label (case ignored).
-
-        Raises:
-            AssertionError: If the view has no such button.
-        """
-        for button in self.buttons():
-            if button.enabled and button.label.lower() == label.lower():
-                return button
-        labels = sorted({button.label for button in self.buttons()})
-        raise AssertionError(f"no enabled button {label!r} in {type(self.view).__name__}: {labels}")
-
-    def buttons(self) -> list[Button]:
-        """Every button the view exposes, alone or in a list or a dict."""
-        found: list[Button] = []
-        values = list(vars(self.view).values())
-        if isinstance(getattr(type(self.view), "buttons", None), property):
-            values.append(self.view.buttons)
-        for value in values:
-            found.extend(self._buttons_in(value))
-        return list(dict.fromkeys(found))  # same button reachable twice: kept once
-
-    @staticmethod
-    def _buttons_in(value: object) -> Iterator[Button]:
-        """The buttons in an attribute of the view."""
-        if isinstance(value, Button):
-            yield value
-        elif isinstance(value, dict):
-            yield from (item for item in value.values() if isinstance(item, Button))  # type: ignore[union-attr]
-        elif isinstance(value, list | tuple):
-            yield from (item for item in value if isinstance(item, Button))  # type: ignore[union-attr]
 
 
 def quit_requested() -> bool:

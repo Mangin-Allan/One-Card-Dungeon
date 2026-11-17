@@ -41,7 +41,7 @@ def home_button(app: AppDriver, index: int) -> tuple[int, int]:
 
 
 def test_the_leaderboard_opens_from_home_and_escape_comes_back(app: AppDriver) -> None:
-    app.click_at(home_button(app, 2))
+    app.click(home_button(app, 2))
     assert isinstance(app.view, LeaderboardView)
 
     app.press(pygame.K_ESCAPE)
@@ -50,13 +50,13 @@ def test_the_leaderboard_opens_from_home_and_escape_comes_back(app: AppDriver) -
 
 
 def test_a_volume_changed_in_the_settings_is_kept_in_the_preferences(app: AppDriver) -> None:
-    app.click_at(home_button(app, 3))
+    app.click(home_button(app, 3))
     assert isinstance(app.view, SettingsView)
     view = app.view
 
-    app.click_at(view.music_minus_button.rect.center)
-    app.click_at(view.music_minus_button.rect.center)
-    app.click("<")
+    app.click(view.music_minus_button.rect.center)
+    app.click(view.music_minus_button.rect.center)
+    app.click(view.back_button.rect.center)
 
     assert isinstance(app.view, HomeView)
     saved = json.loads(Path(Config.PREFERENCES_FILE).read_text(encoding="utf-8"))
@@ -66,26 +66,26 @@ def test_a_volume_changed_in_the_settings_is_kept_in_the_preferences(app: AppDri
 def test_quit_asks_the_app_to_close(app: AppDriver) -> None:
     pygame.event.clear()
 
-    app.click_at(home_button(app, 4))
+    app.click(home_button(app, 4))
 
     assert quit_requested()
 
 
 def test_a_new_game_starts_on_the_dice_roll(app: AppDriver) -> None:
-    app.click_at(home_button(app, 0))
+    app.click(home_button(app, 0))
     assert isinstance(app.view, NewGameView)
 
-    app.click_at(app.view.start_button.rect.center)
+    app.click(app.view.start_button.rect.center)
 
     assert isinstance(app.view, GameView)
     assert app.view.view_model.is_state_active(StateRollDice)
 
 
 def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
-    app.click_at(home_button(app, 0))
-    app.click_at(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(home_button(app, 0))
+    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
 
-    app.click("Roll Dice")
+    app.click(app.view.action_buttons[StateRollDice].rect.center)  # type: ignore[attr-defined]
     app.wait(3000)  # the dice animation
 
     view = app.view
@@ -95,17 +95,15 @@ def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
 
 
 def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(app: AppDriver) -> None:
-    app.click_at(home_button(app, 0))
-    app.click_at(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(home_button(app, 0))
+    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
     game = app.view
     assert isinstance(game, GameView)
 
-    app.click_at(game.settings_button.rect.center)
+    app.click(game.settings_button.rect.center)
     assert isinstance(app.view, PauseMenuView)
 
-    saves = sorted(Path(Config.SAVED_GAME_FOLDER).glob("*.json"))
-    labels = [button.label for button in app.buttons()]
-    save_label = next(label for label in labels if "save" in label.lower())
-    app.click(save_label)
+    save_and_exit = next(button for button in app.view.buttons if button.label == "Save and exit")
+    app.click(save_and_exit.rect.center)
 
-    assert len(sorted(Path(Config.SAVED_GAME_FOLDER).glob("*.json"))) == len(saves) + 1
+    assert len(list(Path(Config.SAVED_GAME_FOLDER).glob("*.json"))) == 1
