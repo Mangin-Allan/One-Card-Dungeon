@@ -87,6 +87,20 @@ class AbcView(ABC):
             dt_ms: The time since the last frame, in milliseconds.
         """
 
+    def resize(self, screen: Surface) -> bool:
+        """Adapt the view to a new screen of another shape, keeping its state.
+
+        Does nothing by default: the view is then created again on the new screen, which loses
+        what is not in its view model. A view with such a state (an animation...) overrides it.
+
+        Args:
+            screen: The new surface on which the view is displayed.
+
+        Returns:
+            bool: True if the view adapted itself, False to be created again.
+        """
+        return False
+
     @abstractmethod
     def handle_event(self, event: Event) -> None:
         """Handle a Pygame event received by the active view.

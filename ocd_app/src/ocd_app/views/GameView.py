@@ -85,17 +85,35 @@ class GameView(AbcView):
             self.view_model.level,
             self.changed,
         )
+        self._layout()
+        super().__init__(screen, navigation_manager)
+
+    def _layout(self) -> None:
+        """Place what depends on the size of the screen: the buttons, the background and the map."""
         self.action_buttons = self._create_action_buttons()
         self.settings_button = self._create_settings_button()
         self._sync_action_buttons()
-
-        self._background = Surface(screen.get_size())
+        self._background = Surface(self.screen.get_size())
         self._background.fill(self.theme.CHARBON)
         PixelFrame(self._background.get_rect(), self.theme).draw(self._background)
         self._cached_display_map: Surface | None = None
         self._cached_map_rect: pygame.Rect | None = None
 
-        super().__init__(screen, navigation_manager)
+    def resize(self, screen: Surface) -> bool:
+        """
+        Lay out again on a screen of another shape, keeping the game, the dice animation,
+        the dice being assigned and the map (its tiles do not change).
+
+        Args:
+            screen (Surface): The new surface on which the view is displayed.
+
+        Returns:
+            bool: True, the view adapted itself.
+        """
+        self.screen = screen
+        self._layout()
+        self.refresh()
+        return True
 
     def update(self, dt_ms: int) -> None:
         """Advance the dice roll animation and redraw when dice faces change."""

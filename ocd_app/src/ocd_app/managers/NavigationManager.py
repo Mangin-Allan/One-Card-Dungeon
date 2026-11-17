@@ -43,10 +43,12 @@ class NavigationManager:
         self.current_view = view(self.screen, self)
 
     def set_screen(self, screen: Surface) -> None:
-        """Use a new screen (the window changed shape): the current view is created again on it.
+        """Use a new screen (the window changed shape). The current view adapts to it if it can,
+        otherwise it is created again on it.
 
         Args:
             screen: The new Pygame surface shared by all views.
         """
         self.screen = screen
-        self.current_view = self._current_factory(self.screen, self)
+        if not self.current_view.resize(screen):
+            self.current_view = self._current_factory(self.screen, self)
