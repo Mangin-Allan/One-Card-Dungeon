@@ -82,9 +82,19 @@ def test_the_bars_are_painted_after_a_resize_even_without_resize_call(display: L
     assert window.get_at((150, 5))[:3] == BLACK
 
 
-def test_a_window_smaller_than_the_canvas_is_brought_back_to_its_size(display: LetterboxDisplay) -> None:
-    pygame.display.set_mode((300, 600), pygame.RESIZABLE)
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_the_window_can_not_get_smaller_than_the_canvas(display: LetterboxDisplay) -> None:
+    window = pygame.Window.from_display_module()
 
-    display.resize()
+    window.size = (300, 600)
 
-    assert pygame.display.get_surface().get_size() == (600, 600)
+    assert window.size == (600, 600)
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_the_window_can_still_get_bigger(display: LetterboxDisplay) -> None:
+    window = pygame.Window.from_display_module()
+
+    window.size = (900, 700)
+
+    assert window.size == (900, 700)

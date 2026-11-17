@@ -1,10 +1,11 @@
 """Show the canvas of the views as big as possible in the window, keeping its ratio (black bars around).
 
-The window itself stays free: asking the window manager to keep its ratio (X11 hint) is not
-reliable, GNOME gives absurd sizes when the window touches the edges of the screen.
+The window is free above the size of the canvas: asking the window manager to keep its ratio
+(X11 hint) is not reliable, GNOME gives absurd sizes when the window touches the edges of the screen.
 """
 
 import math
+import warnings
 from collections.abc import Callable, Sequence
 
 import pygame
@@ -58,6 +59,12 @@ class LetterboxDisplay:
         # setattr: the wrappers do not have the exact overloads of the pygame stubs.
         setattr(pygame.display, "update", self._update)  # noqa: B010
         setattr(pygame.display, "flip", self._update)  # noqa: B010
+        # The window can not get smaller than the canvas. from_display_module is deprecated by
+        # pygame-ce, but it is the only way to reach the window opened by display.set_mode.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            window = pygame.Window.from_display_module()  # pyright: ignore[reportDeprecated]
+            window.minimum_size = self.canvas.get_size()
 
     def uninstall(self) -> None:
         """Give back the pygame functions."""
@@ -65,15 +72,7 @@ class LetterboxDisplay:
         setattr(pygame.display, "flip", self._original_flip)  # noqa: B010
 
     def resize(self) -> None:
-        """
-        Show the whole canvas and the bars in the resized window (nothing else would redraw it).
-        A window smaller than the canvas is brought back to the size of the canvas.
-        """
-        width, height = pygame.display.get_surface().get_size()
-        min_width, min_height = self.canvas.get_size()
-        if width < min_width or height < min_height:
-            # set_mode reopens the window at the size; pygame's Window.size crashes pygame 2.6 here.
-            pygame.display.set_mode((max(width, min_width), max(height, min_height)), pygame.RESIZABLE)
+        """Show the whole canvas and the bars in the resized window (nothing else would redraw it)."""
         self._painted_size = None
         self._update(None)
 
@@ -100,9 +99,17 @@ class LetterboxDisplay:
             attributes["rel"] = (round(event.rel[0] / scale), round(event.rel[1] / scale))
         return Event(event.type, attributes)
 
+    @staticmethod
+    def _window() -> Surface:
+        """The surface of the window, opened before install."""
+        window = pygame.display.get_surface()
+        if window is None:
+            raise RuntimeError("LetterboxDisplay needs a window: call pygame.display.set_mode first.")
+        return window
+
     def _viewport(self) -> tuple[Rect, float]:
         """The region of the window covered by the canvas, and the window pixels for one canvas pixel."""
-        window_width, window_height = pygame.display.get_surface().get_size()
+        window_width, window_height = self._window().get_size()
         width, height = self.canvas.get_size()
         scale = min(window_width / width, window_height / height)
         viewport = Rect(0, 0, round(width * scale), round(height * scale))
@@ -111,7 +118,7 @@ class LetterboxDisplay:
 
     def _update(self, rectangle: UpdateArgument = None) -> None:
         """Scale the canvas into the window and push the window regions of the canvas regions."""
-        window = pygame.display.get_surface()
+        window = self._window()
         repaint = window.get_size() != self._painted_size
         if repaint:
             # A new window surface (after a resize) holds anything: paint the bars, push it all.
