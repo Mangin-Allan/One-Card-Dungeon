@@ -2,10 +2,12 @@
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.components.ProfilePopup import ProfilePopup
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
+from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
 from pygame.event import Event
@@ -14,12 +16,21 @@ from pygame.rect import Rect
 
 
 class HomeView(AbcView):
-    """Main menu styled after the game's used-copper-and-pixel design."""
+    """Main menu styled after the game's used-copper-and-pixel design.
+
+    The profile icons at the top right show player 1, and player 2 in a party (coop).
+    A click on them opens the profile popup, to invite a player.
+    """
+
+    PROFILE_GAP: int = 64  # between the centers of the two profile icons
+    NAME_LENGTH: int = 8  # characters of a pseudo shown under its icon
 
     def __init__(self, screen: Surface, navigation_manager : NavigationManager) -> None:
         self.view_model = HomeViewModel(navigation_manager)
         self._profile_center = (0, 0)
+        self._profile_centers: list[tuple[int, int]] = []
         self._profile_radius = 22
+        self._popup: ProfilePopup | None = None
         self._title_font: Font
         self._body_font: Font
         self._small_font: Font
@@ -98,20 +109,7 @@ class HomeView(AbcView):
         panel_rect = Rect(margin, margin, width - margin * 2, height - margin * 2)
         PixelFrame(panel_rect, self.theme).draw(self.screen)
 
-        self._profile_center = (width - margin - 48, margin + 42)
-        profile_fill = self.theme.CUIVRE if self.view_model.profile_hovered else self.theme.FER_NOIR
-        profile_border = self.theme.CUIVRE_CLAIR if self.view_model.profile_hovered else self.theme.CUIVRE
-        pygame.draw.circle(self.screen, profile_fill, self._profile_center, self._profile_radius)
-        pygame.draw.circle(
-            self.screen, profile_border, self._profile_center, self._profile_radius, 1
-        )
-        head_center = (self._profile_center[0], self._profile_center[1] - 6)
-        pygame.draw.circle(self.screen, self.theme.OS_CLAIR, head_center, 5)
-        pygame.draw.ellipse(
-            self.screen,
-            self.theme.OS_CLAIR,
-            Rect(self._profile_center[0] - 10, self._profile_center[1] + 1, 20, 12),
-        )
+        self._draw_profiles(width, margin)
 
         title_lines = ("ONE CARD", "DUNGEON")
         for line_index, title_line in enumerate(title_lines):
@@ -164,6 +162,28 @@ class HomeView(AbcView):
         if self.view_model.message:
             message = self._small_font.render(self.view_model.message, True, self.theme.CUIVRE_TEXTE)
             self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
+        if self._popup is not None:
+            self._popup.draw(self.screen)
+
+    def _draw_profiles(self, width: int, margin: int) -> None:
+        """Draw one profile icon per player of the party, the pseudo under each one."""
+        profiles = self.view_model.profiles
+        right_center = (width - margin - 48, margin + 42)
+        self._profile_centers = [
+            (right_center[0] - (len(profiles) - 1 - index) * self.PROFILE_GAP, right_center[1])
+            for index in range(len(profiles))
+        ]
+        self._profile_center = self._profile_centers[0]
+        hovered = self.view_model.profile_hovered
+        fill = self.theme.CUIVRE if hovered else self.theme.FER_NOIR
+        border = self.theme.CUIVRE_CLAIR if hovered else self.theme.CUIVRE
+        for (x, y), pseudo in zip(self._profile_centers, profiles, strict=True):
+            pygame.draw.circle(self.screen, fill, (x, y), self._profile_radius)
+            pygame.draw.circle(self.screen, border, (x, y), self._profile_radius, 1)
+            pygame.draw.circle(self.screen, self.theme.OS_CLAIR, (x, y - 6), 5)
+            pygame.draw.ellipse(self.screen, self.theme.OS_CLAIR, Rect(x - 10, y + 1, 20, 12))
+            name = self._small_font.render(pseudo[: self.NAME_LENGTH], True, self.theme.GRIS_TEXTE)
+            self.screen.blit(name, name.get_rect(midtop=(x, y + self._profile_radius + 4)))
 
     @property
     def buttons(self) -> list[Button]:
@@ -186,9 +206,18 @@ class HomeView(AbcView):
         return self._buttons[index].rect.inflate(2 * sword_reach + 4, 2 * 14)
 
     def _profile_area(self) -> Rect:
-        """Return the region of the profile icon."""
-        radius = self._profile_radius + 2
-        return Rect(self._profile_center[0] - radius, self._profile_center[1] - radius, 2 * radius, 2 * radius)
+        """Return the region of the profile icons and their pseudos, wide enough for the two players."""
+        width = self.screen.get_width()
+        left = width - 48 - self.PROFILE_GAP - self.PROFILE_GAP // 2 - self._profile_radius
+        return Rect(left, 0, width - left, 42 + self._profile_radius + 4 + 2 * self.theme.GRID + 4)
+
+    def _profile_hit(self, position: tuple[int, int]) -> bool:
+        """Tell whether a position is on one of the profile icons."""
+        x, y = position
+        return any(
+            (x - center_x) ** 2 + (y - center_y) ** 2 <= self._profile_radius**2
+            for center_x, center_y in self._profile_centers
+        )
 
     def _footer_area(self) -> Rect:
         """Return the footer line, where the message is shown."""
@@ -198,13 +227,11 @@ class HomeView(AbcView):
     # --- events ----------------------------------------------------------------
 
     def handle_event(self, event: Event) -> None:
+        if self._popup is not None:
+            self._handle_popup_event(self._popup, event)
+            return
         if event.type == pygame.MOUSEMOTION:
-            profile_x, profile_y = self._profile_center
-            mouse_x, mouse_y = event.pos
-            profile_hovered = (
-                (mouse_x - profile_x) ** 2 + (mouse_y - profile_y) ** 2
-                <= self._profile_radius**2
-            )
+            profile_hovered = self._profile_hit(event.pos)
             hovered_button = next(
                 (index for index, button in enumerate(self._buttons) if button.contains(event.pos)),
                 -1,
@@ -223,14 +250,37 @@ class HomeView(AbcView):
             self.refresh_rects(dirty)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if self.view_model.profile_hovered:
-                self.view_model.activate_profile()
-                self.refresh_rects([self._footer_area()])
+                if self.view_model.activate_profile() is HomeAction.PROFILE:
+                    self._open_popup()
             else:
                 for button in self._buttons:
                     if button.click(event.pos):
                         break
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             pygame.event.post(pygame.event.Event(pygame.QUIT))
+
+    # --- profile popup ---------------------------------------------------------------
+
+    def _open_popup(self) -> None:
+        """Open the profile popup over the menu."""
+        view_model = ProfilePopupViewModel(session=self.view_model.session)
+        self._popup = ProfilePopup(self.screen.get_rect().center, self.theme, view_model)
+        # The mouse now belongs to the popup: nothing of the menu stays hovered.
+        previous_button = self.view_model.hovered_button
+        self.view_model.update_hover(-1, False)
+        dirty = [self._popup.rect, self._profile_area()]
+        button_area = self._button_area(previous_button)
+        if button_area is not None:
+            dirty.append(button_area)
+        self.refresh_rects(dirty)
+
+    def _handle_popup_event(self, popup: ProfilePopup, event: Event) -> None:
+        """Give the event to the popup; on close, redraw the menu under it and the profiles (the party may have changed)."""
+        dirty = popup.handle_event(event)
+        if popup.closed:
+            self._popup = None
+            dirty = [popup.rect, self._profile_area()]
+        self.refresh_rects(dirty)
 
     def _activate_button(self, index: int) -> None:
         if index < 0:

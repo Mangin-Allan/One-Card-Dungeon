@@ -5,12 +5,15 @@ from __future__ import annotations
 from enum import Enum
 
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.IAuthService import IAuthService
+from ocd_app.services.Session import Session
 
 
 class HomeAction(Enum):
     """Actions requested by the home menu."""
 
     NONE = "none"
+    PROFILE = "profile"
     NEW_GAME = "new_game"
     LEADERBOARD = "leaderboard"
     SETTING = "setting"
@@ -30,8 +33,13 @@ class HomeMenuItem(Enum):
 class HomeViewModel:
     """Own the home menu state without depending on pygame."""
 
-    def __init__(self, navigation_manager: NavigationManager | None = None) -> None:
+    GUEST: str = "GUEST"
+
+    def __init__(
+        self, navigation_manager: NavigationManager | None = None, session: Session | None = None
+    ) -> None:
         self.navigation_manager = navigation_manager
+        self.session = IAuthService.instance().session if session is None else session
         self.hovered_button = -1
         self.profile_hovered = False
         self.message = ""
@@ -46,9 +54,17 @@ class HomeViewModel:
         self.hovered_button = button_index
         self.profile_hovered = profile_hovered
 
-    def activate_profile(self) -> None:
-        """Show the profile placeholder message."""
-        self.message = "PROFILE - COMING SOON"
+    @property
+    def profiles(self) -> tuple[str, ...]:
+        """The pseudos shown at the top: player 1, and player 2 when in a party."""
+        player = self.session.player or self.GUEST
+        if self.session.partner is None:
+            return (player,)
+        return (player, self.session.partner)
+
+    def activate_profile(self) -> HomeAction:
+        """Ask to open the profile popup (search a player, create a party)."""
+        return HomeAction.PROFILE
 
     def new_game(self) -> HomeAction:
         """Navigate directly to the New Game screen."""
