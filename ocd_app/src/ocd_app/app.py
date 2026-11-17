@@ -1,3 +1,6 @@
+from importlib.resources import files
+from pathlib import Path
+
 import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
@@ -19,7 +22,10 @@ def main(start_view: ViewFactory = HomeView) -> None:
     screen = pygame.display.set_mode(Config.MIN_WINDOW_SIZE)
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
-    AssetManager.instance("ocd_app/assets")
+    assets_dir = Path(str(files("ocd_app") / "assets"))
+    if not assets_dir.exists():
+        assets_dir = Path(__file__).resolve().parents[2] / "assets"
+    AssetManager.instance(str(assets_dir))
 
     running = True
 

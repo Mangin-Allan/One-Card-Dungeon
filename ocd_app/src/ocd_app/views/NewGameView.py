@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from functools import partial
+from importlib.resources import files
 from pathlib import Path
 
 import pygame
@@ -210,13 +211,18 @@ class NewGameView(AbcView):
 
         map_path = config.custom_file
         if map_path is None:
+            difficulty_dir = Path(str(files("ocd_lib") / "loaders" / "difficultyLevel"))
+            if not difficulty_dir.exists():
+                difficulty_dir = (
+                    Path(__file__).resolve().parents[4]
+                    / "ocd_lib"
+                    / "src"
+                    / "ocd_lib"
+                    / "loaders"
+                    / "difficultyLevel"
+                )
             map_path = (
-                Path(__file__).resolve().parents[4]
-                / "ocd_lib"
-                / "src"
-                / "ocd_lib"
-                / "loaders"
-                / "difficultyLevel"
+                difficulty_dir
                 / "onePlayer"
                 / f"DifficultyMap{config.difficulty.value.title()}.json"
             )

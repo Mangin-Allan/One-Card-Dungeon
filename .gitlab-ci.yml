@@ -1,6 +1,7 @@
 stages:
   - lint
   - test
+  - build
   - sonar
   - push
 
@@ -77,6 +78,57 @@ ocd_app_run_tests:
   needs:
     - job: ocd_app_fast_lint
       artifacts: false
+
+build_wheels:
+  extends: .python-job
+  stage: build
+  script:
+    - pip install build
+    - sed -i "s/^version = .*/version = \"0.1.0.${CI_PIPELINE_IID}\"/" ocd_lib/pyproject.toml
+    - sed -i "s/^version = .*/version = \"0.1.0.${CI_PIPELINE_IID}\"/" ocd_app/pyproject.toml
+    - python -m build --wheel --outdir dist ocd_lib
+    - python -m build --wheel --outdir dist ocd_app
+
+    - deactivate
+    - python -m venv .test_venv
+    - source .test_venv/bin/activate
+    - pip install --find-links=dist/ dist/*.whl
+    - SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 5s one-card-dungeon || [ $? -eq 124 ]
+  artifacts:
+    name: "one-card-dungeon-wheels-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/*.whl
+    expire_in: 30 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+      needs: []
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      needs:
+        - job: ocb-lib_run_tests
+          artifacts: false
+        - job: ocd_app_run_tests
+          artifacts: false
+    - if: '$CI_COMMIT_BRANCH'
+      needs:
+        - job: ocb-lib_run_tests
+          artifacts: false
+        - job: ocd_app_run_tests
+          artifacts: false
+
+publish_wheels:
+  image: python:3.11
+  stage: push
+  script:
+    - pip install twine
+    - TWINE_PASSWORD=${CI_JOB_TOKEN} TWINE_USERNAME=gitlab-ci-token python -m twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi ocd_lib/dist/*.whl ocd_app/dist/*.whl
+  needs:
+    - job: build_wheels
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"' 
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
 
 sonarqube-check:
   image:
