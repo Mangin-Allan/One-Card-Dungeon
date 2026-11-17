@@ -42,6 +42,11 @@ class AbcView(ABC):
         self.draw()
         pygame.display.update(self.screen.get_rect())
 
+    def set_screen(self, screen: Surface):
+        self.screen = screen
+        self.draw()
+        pygame.display.update(self.screen.get_rect())
+
     def refresh_rects(self, rects: Iterable[RectLike]) -> None:
         """Redraw the view and push only the changed regions to the display.
 

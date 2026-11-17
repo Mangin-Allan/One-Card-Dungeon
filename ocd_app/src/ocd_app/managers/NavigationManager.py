@@ -17,7 +17,7 @@ class NavigationManager:
     """
     
     current_view: AbcView
-    screen: Surface
+    _screen: Surface
     theme: Theme
     
     def __init__(self, start_view: ViewFactory, screen: Surface, theme: Theme) -> None:
@@ -28,9 +28,14 @@ class NavigationManager:
             screen: The Pygame surface shared by all views.
             theme: The graphic charter shared by all views.
         """
-        self.screen = screen
+        self._screen = screen
         self.theme = theme
-        self.current_view = start_view(self.screen, self)
+        self.current_view = start_view(self._screen, self)
+        
+
+    def set_screen(self, screen: Surface):
+        self._screen = screen
+        self.current_view.set_screen(self._screen)
 
     def goto(self, view: ViewFactory) -> None:
         """Replace the active view with a new view instance.
@@ -38,4 +43,4 @@ class NavigationManager:
         Args:
             view: The view class (or factory) to instantiate and display.
         """
-        self.current_view = view(self.screen, self)
+        self.current_view = view(self._screen, self)
