@@ -1,11 +1,8 @@
-from ocd_app.services.AuthService import FakeAuthService
+from ocd_app.services.FakeAuthService import FakeAuthService
 from ocd_app.services.Session import Session
-from ocd_app.view_models.LoginViewModel import (
-    AuthMode,
-    LoginAction,
-    LoginField,
-    LoginViewModel,
-)
+from ocd_app.view_models.AuthMode import AuthMode
+from ocd_app.view_models.LoginField import LoginField
+from ocd_app.view_models.LoginViewModel import LoginViewModel
 
 
 def make() -> tuple[LoginViewModel, Session]:
@@ -86,7 +83,7 @@ def test_the_test_account_logs_in_and_opens_the_session() -> None:
     view_model, session = make()
     fill(view_model, "testplayer", "testmdp")
 
-    assert view_model.submit() is LoginAction.LOGGED_IN
+    assert view_model.submit()
     assert session.player == "testplayer"
 
 
@@ -94,7 +91,7 @@ def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
     view_model, session = make()
     fill(view_model, "testplayer", "bad")
 
-    assert view_model.submit() is LoginAction.NONE
+    assert not view_model.submit()
     assert view_model.message == "WRONG PSEUDO OR PASSWORD"
     assert view_model.password == ""
     assert session.player is None
@@ -103,7 +100,7 @@ def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
 def test_empty_fields_are_refused_before_asking_the_server() -> None:
     view_model, _ = make()
 
-    assert view_model.submit() is LoginAction.NONE
+    assert not view_model.submit()
     assert view_model.message == "PSEUDO AND PASSWORD REQUIRED"
 
 
@@ -113,7 +110,7 @@ def test_register_creates_the_account_and_opens_the_session() -> None:
     fill(view_model, "alice", "secret")
 
     assert view_model.mode is AuthMode.REGISTER
-    assert view_model.submit() is LoginAction.LOGGED_IN
+    assert view_model.submit()
     assert session.player == "alice"
 
 
@@ -122,7 +119,7 @@ def test_register_with_a_taken_pseudo_shows_a_message() -> None:
     view_model.toggle_mode()
     fill(view_model, "testplayer", "x")
 
-    assert view_model.submit() is LoginAction.NONE
+    assert not view_model.submit()
     assert view_model.message == "PSEUDO ALREADY TAKEN"
 
 
@@ -133,10 +130,3 @@ def test_switching_mode_clears_the_message() -> None:
     view_model.toggle_mode()
 
     assert view_model.message == ""
-
-
-def test_skip_plays_without_an_account() -> None:
-    view_model, session = make()
-
-    assert view_model.skip() is LoginAction.SKIP
-    assert session.player is None

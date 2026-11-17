@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
-from ocd_app.services.AuthService import FakeAuthService, IAuthService
+from ocd_app.services.FakeAuthService import FakeAuthService
+from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.Session import Session
 from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView

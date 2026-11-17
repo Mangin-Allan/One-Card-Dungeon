@@ -1,32 +1,10 @@
 """State of the Login / Register screen, independent from pygame."""
 
-from enum import Enum
-
-from ocd_app.services.AuthService import AuthResult, IAuthService
+from ocd_app.services.AuthResult import AuthResult
+from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.Session import Session
-
-
-class AuthMode(Enum):
-    """Whether the screen logs in an account or creates one. The value is the title of the screen."""
-
-    LOGIN = "LOGIN"
-    REGISTER = "REGISTER"
-
-
-class LoginField(Enum):
-    """The text fields of the screen."""
-
-    PSEUDO = "pseudo"
-    PASSWORD = "password"
-
-
-class LoginAction(Enum):
-    """What the view has to do after an action."""
-
-    NONE = "none"
-    LOGGED_IN = "logged_in"
-    SKIP = "skip"
-
+from ocd_app.view_models.AuthMode import AuthMode
+from ocd_app.view_models.LoginField import LoginField
 
 _MESSAGES: dict[AuthResult, str] = {
     AuthResult.WRONG_CREDENTIALS: "WRONG PSEUDO OR PASSWORD",
@@ -41,7 +19,7 @@ class LoginViewModel:
     Attributes:
         MAX_LENGTH (int): The maximum number of characters of a field.
         auth (IAuthService): Where the accounts are checked and created.
-        session (Session): Opened with the pseudo when the player is logged in.
+        session (Session): Given the pseudo when the player is logged in.
         mode (AuthMode): Login or registration.
         focused (LoginField): The field that receives the typed text.
         pseudo (str): The typed pseudo.
@@ -61,10 +39,8 @@ class LoginViewModel:
             Remove the last character of the focused field.
         toggle_mode(self) -> None:
             Switch between login and registration.
-        submit(self) -> LoginAction:
+        submit(self) -> bool:
             Send the pseudo and the password.
-        skip(self) -> LoginAction:
-            Play without an account.
     """
 
     MAX_LENGTH: int = 16
@@ -75,7 +51,7 @@ class LoginViewModel:
 
         Args:
             auth (IAuthService): Where the accounts are checked and created.
-            session (Session): Opened with the pseudo when the player is logged in.
+            session (Session): Given the pseudo when the player is logged in.
         """
         self.auth = auth
         self.session = session
@@ -91,16 +67,10 @@ class LoginViewModel:
         return "*" * len(self.password)
 
     def focus(self, field: LoginField) -> bool:
-        """
-        Choose the field that receives the text.
-
-        Returns:
-            bool: True if the focus changed.
-        """
-        if field is self.focused:
-            return False
+        """Choose the field that receives the text. Returns True if the focus changed."""
+        changed = field is not self.focused
         self.focused = field
-        return True
+        return changed
 
     def focus_next(self) -> None:
         """Go to the other field."""
@@ -117,61 +87,40 @@ class LoginViewModel:
             bool: True if the field changed.
         """
         current = self._value()
-        added = "".join(char for char in text if char.isprintable())
-        new_value = (current + added)[: self.MAX_LENGTH]
-        if new_value == current:
-            return False
+        new_value = (current + "".join(char for char in text if char.isprintable()))[: self.MAX_LENGTH]
         self._set_value(new_value)
-        return True
+        return new_value != current
 
     def erase(self) -> bool:
-        """
-        Remove the last character of the focused field.
-
-        Returns:
-            bool: True if a character was removed.
-        """
+        """Remove the last character of the focused field. Returns True if a character was removed."""
         current = self._value()
-        if not current:
-            return False
         self._set_value(current[:-1])
-        return True
+        return current != ""
 
     def toggle_mode(self) -> None:
         """Switch between login and registration, and clear the message."""
         self.mode = AuthMode.REGISTER if self.mode is AuthMode.LOGIN else AuthMode.LOGIN
         self.message = ""
 
-    def submit(self) -> LoginAction:
+    def submit(self) -> bool:
         """
         Send the pseudo and the password to log in or to register.
 
         Returns:
-            LoginAction: LOGGED_IN when the session is open, NONE with a message otherwise.
+            bool: True when the player is logged in, False with a message otherwise.
         """
         if not self.pseudo or not self.password:
             self.message = "PSEUDO AND PASSWORD REQUIRED"
-            return LoginAction.NONE
-        if self.mode is AuthMode.LOGIN:
-            result = self.auth.login(self.pseudo, self.password)
-        else:
-            result = self.auth.register(self.pseudo, self.password)
+            return False
+        send = self.auth.login if self.mode is AuthMode.LOGIN else self.auth.register
+        result = send(self.pseudo, self.password)
         if result is not AuthResult.OK:
             self.message = _MESSAGES[result]
             self.password = ""
-            return LoginAction.NONE
+            return False
         self.message = ""
-        self.session.login(self.pseudo)
-        return LoginAction.LOGGED_IN
-
-    def skip(self) -> LoginAction:
-        """
-        Play without an account.
-
-        Returns:
-            LoginAction: SKIP.
-        """
-        return LoginAction.SKIP
+        self.session.player = self.pseudo
+        return True
 
     def _value(self) -> str:
         """The text of the focused field."""

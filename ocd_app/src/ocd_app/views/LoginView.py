@@ -5,12 +5,9 @@ from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.view_models.LoginViewModel import (
-    AuthMode,
-    LoginAction,
-    LoginField,
-    LoginViewModel,
-)
+from ocd_app.view_models.AuthMode import AuthMode
+from ocd_app.view_models.LoginField import LoginField
+from ocd_app.view_models.LoginViewModel import LoginViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame import Rect, Surface
 from pygame.event import Event
@@ -136,7 +133,7 @@ class LoginView(AbcView):
 
     def _submit(self) -> None:
         """Send the form: go to the home screen when logged in, show the message otherwise."""
-        if self.view_model.submit() is LoginAction.LOGGED_IN:
+        if self.view_model.submit():
             self._go_home()
             return
         self.refresh_rects([self._message_area, self.field_rects[LoginField.PASSWORD]])
@@ -149,8 +146,7 @@ class LoginView(AbcView):
 
     def _skip(self) -> None:
         """Play without an account."""
-        if self.view_model.skip() is LoginAction.SKIP:
-            self._go_home()
+        self._go_home()
 
     def _go_home(self) -> None:
         """Open the home screen, which draws the whole screen."""
