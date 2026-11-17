@@ -1,5 +1,6 @@
 from collections.abc import Callable
 
+from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
@@ -19,17 +20,22 @@ class NavigationManager:
     current_view: AbcView
     screen: Surface
     theme: Theme
-    
-    def __init__(self, start_view: ViewFactory, screen: Surface, theme: Theme) -> None:
+    audio: AudioManager
+
+    def __init__(
+        self, start_view: ViewFactory, screen: Surface, theme: Theme, audio: AudioManager | None = None
+    ) -> None:
         """Initialize navigation with a starting view.
 
         Args:
             start_view: The view class (or factory) to instantiate initially.
             screen: The Pygame surface shared by all views.
             theme: The graphic charter shared by all views.
+            audio: The music and sound effects shared by all views (silent if not given).
         """
         self.screen = screen
         self.theme = theme
+        self.audio = AudioManager.silent() if audio is None else audio
         self.current_view = start_view(self.screen, self)
 
     def goto(self, view: ViewFactory) -> None:

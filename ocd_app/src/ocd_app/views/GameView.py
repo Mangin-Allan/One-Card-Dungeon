@@ -52,7 +52,7 @@ class GameView(AbcView):
     ) -> None:
         self.screen = screen
         self._replay_view = replay_view
-        self.view_model = GameViewModel(game_manager)
+        self.view_model = GameViewModel(game_manager, navigation_manager.audio)
         self.theme: Theme = navigation_manager.theme
         self._monster_image = pygame.transform.scale(
             self._get_asset(self.view_model.monster_name.lower()), (48, 48)

@@ -4,7 +4,10 @@ from pathlib import Path
 import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.Config import Config
+from ocd_app.services.Preferences import PreferencesStore
+from ocd_app.services.PygameAudioBackend import PygameAudioBackend
 from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
@@ -35,7 +38,10 @@ def main(start_view: ViewFactory = HomeView) -> None:
     redraw_debugger.install()
 
     theme = Theme()  # created after pygame.init(): its fonts need pygame
-    navigator = NavigationManager(start_view, screen, theme)
+    preferences = PreferencesStore(Path(Config.PREFERENCES_FILE)).load()
+    audio = AudioManager(PygameAudioBackend(Path(Config.SOUNDS_FOLDER)), preferences)
+    audio.start_music()
+    navigator = NavigationManager(start_view, screen, theme, audio)
 
     while running:
         for event in pygame.event.get():

@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from fakes.FakeAudioBackend import FakeAudioBackend
+from ocd_app.services.AudioManager import AudioManager, SoundEffect
 from ocd_app.services.Preferences import Language, Preferences, PreferencesStore
 from ocd_app.view_models.SettingsViewModel import SettingsAction, SettingsViewModel
 
@@ -73,3 +75,14 @@ def test_back_asks_to_leave_the_screen(tmp_path: Path) -> None:
     view_model, _ = make_view_model(tmp_path)
 
     assert view_model.back() is SettingsAction.BACK
+
+
+def test_a_new_volume_is_heard_at_once(tmp_path: Path) -> None:
+    backend = FakeAudioBackend()
+    store = PreferencesStore(tmp_path / "preferences.json")
+    view_model = SettingsViewModel(store, AudioManager(backend, store.load()))
+
+    view_model.change_effects_volume(-1)
+    view_model.audio.play(SoundEffect.DICE)
+
+    assert backend.effects == [(SoundEffect.DICE, 0.9)]

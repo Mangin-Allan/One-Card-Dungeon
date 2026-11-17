@@ -63,7 +63,9 @@ class SettingsView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
         """
         self.theme: Theme = navigation_manager.theme
-        self.view_model: SettingsViewModel = SettingsViewModel(PreferencesStore(Path(Config.PREFERENCES_FILE)))
+        self.view_model: SettingsViewModel = SettingsViewModel(
+            PreferencesStore(Path(Config.PREFERENCES_FILE)), navigation_manager.audio
+        )
         width, _ = screen.get_size()
         theme = self.theme
 
