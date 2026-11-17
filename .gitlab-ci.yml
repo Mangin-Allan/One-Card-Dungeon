@@ -23,24 +23,35 @@ cache:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
 
+.lint-rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: always
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
+      when: always
+    - if: '$CI_COMMIT_BRANCH'
+      when: manual
+
 ocb-lib_fast_lint:
-  extends: .python-job
+  extends: 
+    - .python-job
+    - .lint-rules
   stage: lint
   script:
     - pip install ruff pyright
     - ruff check ocd_lib/
     - pyright --warnings -p ocd_lib/pyproject.toml
-  when: manual
   allow_failure: false
 
 ocd_app_fast_lint:
-  extends: .python-job
+  extends:
+    - .python-job
+    - .lint-rules
   stage: lint
   script:
     - pip install ruff pyright
     - ruff check ocd_app/
     - pyright --warnings -p ocd_app/pyproject.toml
-  when: manual
   allow_failure: false
 
 ocb-lib_run_tests:
@@ -57,7 +68,6 @@ ocb-lib_run_tests:
     paths:
       - ocd_lib/coverage.xml
     expire_in: 30 days
-  when : always
   needs:
     - job: ocb-lib_fast_lint
       artifacts: false
@@ -82,10 +92,11 @@ ocd_app_run_tests:
 build_wheels:
   extends: .python-job
   stage: build
+  needs: []
   script:
     - pip install build
-    - sed -i "s/^version = .*/version = \"0.1.0.${CI_PIPELINE_IID}\"/" ocd_lib/pyproject.toml
-    - sed -i "s/^version = .*/version = \"0.1.0.${CI_PIPELINE_IID}\"/" ocd_app/pyproject.toml
+    - sed -i "s/^version = .*/version = \"0.1.0.dev${CI_PIPELINE_IID}\"/" ocd_lib/pyproject.toml
+    - sed -i "s/^version = .*/version = \"0.1.0.dev${CI_PIPELINE_IID}\"/" ocd_app/pyproject.toml
     - python -m build --wheel --outdir dist ocd_lib
     - python -m build --wheel --outdir dist ocd_app
 
@@ -102,26 +113,17 @@ build_wheels:
   rules:
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
       when: manual
-      needs: []
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      needs:
-        - job: ocb-lib_run_tests
-          artifacts: false
-        - job: ocd_app_run_tests
-          artifacts: false
+      when: on_success
     - if: '$CI_COMMIT_BRANCH'
-      needs:
-        - job: ocb-lib_run_tests
-          artifacts: false
-        - job: ocd_app_run_tests
-          artifacts: false
+      when: on_success
 
 publish_wheels:
   image: python:3.11
   stage: push
   script:
     - pip install twine
-    - TWINE_PASSWORD=${CI_JOB_TOKEN} TWINE_USERNAME=gitlab-ci-token python -m twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi ocd_lib/dist/*.whl ocd_app/dist/*.whl
+    - TWINE_PASSWORD=${CI_JOB_TOKEN} TWINE_USERNAME=gitlab-ci-token python -m twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi dist/*.whl
   needs:
     - job: build_wheels
       artifacts: true
