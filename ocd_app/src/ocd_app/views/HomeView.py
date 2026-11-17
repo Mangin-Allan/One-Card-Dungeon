@@ -1,8 +1,8 @@
-from pathlib import Path
 
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
@@ -24,15 +24,12 @@ class HomeView(AbcView):
         self._body_font: Font
         self._small_font: Font
         self._buttons: list[Button] = []
-        asset_path = (
-            Path(__file__).resolve().parents[3]
-            / "assets"
-            / "collections_sprites"
-            / "attack.png"
-        )
         self.theme: Theme = navigation_manager.theme
-        self._sword_asset = pygame.image.load(asset_path).convert_alpha()
-        self._sword_asset = pygame.transform.scale(self._sword_asset, (32, 32))
+
+        raw_sword = AssetManager.instance().get("attack")
+        if raw_sword is None:
+            raise FileNotFoundError("L'asset 'attack' est introuvable dans l'AssetManager.")
+        self._sword_asset = pygame.transform.scale(raw_sword.convert_alpha(), (32, 32))
         self._mirrored_sword_asset = pygame.transform.flip(self._sword_asset, True, False)
         super().__init__(screen, navigation_manager)
 

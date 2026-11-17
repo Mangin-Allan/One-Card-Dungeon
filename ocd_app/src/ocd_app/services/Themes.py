@@ -4,6 +4,7 @@ Graphic charter of One Card Dungeon (worn copper, dark wood, pixel typography).
 Only the colors and sizes used by the views are defined here.
 A theme is created once and given to the views (no global state).
 """
+from importlib.resources import files
 from pathlib import Path
 
 import pygame
@@ -45,8 +46,12 @@ class Theme:
     GRIS_BORD: Color = (0x3E, 0x49, 0x4C)
     GRID: int = 8  # all the spacings are multiples of 8 px
     BUTTON_HEIGHT: int = 52  # standard height (touch target >= 44 px)
-    FONT_PATH: Path = Path(__file__).resolve().parents[3] / "assets" / "fonts" / "return-of-the-boss.ttf"
+    
+    _assets_dir = Path(str(files("ocd_app") / "assets"))
+    if not _assets_dir .exists():
+        _assets_dir = Path(__file__).resolve().parents[2] / "assets"
 
+    FONT_PATH: Path = _assets_dir  / "fonts" / "return-of-the-boss.ttf"
     def __init__(self) -> None:
         """
         Create a theme. It has to be created after pygame.init(): its fonts are only valid
