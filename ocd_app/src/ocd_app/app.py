@@ -8,7 +8,6 @@ from ocd_app.services.Config import Config
 from ocd_app.services.LetterboxDisplay import LetterboxDisplay
 from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.Themes import Theme
-from ocd_app.services.WindowAspect import keep_aspect_ratio
 from ocd_app.views.HomeView import HomeView
 
 
@@ -22,7 +21,6 @@ def main(start_view: ViewFactory = HomeView) -> None:
     """
     pygame.init()
     pygame.display.set_mode(Config.MIN_WINDOW_SIZE, pygame.RESIZABLE)
-    keep_aspect_ratio(*Config.MIN_WINDOW_SIZE)  # resizing keeps the ratio (X11); otherwise black bars
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
     assets_dir = Path(str(files("ocd_app") / "assets"))

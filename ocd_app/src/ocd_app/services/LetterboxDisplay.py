@@ -1,4 +1,8 @@
-"""Show the canvas of the views as big as possible in the window, keeping its ratio (black bars around)."""
+"""Show the canvas of the views as big as possible in the window, keeping its ratio (black bars around).
+
+The window itself stays free: asking the window manager to keep its ratio (X11 hint) is not
+reliable, GNOME gives absurd sizes when the window touches the edges of the screen.
+"""
 
 import math
 from collections.abc import Callable, Sequence
