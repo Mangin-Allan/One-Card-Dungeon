@@ -226,7 +226,6 @@ class GameView(AbcView):
         return self._cached_display_map, self._cached_map_rect
 
     def _get_right_column_rect(self) -> pygame.Rect:
-        """Return the column on the right of the map, with the panels."""
         return pygame.Rect(
             self.screen.get_width() - self.SCREEN_MARGIN - self.RIGHT_PANEL_WIDTH,
             self.MAP_TOP,
@@ -235,7 +234,6 @@ class GameView(AbcView):
         )
 
     def _get_monster_panel_rect(self) -> pygame.Rect:
-        """Return the panel of the monster, at the top of the right column."""
         right_col = self._get_right_column_rect()
         return pygame.Rect(
             right_col.left,
@@ -245,7 +243,6 @@ class GameView(AbcView):
         )
 
     def _get_player_panel_rect(self) -> pygame.Rect:
-        """Return the panel of the player, under the monster panel."""
         monster_panel = self._get_monster_panel_rect()
         return pygame.Rect(
             monster_panel.left,
@@ -255,7 +252,6 @@ class GameView(AbcView):
         )
 
     def _get_dice_tray_panel_rect(self) -> pygame.Rect:
-        """Return the panel where the rolled dice wait, under the player panel."""
         player_panel = self._get_player_panel_rect()
         return pygame.Rect(
             player_panel.left,
@@ -374,7 +370,6 @@ class GameView(AbcView):
                 button.update_hover(self._mouse_pos)
 
     def _on_roll_dice(self) -> None:
-        """Roll the dice and start their animation."""
         if self.view_model.roll_dice():
             self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
             self._dice_assignment = DiceAssignmentViewModel(self.view_model.player_dice)
@@ -640,7 +635,6 @@ class GameView(AbcView):
             self.screen.blit(self._render_die_surface(value), rect)
 
     def _draw_dragged_die(self) -> None:
-        """Draw the die being dragged, under the mouse."""
         if self._dragged_die is None:
             return
         value = self.view_model.player_dice[self._dragged_die]
@@ -666,7 +660,6 @@ class GameView(AbcView):
     _get_tile_at = get_tile_at
 
     def _is_dice_tray_visible(self) -> bool:
-        """Whether the dice tray is shown: from the roll to the assignment."""
         return self.view_model.is_state_active(StateRollDice) or self.view_model.is_state_active(StateAssignDice)
 
     def _find_die_at(self, pos: tuple[int, int]) -> int | None:

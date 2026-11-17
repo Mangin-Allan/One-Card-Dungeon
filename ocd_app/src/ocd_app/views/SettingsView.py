@@ -167,7 +167,6 @@ class SettingsView(AbcView):
         """Build the action of a language button (a function per button, to keep its language)."""
 
         def select() -> None:
-            """Choose this language, and redraw its row if it changed."""
             if self.view_model.select_language(language):
                 self._sync_buttons()
                 self.refresh_rects([self.row_rects[0]])
@@ -175,25 +174,21 @@ class SettingsView(AbcView):
         return select
 
     def _lower_music(self) -> None:
-        """Lower the music volume, and redraw its row if it changed."""
         if self.view_model.change_music_volume(-1):
             self._sync_buttons()
             self.refresh_rects([self.row_rects[1]])
 
     def _raise_music(self) -> None:
-        """Raise the music volume, and redraw its row if it changed."""
         if self.view_model.change_music_volume(1):
             self._sync_buttons()
             self.refresh_rects([self.row_rects[1]])
 
     def _lower_effects(self) -> None:
-        """Lower the sound effects volume, and redraw its row if it changed."""
         if self.view_model.change_effects_volume(-1):
             self._sync_buttons()
             self.refresh_rects([self.row_rects[2]])
 
     def _raise_effects(self) -> None:
-        """Raise the sound effects volume, and redraw its row if it changed."""
         if self.view_model.change_effects_volume(1):
             self._sync_buttons()
             self.refresh_rects([self.row_rects[2]])

@@ -304,12 +304,10 @@ class LoadGameView(AbcView):
             self._cancel_delete()
 
     def _cancel_delete(self) -> None:
-        """Close the popup, the save is kept."""
         self.view_model.cancel_delete()
         self.refresh()
 
     def _confirm_delete(self) -> None:
-        """Delete the save, then close the popup."""
         self.view_model.confirm_delete()
         self.refresh()
 
@@ -332,12 +330,10 @@ class LoadGameView(AbcView):
         self.confirm_delete_button.draw(self.screen)
 
     def _back(self) -> None:
-        """Go back to the main menu."""
         if self.view_model.back() is LoadGameAction.BACK:
             self.navigation_manager.goto(HomeView)
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
-        """Render a text with the pixel font of the theme."""
         return self.theme.get_font(size).render(text, True, color)
 
     def _truncate(self, text: str, size: int, max_width: int) -> str:

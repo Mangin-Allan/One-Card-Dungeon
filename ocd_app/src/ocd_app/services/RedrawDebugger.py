@@ -329,7 +329,6 @@ class RedrawDebugger:
         return label
 
     def _clear_all_flashes(self) -> None:
-        """Remove every flash from the display at once."""
         if self._flashes and self._installed:
             self._original_update([flash.rect for flash in self._flashes])
         self._flashes = []

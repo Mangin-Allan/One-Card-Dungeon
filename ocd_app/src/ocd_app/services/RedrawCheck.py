@@ -89,7 +89,6 @@ class UpdateSpy:
             self.rects.extend(Rect(rect) for rect in rectangle)
 
     def _flip(self) -> None:
-        """Record the whole screen."""
         self.rects.append(self.screen.get_rect())
 
 

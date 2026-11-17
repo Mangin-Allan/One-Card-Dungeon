@@ -69,7 +69,6 @@ class HomeView(AbcView):
         super().__init__(screen, navigation_manager)
 
     def _create_fonts(self) -> None:
-        """Get the fonts of the title, the buttons and the footer."""
         self._title_font = self.theme.get_font(self.theme.GRID * 5)
         self._body_font = self.theme.get_font(self.theme.GRID * 2)
         self._small_font = self.theme.get_font(self.theme.GRID)

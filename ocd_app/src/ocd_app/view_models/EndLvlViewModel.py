@@ -68,12 +68,10 @@ class EndLvlViewModel:
 
     @property
     def title(self) -> str:
-        """The title of the popup."""
         return "LEVEL CLEARED"
 
     @property
     def subtitle(self) -> str:
-        """The text under the title."""
         return "Choose a reward before the next floor"
 
     @property
