@@ -30,6 +30,7 @@ class NavigationManager:
         """
         self.screen = screen
         self.theme = theme
+        self._current_factory = start_view
         self.current_view = start_view(self.screen, self)
 
     def goto(self, view: ViewFactory) -> None:
@@ -38,4 +39,14 @@ class NavigationManager:
         Args:
             view: The view class (or factory) to instantiate and display.
         """
+        self._current_factory = view
         self.current_view = view(self.screen, self)
+
+    def set_screen(self, screen: Surface) -> None:
+        """Use a new screen (the window changed shape): the current view is created again on it.
+
+        Args:
+            screen: The new Pygame surface shared by all views.
+        """
+        self.screen = screen
+        self.current_view = self._current_factory(self.screen, self)

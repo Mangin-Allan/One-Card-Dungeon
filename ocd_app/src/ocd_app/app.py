@@ -5,8 +5,8 @@ import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Config import Config
-from ocd_app.services.LetterboxDisplay import LetterboxDisplay
 from ocd_app.services.RedrawDebugger import RedrawDebugger
+from ocd_app.services.ResponsiveDisplay import ResponsiveDisplay
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
 
@@ -35,9 +35,9 @@ def main(start_view: ViewFactory = HomeView) -> None:
     redraw_debugger = RedrawDebugger()
     redraw_debugger.install()
 
-    # The views draw on a canvas of fixed size, scaled into the window with its ratio kept.
+    # The views draw on a canvas of the shape of the window, scaled to fill it.
     # Installed after the debugger, so the debugger sees the regions of the window.
-    display = LetterboxDisplay(Config.MIN_WINDOW_SIZE)
+    display = ResponsiveDisplay(Config.MIN_WINDOW_SIZE)
     display.install()
     screen = display.canvas
 
@@ -51,7 +51,8 @@ def main(start_view: ViewFactory = HomeView) -> None:
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
                 redraw_debugger.toggle()
             elif event.type == pygame.WINDOWSIZECHANGED:
-                display.resize()
+                if display.resize():  # new shape: the view lays out again on the new canvas
+                    navigator.set_screen(display.canvas)
             else:
                 event = display.map_event(event)
                 redraw_debugger.begin_event(event)
