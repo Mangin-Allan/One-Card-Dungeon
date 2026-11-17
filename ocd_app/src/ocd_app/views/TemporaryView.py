@@ -1,3 +1,5 @@
+from random import randint
+
 from ocd_app.views.AbcView import AbcView
 from pygame.event import Event
 
@@ -8,4 +10,4 @@ class TemporaryView(AbcView):
         self.navigation_manager.goto(TemporaryView)
 
     def draw(self) -> None:
-        self.screen.fill((0xff,0x55,0))
+        self.screen.fill((randint(0,255), randint(0,255), randint(0,255)))
