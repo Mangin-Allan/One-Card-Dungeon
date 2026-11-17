@@ -141,8 +141,8 @@ class RedrawDebugger:
 
     def end_event(self) -> None:
         """Print what the event made the display update (if anything)."""
-        if self.enabled and self.log and self._event_calls:
-            screen = pygame.display.get_surface()
+        screen = pygame.display.get_surface()
+        if self.enabled and self.log and self._event_calls and screen is not None:
             print(self._summary(self._current_event or "?", self._event_calls, self._event_rects, screen))
         self._current_event = None
         self._event_rects = []
@@ -166,7 +166,7 @@ class RedrawDebugger:
 
     def _update(self, rectangle: UpdateArgument = None) -> None:
         screen = pygame.display.get_surface()
-        if not self.enabled:
+        if not self.enabled or screen is None:  # None: no window yet
             self._original_update(rectangle)
             return
         rects = self._normalize(rectangle, screen)
@@ -175,7 +175,7 @@ class RedrawDebugger:
 
     def _flip(self) -> None:
         screen = pygame.display.get_surface()
-        if not self.enabled:
+        if not self.enabled or screen is None:  # None: no window yet
             self._original_flip()
             return
         rects = [screen.get_rect()]
