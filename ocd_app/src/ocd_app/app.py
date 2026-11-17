@@ -7,15 +7,15 @@ from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Config import Config
 from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.Themes import Theme
-from ocd_app.views.HomeView import HomeView
+from ocd_app.views.LoginView import LoginView
 
 
-def main(start_view: ViewFactory = HomeView) -> None:
+def main(start_view: ViewFactory = LoginView) -> None:
     """
     Open the window and run the game loop until the window is closed.
 
     Args:
-        start_view (ViewFactory): The first view shown (HomeView by default). Another
+        start_view (ViewFactory): The first view shown (LoginView by default). Another
             view can be given to try it on its own, e.g. the view template.
     """
     pygame.init()

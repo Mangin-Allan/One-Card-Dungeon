@@ -1,5 +1,7 @@
 from collections.abc import Callable
 
+from ocd_app.services.AuthService import FakeAuthService, IAuthService
+from ocd_app.services.Session import Session
 from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
@@ -19,7 +21,9 @@ class NavigationManager:
     current_view: AbcView
     screen: Surface
     theme: Theme
-    
+    session: Session
+    auth: IAuthService
+
     def __init__(self, start_view: ViewFactory, screen: Surface, theme: Theme) -> None:
         """Initialize navigation with a starting view.
 
@@ -30,6 +34,8 @@ class NavigationManager:
         """
         self.screen = screen
         self.theme = theme
+        self.session = Session()
+        self.auth = FakeAuthService()  # until the API exists
         self.current_view = start_view(self.screen, self)
 
     def goto(self, view: ViewFactory) -> None:

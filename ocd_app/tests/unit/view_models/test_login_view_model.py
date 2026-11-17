@@ -1,0 +1,137 @@
+from ocd_app.services.AuthService import FakeAuthService
+from ocd_app.services.Session import Session
+from ocd_app.view_models.LoginViewModel import AuthMode, LoginAction, LoginField, LoginViewModel
+
+
+def make() -> tuple[LoginViewModel, Session]:
+    session = Session()
+    return LoginViewModel(FakeAuthService(), session), session
+
+
+def fill(view_model: LoginViewModel, pseudo: str, password: str) -> None:
+    view_model.focus(LoginField.PSEUDO)
+    view_model.type_text(pseudo)
+    view_model.focus(LoginField.PASSWORD)
+    view_model.type_text(password)
+
+
+def test_the_screen_starts_on_login_with_the_pseudo_field() -> None:
+    view_model, _ = make()
+
+    assert view_model.mode is AuthMode.LOGIN
+    assert view_model.focused is LoginField.PSEUDO
+    assert view_model.pseudo == view_model.password == ""
+
+
+def test_typed_text_goes_in_the_focused_field() -> None:
+    view_model, _ = make()
+
+    fill(view_model, "bob", "pw")
+
+    assert view_model.pseudo == "bob"
+    assert view_model.password == "pw"
+
+
+def test_the_password_is_hidden() -> None:
+    view_model, _ = make()
+    fill(view_model, "bob", "abc")
+
+    assert view_model.password_display == "***"
+
+
+def test_tab_goes_to_the_next_field_and_back() -> None:
+    view_model, _ = make()
+
+    view_model.focus_next()
+    assert view_model.focused is LoginField.PASSWORD
+    view_model.focus_next()
+    assert view_model.focused is LoginField.PSEUDO
+
+
+def test_erase_removes_the_last_character() -> None:
+    view_model, _ = make()
+    view_model.type_text("bob")
+
+    assert view_model.erase()
+    assert view_model.pseudo == "bo"
+
+
+def test_erase_in_an_empty_field_changes_nothing() -> None:
+    view_model, _ = make()
+
+    assert not view_model.erase()
+
+
+def test_a_field_is_limited_in_length() -> None:
+    view_model, _ = make()
+
+    view_model.type_text("a" * 40)
+
+    assert len(view_model.pseudo) == LoginViewModel.MAX_LENGTH
+
+
+def test_control_characters_are_ignored() -> None:
+    view_model, _ = make()
+
+    assert not view_model.type_text("\r\t")
+    assert view_model.pseudo == ""
+
+
+def test_the_test_account_logs_in_and_opens_the_session() -> None:
+    view_model, session = make()
+    fill(view_model, "testplayer", "testmdp")
+
+    assert view_model.submit() is LoginAction.LOGGED_IN
+    assert session.player == "testplayer"
+
+
+def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
+    view_model, session = make()
+    fill(view_model, "testplayer", "bad")
+
+    assert view_model.submit() is LoginAction.NONE
+    assert view_model.message == "WRONG PSEUDO OR PASSWORD"
+    assert view_model.password == ""
+    assert session.player is None
+
+
+def test_empty_fields_are_refused_before_asking_the_server() -> None:
+    view_model, _ = make()
+
+    assert view_model.submit() is LoginAction.NONE
+    assert view_model.message == "PSEUDO AND PASSWORD REQUIRED"
+
+
+def test_register_creates_the_account_and_opens_the_session() -> None:
+    view_model, session = make()
+    view_model.toggle_mode()
+    fill(view_model, "alice", "secret")
+
+    assert view_model.mode is AuthMode.REGISTER
+    assert view_model.submit() is LoginAction.LOGGED_IN
+    assert session.player == "alice"
+
+
+def test_register_with_a_taken_pseudo_shows_a_message() -> None:
+    view_model, _ = make()
+    view_model.toggle_mode()
+    fill(view_model, "testplayer", "x")
+
+    assert view_model.submit() is LoginAction.NONE
+    assert view_model.message == "PSEUDO ALREADY TAKEN"
+
+
+def test_switching_mode_clears_the_message() -> None:
+    view_model, _ = make()
+    view_model.submit()
+
+    view_model.toggle_mode()
+
+    assert view_model.message == ""
+
+
+def test_skip_plays_without_an_account() -> None:
+    view_model, session = make()
+
+    assert view_model.skip() is LoginAction.SKIP
+    assert session.player is None
