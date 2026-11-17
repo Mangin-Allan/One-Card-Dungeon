@@ -1,7 +1,6 @@
 from pathlib import Path
+from unittest.mock import Mock
 
-from fakes.FakeAudioBackend import FakeAudioBackend
-from ocd_app.services.AudioManager import AudioManager, SoundEffect
 from ocd_app.services.Preferences import Language, Preferences, PreferencesStore
 from ocd_app.view_models.SettingsViewModel import SettingsAction, SettingsViewModel
 
@@ -78,11 +77,9 @@ def test_back_asks_to_leave_the_screen(tmp_path: Path) -> None:
 
 
 def test_a_new_volume_is_heard_at_once(tmp_path: Path) -> None:
-    backend = FakeAudioBackend()
-    store = PreferencesStore(tmp_path / "preferences.json")
-    view_model = SettingsViewModel(store, AudioManager(backend, store.load()))
+    audio = Mock()
+    view_model = SettingsViewModel(PreferencesStore(tmp_path / "preferences.json"), audio)
 
     view_model.change_effects_volume(-1)
-    view_model.audio.play(SoundEffect.DICE)
 
-    assert backend.effects == [(SoundEffect.DICE, 0.9)]
+    audio.apply.assert_called_once_with(view_model.preferences)

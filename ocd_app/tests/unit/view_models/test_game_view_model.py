@@ -1,10 +1,9 @@
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
-from fakes.FakeAudioBackend import FakeAudioBackend
 from fakes.FakeGameManagerService import FakeGameManagerService
-from ocd_app.services.AudioManager import AudioManager, SoundEffect
-from ocd_app.services.Preferences import Preferences
+from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.GameViewModel import GameViewModel
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.MoveAction import MoveAction
@@ -267,50 +266,50 @@ def test_save_game_creates_the_missing_save_folder(tmp_path: Path) -> None:
 # --- sounds ---------------------------------------------------------------------
 
 
-def build_with_audio(state_type: type) -> tuple[FakeGameManagerService, GameViewModel, FakeAudioBackend]:
+def build_with_audio(state_type: type) -> tuple[FakeGameManagerService, GameViewModel, Mock]:
     gm = build_game_manager()
     gm.set_state(state_type)
-    backend = FakeAudioBackend()
-    return gm, GameViewModel(gm, AudioManager(backend, Preferences())), backend
+    audio = Mock()
+    return gm, GameViewModel(gm, audio), audio
 
 
 def test_a_move_plays_the_move_sound() -> None:
-    _, vm, backend = build_with_audio(StatePlayer)
+    _, vm, audio = build_with_audio(StatePlayer)
 
     vm.move_player(1, 0)
 
-    assert backend.played == [SoundEffect.MOVE]
+    audio.play.assert_called_once_with(SoundEffect.MOVE)
 
 
 def test_a_refused_move_plays_nothing() -> None:
-    _, vm, backend = build_with_audio(StatePlayer)
+    _, vm, audio = build_with_audio(StatePlayer)
 
     vm.move_player(1, 1)  # wall
 
-    assert backend.played == []
+    audio.play.assert_not_called()
 
 
 def test_an_attack_plays_the_attack_sound() -> None:
-    gm, vm, backend = build_with_audio(StatePlayer)
+    gm, vm, audio = build_with_audio(StatePlayer)
     player = gm.map.players[0]
     player.posx, player.posy, player.attack_total = 2, 1, 4
 
     vm.attack_monster(0)
 
-    assert backend.played == [SoundEffect.ATTACK]
+    audio.play.assert_called_once_with(SoundEffect.ATTACK)
 
 
 def test_a_dice_roll_plays_the_dice_sound() -> None:
-    gm, vm, backend = build_with_audio(StateRollDice)
+    gm, vm, audio = build_with_audio(StateRollDice)
     gm.on_next = lambda: gm.set_state(StateAssignDice)
 
     vm.roll_dice()
 
-    assert backend.played == [SoundEffect.DICE]
+    audio.play.assert_called_once_with(SoundEffect.DICE)
 
 
 def test_a_monster_hit_plays_the_attack_sound() -> None:
-    gm, vm, backend = build_with_audio(StateMonster)
+    gm, vm, audio = build_with_audio(StateMonster)
     player = gm.map.players[0]
     player.posx, player.posy = 2, 1
 
@@ -321,24 +320,24 @@ def test_a_monster_hit_plays_the_attack_sound() -> None:
     gm.on_next = monster_hits
     vm.end_turn_monster()
 
-    assert backend.played == [SoundEffect.ATTACK]
+    audio.play.assert_called_once_with(SoundEffect.ATTACK)
 
 
 def test_a_monster_attack_without_damage_plays_the_block_sound() -> None:
-    gm, vm, backend = build_with_audio(StateMonster)
+    gm, vm, audio = build_with_audio(StateMonster)
     player = gm.map.players[0]
     player.posx, player.posy = 2, 1  # next to the monster: it attacks
     gm.on_next = lambda: gm.set_state(StateRollDice)
 
     vm.end_turn_monster()
 
-    assert backend.played == [SoundEffect.BLOCK]
+    audio.play.assert_called_once_with(SoundEffect.BLOCK)
 
 
 def test_a_monster_out_of_range_plays_nothing() -> None:
-    gm, vm, backend = build_with_audio(StateMonster)
+    gm, vm, audio = build_with_audio(StateMonster)
     gm.on_next = lambda: gm.set_state(StateRollDice)  # player at (0, 0), far from the monster
 
     vm.end_turn_monster()
 
-    assert backend.played == []
+    audio.play.assert_not_called()

@@ -2,8 +2,9 @@ from ctypes import ArgumentError
 from dataclasses import dataclass
 from pathlib import Path
 
-from ocd_app.services.AudioManager import AudioManager, SoundEffect
+from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.services.SoundEffect import SoundEffect
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction

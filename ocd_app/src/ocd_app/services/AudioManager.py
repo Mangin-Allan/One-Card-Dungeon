@@ -1,77 +1,23 @@
 """The sounds of the game: a background music and short sound effects, at the volumes of the preferences."""
 
-from abc import ABC, abstractmethod
-from enum import Enum
+from pathlib import Path
 
+import pygame
 from ocd_app.services.Preferences import MAX_VOLUME, Preferences
+from ocd_app.services.SoundEffect import SoundEffect
 
-
-class SoundEffect(Enum):
-    """The sound effects of the game. The value is the name of the file in assets/sounds."""
-
-    MOVE = "move"
-    ATTACK = "attack"
-    BLOCK = "block"
-    DICE = "dice"
-
-
-class IAudioBackend(ABC):
-    """
-    What really plays the sounds (pygame.mixer in the game, a fake in the tests).
-    The volumes go from 0.0 to 1.0.
-
-    Methods:
-        play_effect(self, effect: SoundEffect, volume: float) -> None:
-            Play a sound effect once.
-        play_music(self, volume: float) -> None:
-            Start the background music, in a loop.
-        set_music_volume(self, volume: float) -> None:
-            Change the volume of the music being played.
-        stop_music(self) -> None:
-            Stop the background music.
-    """
-
-    @abstractmethod
-    def play_effect(self, effect: SoundEffect, volume: float) -> None:
-        """Play a sound effect once."""
-
-    @abstractmethod
-    def play_music(self, volume: float) -> None:
-        """Start the background music, in a loop."""
-
-    @abstractmethod
-    def set_music_volume(self, volume: float) -> None:
-        """Change the volume of the music being played."""
-
-    @abstractmethod
-    def stop_music(self) -> None:
-        """Stop the background music."""
-
-
-class SilentAudioBackend(IAudioBackend):
-    """A backend that plays nothing: no sound device, or the tests of the views."""
-
-    def play_effect(self, effect: SoundEffect, volume: float) -> None:
-        """Play nothing."""
-
-    def play_music(self, volume: float) -> None:
-        """Play nothing."""
-
-    def set_music_volume(self, volume: float) -> None:
-        """Play nothing."""
-
-    def stop_music(self) -> None:
-        """Play nothing."""
+MUSIC_FILE = "ambiance.wav"
 
 
 class AudioManager:
     """
-    Play the music and the sound effects at the volumes chosen in the preferences.
-    A volume at 0 mutes: the effect is not played, the music is stopped.
+    Play the music and the sound effects of a folder with pygame.mixer.
+
+    Without a sound device or without a file, the sound is just not played: the game never stops for it.
 
     Attributes:
-        backend (IAudioBackend): What really plays the sounds.
         preferences (Preferences): The current volumes.
+        sounds (dict[SoundEffect, pygame.mixer.Sound]): The effects whose file could be loaded.
 
     Methods:
         silent(cls) -> AudioManager:
@@ -79,23 +25,30 @@ class AudioManager:
         play(self, effect: SoundEffect) -> None:
             Play a sound effect at the effects volume.
         start_music(self) -> None:
-            Start the background music at the music volume.
+            Start the background music, in a loop.
         apply(self, preferences: Preferences) -> None:
             Use new volumes at once.
     """
 
-    def __init__(self, backend: IAudioBackend, preferences: Preferences) -> None:
+    def __init__(self, folder: Path | None, preferences: Preferences) -> None:
         """
-        Create the manager. The music does not start before start_music.
+        Start the mixer and load the sounds "<effect>.wav" and "ambiance.wav" of the folder.
 
         Args:
-            backend (IAudioBackend): What really plays the sounds.
+            folder (Path | None): The folder of the sounds, None for a silent manager.
             preferences (Preferences): The volumes to use.
         """
-        self.backend = backend
         self.preferences = preferences
-        self._music_wanted = False
-        self._music_playing = False
+        self.sounds: dict[SoundEffect, pygame.mixer.Sound] = {}
+        self._music: Path | None = None
+        if folder is None or not self._init_mixer():
+            return
+        for effect in SoundEffect:
+            path = folder / f"{effect.value}.wav"
+            if path.is_file():
+                self.sounds[effect] = pygame.mixer.Sound(str(path))
+        if (folder / MUSIC_FILE).is_file():
+            self._music = folder / MUSIC_FILE
 
     @classmethod
     def silent(cls) -> "AudioManager":
@@ -103,46 +56,48 @@ class AudioManager:
         Get a manager that plays nothing.
 
         Returns:
-            AudioManager: A manager on a silent backend.
+            AudioManager: A manager without sounds.
         """
-        return cls(SilentAudioBackend(), Preferences())
+        return cls(None, Preferences())
 
     def play(self, effect: SoundEffect) -> None:
         """
-        Play a sound effect at the effects volume, unless the effects are muted.
+        Play a sound effect at the effects volume.
 
         Args:
             effect (SoundEffect): The effect to play.
         """
-        if self.preferences.effects_volume > 0:
-            self.backend.play_effect(effect, self.preferences.effects_volume / MAX_VOLUME)
+        sound = self.sounds.get(effect)
+        if sound is not None and self.preferences.effects_volume > 0:
+            sound.set_volume(self.preferences.effects_volume / MAX_VOLUME)
+            sound.play()
 
     def start_music(self) -> None:
-        """Start the background music at the music volume, unless the music is muted."""
-        self._music_wanted = True
-        self._sync_music()
+        """Start the background music, in a loop, at the music volume (0 plays it silently)."""
+        if self._music is None:
+            return
+        pygame.mixer.music.load(str(self._music))
+        pygame.mixer.music.set_volume(self.preferences.music_volume / MAX_VOLUME)
+        pygame.mixer.music.play(loops=-1)
 
     def apply(self, preferences: Preferences) -> None:
         """
-        Use new volumes at once (the music being played changes its volume).
+        Use new volumes at once.
 
         Args:
             preferences (Preferences): The new preferences.
         """
         self.preferences = preferences
-        self._sync_music()
+        if self._music is not None:
+            pygame.mixer.music.set_volume(preferences.music_volume / MAX_VOLUME)
 
-    def _sync_music(self) -> None:
-        """Start, stop or change the volume of the music to match the preferences."""
-        if not self._music_wanted:
-            return
-        volume = self.preferences.music_volume / MAX_VOLUME
-        if volume == 0:
-            if self._music_playing:
-                self.backend.stop_music()
-                self._music_playing = False
-        elif self._music_playing:
-            self.backend.set_music_volume(volume)
-        else:
-            self.backend.play_music(volume)
-            self._music_playing = True
+    @staticmethod
+    def _init_mixer() -> bool:
+        """Start the mixer if needed. Returns False when there is no sound device."""
+        if pygame.mixer.get_init():
+            return True
+        try:
+            pygame.mixer.init()
+        except pygame.error:
+            return False
+        return True
