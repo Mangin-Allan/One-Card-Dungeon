@@ -167,7 +167,11 @@ class RedrawDebugger:
     def _update(self, rectangle: UpdateArgument = None) -> None:
         screen = pygame.display.get_surface()
         if not self.enabled or screen is None:  # None: no window yet
-            self._original_update(rectangle)
+            # pygame-ce ignores update(None): a full update has to stay update().
+            if rectangle is None:
+                self._original_update()
+            else:
+                self._original_update(rectangle)
             return
         rects = self._normalize(rectangle, screen)
         self._record(rects, screen)
