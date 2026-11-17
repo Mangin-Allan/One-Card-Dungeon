@@ -1,3 +1,5 @@
+"""The base class of every screen of the application."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -15,11 +17,28 @@ RectLike = Rect | tuple[int, int, int, int]
 
 
 class AbcView(ABC):
-    """Define the common interface and rendering lifecycle for a view.
+    """
+    Define the common interface and rendering lifecycle for a view.
 
     A view receives the display surface and the navigation manager it can use
     to switch to another view. It is drawn immediately after initialization,
     and concrete views must implement event handling and drawing.
+
+    Attributes:
+        screen (Surface): The surface on which the view is drawn.
+        navigation_manager (NavigationManager): The manager used to change view.
+
+    Methods:
+        refresh(self) -> None:
+            Redraw and push the whole screen.
+        refresh_rects(self, rects: Iterable[RectLike]) -> None:
+            Redraw and push only some regions.
+        update(self, dt_ms: int) -> None:
+            Move the animations forward (nothing by default).
+        handle_event(self, event: Event) -> None:
+            Handle a Pygame event.
+        draw(self) -> None:
+            Render the view.
     """
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:

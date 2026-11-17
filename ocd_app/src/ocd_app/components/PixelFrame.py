@@ -6,7 +6,20 @@ from pygame import Rect, Surface
 
 
 class PixelFrame:
-    """Draw a panel with the game's double border and copper corner brackets."""
+    """
+    Draw a panel with the game's double border and copper corner brackets.
+
+    Attributes:
+        rect (Rect): Where the panel is drawn.
+        theme (Theme): The graphic charter used for the colors.
+        fill (Color): The background color (FER_NOIR by default).
+        border (Color): The color of the inner border (GRIS_BORD by default).
+        decorative_corners (bool): Whether the copper brackets, squares and teal lines are drawn.
+
+    Methods:
+        draw(self, surface: Surface) -> None:
+            Render the frame on a surface.
+    """
 
     def __init__(
         self,
@@ -16,6 +29,16 @@ class PixelFrame:
         border: tuple[int, int, int] | None = None,
         decorative_corners: bool = True,
     ) -> None:
+        """
+        Create a frame (nothing is drawn before draw).
+
+        Args:
+            rect (Rect): Where the panel is drawn.
+            theme (Theme): The graphic charter used for the colors.
+            fill (tuple[int, int, int] | None): The background color, FER_NOIR if not given.
+            border (tuple[int, int, int] | None): The color of the inner border, GRIS_BORD if not given.
+            decorative_corners (bool): Whether the corner decorations are drawn (False for a button).
+        """
         self.rect = rect
         self.theme = theme
         self.fill = theme.FER_NOIR if fill is None else fill
@@ -23,7 +46,12 @@ class PixelFrame:
         self.decorative_corners = decorative_corners
 
     def draw(self, surface: Surface) -> None:
-        """Render the frame and its decorative corner details."""
+        """
+        Render the frame and its decorative corner details.
+
+        Args:
+            surface (Surface): The surface on which the frame is drawn.
+        """
         pygame.draw.rect(surface, self.fill, self.rect)
         frame_border = self.theme.GRIS_BORD if self.decorative_corners else self.border
         pygame.draw.rect(surface, frame_border, self.rect, 3)

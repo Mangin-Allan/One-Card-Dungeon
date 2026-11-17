@@ -56,6 +56,7 @@ class UpdateSpy:
         self._original_flip: Callable[[], None] = pygame.display.flip
 
     def __enter__(self) -> UpdateSpy:
+        """Replace pygame.display.update and flip by the recorders."""
         self._original_update = pygame.display.update
         self._original_flip = pygame.display.flip
         # setattr: the replacement does not have the exact overloads of the pygame stubs.
@@ -69,10 +70,17 @@ class UpdateSpy:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        """Give back the pygame functions, even if the block failed."""
         pygame.display.update = self._original_update
         pygame.display.flip = self._original_flip
 
     def _update(self, rectangle: UpdateArgument = None) -> None:
+        """
+        Record the regions instead of pushing them.
+
+        Args:
+            rectangle (UpdateArgument): What pygame.display.update was given (None for the whole screen).
+        """
         if rectangle is None:
             self.rects.append(self.screen.get_rect())
         elif isinstance(rectangle, Rect):
@@ -81,6 +89,7 @@ class UpdateSpy:
             self.rects.extend(Rect(rect) for rect in rectangle)
 
     def _flip(self) -> None:
+        """Record the whole screen."""
         self.rects.append(self.screen.get_rect())
 
 
@@ -100,7 +109,16 @@ def key(key_code: int) -> Event:
 
 
 def make_view(screen: Surface, factory: ViewFactory) -> AbcView:
-    """Create a view through a NavigationManager, as the app does, and return it."""
+    """
+    Create a view through a NavigationManager, as the app does, and return it.
+
+    Args:
+        screen (Surface): The display surface.
+        factory (ViewFactory): The view class (or factory).
+
+    Returns:
+        AbcView: The created view, already drawn.
+    """
     return NavigationManager(factory, screen, Theme()).current_view
 
 
@@ -166,5 +184,14 @@ def play(view: AbcView, spy: UpdateSpy, events: Sequence[Event]) -> list[list[Re
 
 
 def is_full_screen(rects: Sequence[Rect], screen: Surface) -> bool:
-    """Tell whether the regions cover the whole screen (a full redraw)."""
+    """
+    Tell whether the regions cover the whole screen (a full redraw).
+
+    Args:
+        rects (Sequence[Rect]): The regions pushed for one event.
+        screen (Surface): The display surface.
+
+    Returns:
+        bool: True if one of the regions is the whole screen.
+    """
     return any(rect.size == screen.get_size() for rect in rects)

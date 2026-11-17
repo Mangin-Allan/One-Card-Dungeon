@@ -1,4 +1,17 @@
+"""The constants of the application: window size and where its files are kept."""
+
+
 class Config:
+    """
+    The constants of the application.
+
+    Attributes:
+        WINDOW_ASPECT_RATIO (float): The width / height ratio of the game screen.
+        MIN_WINDOW_SIZE (tuple[int, int]): The smallest size of the window, in pixels.
+        SAVED_GAME_FOLDER (str): The folder of the saved games.
+        PREFERENCES_FILE (str): The JSON file of the preferences of the player.
+    """
+
     WINDOW_ASPECT_RATIO = 9 / 7
     MIN_WINDOW_SIZE = (600, 466)
 

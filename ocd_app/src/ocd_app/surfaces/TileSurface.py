@@ -8,9 +8,28 @@ from pygame.surface import Surface
 
 
 class TileSurface(Surface):
-    """A static surface that represents a tile."""
+    """
+    A static surface that shows a tile: stairs on the player spawn, a floor or a wall.
+
+    The style changes with the level (brown on even levels, dark brown on odd ones),
+    and the floor is picked at random among four variants.
+
+    Attributes:
+        tile (Tile): The tile shown.
+    """
 
     def __init__(self, tile: Tile, lvl: int, rng: Random) -> None:
+        """
+        Create the surface of a tile from its asset.
+
+        Args:
+            tile (Tile): The tile shown.
+            lvl (int): The level of the map, which chooses the style.
+            rng (Random): Chooses the floor variant.
+
+        Raises:
+            FileNotFoundError: If the asset of the tile is missing.
+        """
         asset_manager = AssetManager.instance()
         if tile.spawn_player:
             asset_name = "stairs_dark_brown" if lvl % 2 else "stairs_brown"

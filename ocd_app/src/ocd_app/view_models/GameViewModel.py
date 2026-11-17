@@ -1,3 +1,5 @@
+"""State and actions of the game screen, independent from pygame."""
+
 from ctypes import ArgumentError
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,8 +35,52 @@ class MonsterStat:
 
 
 class GameViewModel:
+    """
+    The game seen by the game screen: the map, the monster, the player, and the actions of a turn.
+
+    Each action is only done in its state (roll the dice in StateRollDice, move in StatePlayer...);
+    outside of it, it returns False and nothing happens.
+
+    Attributes:
+        game_manager (IGameManagerService): The game.
+        current_map (Map): The map of the current level.
+        level (int): The index of the current level, from 0.
+        monster (Monster): The monster shown in the monster panel.
+        player (AbcPlayer): The player played on this screen.
+        player_index (int): The index of this player in the map.
+
+    Methods:
+        monster_name, monster_stats, player_stats, player_dice, grid_size (property):
+            What the panels of the screen show.
+        is_game_over, is_end_level (property) -> bool:
+            Whether the game or the level is over.
+        player_hp, player_base_stats (property):
+            The hp and the stats without dice, for the end of level rewards.
+        heal_player, upgrade_player_stat:
+            Apply a reward of the end of level.
+        is_state_active(self, state_type: type[AbcState]) -> bool:
+            Whether the game is in a state.
+        can_save (property) -> bool:
+            Whether the game can be saved now.
+        save_game(self, folder: Path) -> Path | None:
+            Save the game.
+        roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
+            The actions of the turn, in their order.
+        move_player, attack_monster, on_grid_click:
+            The actions on the grid during the turn of the player.
+    """
 
     def __init__(self, game_manager: IGameManagerService, audio: AudioManager | None = None) -> None:
+        """
+        Prepare the state of the screen from the current map of the game.
+
+        Args:
+            game_manager (IGameManagerService): The game.
+            audio (AudioManager | None): The sounds of the game (the shared manager if not given).
+
+        Raises:
+            ValueError: If the game has no current map, or the map has no monster or no player.
+        """
         self.game_manager = game_manager
         self.audio = AudioManager.instance() if audio is None else audio
         game_map = game_manager.board().current_map
@@ -55,10 +101,12 @@ class GameViewModel:
 
     @property
     def monster_name(self) -> str:
+        """The name of the monster, which is also the name of its image."""
         return self.monster.name
 
     @property
     def monster_stats(self) -> tuple[MonsterStat, ...]:
+        """The stats of the monster, with the icon of each one."""
         return (
             MonsterStat("move", self.monster.move, "move"),
             MonsterStat("attack", self.monster.attack, "attack"),
@@ -68,6 +116,7 @@ class GameViewModel:
 
     @property
     def player_stats(self) -> tuple[int, ...]:
+        """The stats of the player for this turn (with the dice): move, attack, defense, range."""
         return (
             self.player.move_total,
             self.player.attack_total,
@@ -77,6 +126,7 @@ class GameViewModel:
 
     @property
     def player_dice(self) -> tuple[int, int, int]:
+        """The values of the three dice of the player."""
         return self.player.dices
 
     @property
@@ -116,12 +166,25 @@ class GameViewModel:
         self.game_manager.next()
 
     def upgrade_player_stat(self, stats: tuple[int, int, int, int]) -> None:
-        """Execute the base stat upgrade action in StateEndLvl and advance state."""
+        """
+        Execute the base stat upgrade action in StateEndLvl and advance state.
+
+        Args:
+            stats (tuple[int, int, int, int]): What is added to move, attack, defense and range.
+        """
         self.game_manager.execute(RewardStatAction(self.player_index, *stats))
         self.game_manager.next()
 
     def is_state_active(self, state_type: type[AbcState]) -> bool:
-        """Return whether a state-specific action can currently be used."""
+        """
+        Return whether a state-specific action can currently be used.
+
+        Args:
+            state_type (type[AbcState]): The state to check.
+
+        Returns:
+            bool: True if the game is in this state.
+        """
         return isinstance(self.game_manager.state(), state_type)
 
     @property
@@ -159,7 +222,15 @@ class GameViewModel:
         return self.game_manager.state() is not previous_state
 
     def assign_dice(self, indices: tuple[int, int, int] = (0, 1, 2)) -> bool:
-        """Assign player dice if currently in StateAssignDice."""
+        """
+        Assign player dice if currently in StateAssignDice.
+
+        Args:
+            indices (tuple[int, int, int]): The index of the die given to move, attack and defense.
+
+        Returns:
+            bool: True if the game went to the next state.
+        """
         if not self.is_state_active(StateAssignDice):
             return False
         previous_state = self.game_manager.state()
@@ -198,6 +269,12 @@ class GameViewModel:
             self.audio.play(SoundEffect.BLOCK)
 
     def is_state_changed(self) -> bool:
+        """
+        Go to the next state of the game.
+
+        Returns:
+            bool: True if the state changed.
+        """
         previous_state = self.game_manager.state()
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
@@ -206,14 +283,34 @@ class GameViewModel:
     def create_move_action(
         self, new_x: int, new_y: int, player_index: int | None = None
     ) -> MoveAction:
-        """Create a MoveAction for the specified player and destination."""
+        """
+        Create a MoveAction for the specified player and destination.
+
+        Args:
+            new_x (int): The column of the destination.
+            new_y (int): The row of the destination.
+            player_index (int | None): The player who moves, the player of the screen if None.
+
+        Returns:
+            MoveAction: The action, not executed.
+        """
         index = self.player_index if player_index is None else player_index
         return MoveAction(index, new_x, new_y)
 
     def move_player(
         self, new_x: int, new_y: int, player_index: int | None = None
     ) -> bool:
-        """Create and execute a MoveAction if in StatePlayer."""
+        """
+        Create and execute a MoveAction if in StatePlayer.
+
+        Args:
+            new_x (int): The column of the destination.
+            new_y (int): The row of the destination.
+            player_index (int | None): The player who moves, the player of the screen if None.
+
+        Returns:
+            bool: True if the player moved, False if the move is not allowed.
+        """
         if not self.is_state_active(StatePlayer):
             return False
         action = self.create_move_action(new_x, new_y, player_index)
@@ -225,7 +322,16 @@ class GameViewModel:
             return False
 
     def get_monster_at(self, x: int, y: int) -> int | None:
-        """Return the index of a live monster at (x, y), or None if none found."""
+        """
+        Return the index of a live monster at (x, y), or None if none found.
+
+        Args:
+            x (int): The column of the tile.
+            y (int): The row of the tile.
+
+        Returns:
+            int | None: The index of the monster in the map.
+        """
         for index, monster in enumerate(self.current_map.monsters):
             if monster.posx == x and monster.posy == y and monster.hp > 0:
                 return index
@@ -234,14 +340,32 @@ class GameViewModel:
     def create_attack_action(
         self, monster_index: int, player_index: int | None = None
     ) -> AttackAction:
-        """Create an AttackAction for the specified player and target monster."""
+        """
+        Create an AttackAction for the specified player and target monster.
+
+        Args:
+            monster_index (int): The index of the attacked monster.
+            player_index (int | None): The player who attacks, the player of the screen if None.
+
+        Returns:
+            AttackAction: The action, not executed.
+        """
         index = self.player_index if player_index is None else player_index
         return AttackAction(index, monster_index)
 
     def attack_monster(
         self, monster_index: int, player_index: int | None = None
     ) -> bool:
-        """Create and execute an AttackAction if in StatePlayer."""
+        """
+        Create and execute an AttackAction if in StatePlayer.
+
+        Args:
+            monster_index (int): The index of the attacked monster.
+            player_index (int | None): The player who attacks, the player of the screen if None.
+
+        Returns:
+            bool: True if the attack was done, False if it is not allowed.
+        """
         if not self.is_state_active(StatePlayer):
             return False
         action = self.create_attack_action(monster_index, player_index)
@@ -253,7 +377,16 @@ class GameViewModel:
             return False
 
     def on_grid_click(self, x: int, y: int) -> bool:
-        """Handle a grid click: attack if a monster is on the tile, otherwise move."""
+        """
+        Handle a grid click: attack if a monster is on the tile, otherwise move.
+
+        Args:
+            x (int): The column of the clicked tile.
+            y (int): The row of the clicked tile.
+
+        Returns:
+            bool: True if the action was done.
+        """
         monster_index = self.get_monster_at(x, y)
         if monster_index is not None:
             return self.attack_monster(monster_index)

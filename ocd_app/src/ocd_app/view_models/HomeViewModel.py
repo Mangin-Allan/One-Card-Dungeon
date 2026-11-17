@@ -31,13 +31,40 @@ class HomeMenuItem(Enum):
 
 
 class HomeViewModel:
-    """Own the home menu state without depending on pygame."""
+    """
+    Own the home menu state without depending on pygame.
+
+    Attributes:
+        navigation_manager (NavigationManager | None): Used to open the other screens (None in some tests).
+        hovered_button (int): The index of the menu button under the mouse, -1 if none.
+        profile_hovered (bool): Whether the mouse is on the profile icon.
+        message (str): The text shown in the footer.
+
+    Methods:
+        menu_items (property) -> tuple[HomeMenuItem, ...]:
+            The menu items in their display order.
+        update_hover(self, button_index: int, profile_hovered: bool) -> None:
+            Store what is under the mouse.
+        activate_profile(self) -> None:
+            Click on the profile icon.
+        new_game, load_game, leaderboard, setting, quit (self) -> HomeAction:
+            The action of each menu item.
+        activate_button(self, index: int) -> HomeAction:
+            Run the action of a menu item by its index.
+    """
 
     GUEST: str = "GUEST"
 
     def __init__(
         self, navigation_manager: NavigationManager | None = None, session: Session | None = None
     ) -> None:
+        """
+        Create the menu state, nothing hovered.
+
+        Args:
+            navigation_manager (NavigationManager | None): Used to open the other screens.
+            session (Session | None): Who is logged in (the session of the shared auth service if not given).
+        """
         self.navigation_manager = navigation_manager
         self.session = IAuthService.instance().session if session is None else session
         self.hovered_button = -1
@@ -50,7 +77,13 @@ class HomeViewModel:
         return tuple(HomeMenuItem)
 
     def update_hover(self, button_index: int, profile_hovered: bool) -> None:
-        """Store the element currently under the mouse cursor."""
+        """
+        Store the element currently under the mouse cursor.
+
+        Args:
+            button_index (int): The index of the hovered menu button, -1 if none.
+            profile_hovered (bool): Whether the mouse is on the profile icon.
+        """
         self.hovered_button = button_index
         self.profile_hovered = profile_hovered
 
@@ -103,11 +136,28 @@ class HomeViewModel:
         return HomeAction.QUIT
 
     def _show_placeholder(self, item: HomeMenuItem) -> HomeAction:
+        """
+        Show in the footer that a screen does not exist yet.
+
+        Args:
+            item (HomeMenuItem): The item of the missing screen.
+
+        Returns:
+            HomeAction: NONE, nothing to do for the view.
+        """
         self.message = f"{item.value} - COMING SOON"
         return HomeAction.NONE
 
     def activate_button(self, index: int) -> HomeAction:
-        """Dispatch a button index to its dedicated menu action."""
+        """
+        Dispatch a button index to its dedicated menu action.
+
+        Args:
+            index (int): The index of the button, in the order of menu_items.
+
+        Returns:
+            HomeAction: What the view has to do, NONE for an unknown index.
+        """
         actions = (
             self.new_game,
             self.load_game,

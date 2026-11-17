@@ -13,6 +13,9 @@ class SettingsButton(Button):
 
     It is drawn with the theme's colors and greyed out when disabled, like a Button.
 
+    Attributes:
+        TEETH (int): The number of teeth of the gear.
+
     Methods:
         draw(self, surface: Surface) -> None:
             Render the gear on a surface.

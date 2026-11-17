@@ -1,3 +1,4 @@
+"""The main menu of the game."""
 
 import pygame
 from ocd_app.components.Button import Button
@@ -16,16 +17,39 @@ from pygame.rect import Rect
 
 
 class HomeView(AbcView):
-    """Main menu styled after the game's used-copper-and-pixel design.
+    """
+    Main menu styled after the game's used-copper-and-pixel design.
 
+    Swords appear around the hovered game buttons, and blood around the hovered Quit button.
     The profile icons at the top right show player 1, and player 2 in a party (coop).
     A click on them opens the profile popup, to invite a player.
+
+    Attributes:
+        view_model (HomeViewModel): The state of the menu.
+        theme (Theme): The graphic charter.
+
+    Methods:
+        buttons (property) -> list[Button]:
+            The menu buttons, as placed by the last draw.
+        profile_center (property) -> tuple[int, int]:
+            The center of the profile icon of player 1.
+        draw(self) -> None:
+            Draw the whole menu.
+        handle_event(self, event: Event) -> None:
+            Handle the hover and the clicks of the menu, Escape closes the game.
     """
 
     PROFILE_GAP: int = 64  # between the centers of the two profile icons
     NAME_LENGTH: int = 8  # characters of a pseudo shown under its icon
 
     def __init__(self, screen: Surface, navigation_manager : NavigationManager) -> None:
+        """
+        Create the menu, load the sword image, then draw it.
+
+        Args:
+            screen (Surface): The surface on which the view is displayed.
+            navigation_manager (NavigationManager): The manager used to change view.
+        """
         self.view_model = HomeViewModel(navigation_manager)
         self._profile_center = (0, 0)
         self._profile_centers: list[tuple[int, int]] = []
@@ -45,6 +69,7 @@ class HomeView(AbcView):
         super().__init__(screen, navigation_manager)
 
     def _create_fonts(self) -> None:
+        """Get the fonts of the title, the buttons and the footer."""
         self._title_font = self.theme.get_font(self.theme.GRID * 5)
         self._body_font = self.theme.get_font(self.theme.GRID * 2)
         self._small_font = self.theme.get_font(self.theme.GRID)
@@ -52,6 +77,15 @@ class HomeView(AbcView):
     def _draw_text(
         self, text: str, font: Font, color: tuple[int, int, int], position: tuple[int, int]
     ) -> None:
+        """
+        Draw a text at a position.
+
+        Args:
+            text (str): The text.
+            font (Font): The font.
+            color (tuple[int, int, int]): The color.
+            position (tuple[int, int]): The top left corner of the text.
+        """
         self.screen.blit(font.render(text, True, color), position)
 
     def _draw_blood_splatter(self, button_rect: Rect) -> None:
@@ -84,6 +118,12 @@ class HomeView(AbcView):
         )
 
     def _draw_hover_swords(self, button_rect: Rect) -> None:
+        """
+        Draw a sword on each side of a hovered button.
+
+        Args:
+            button_rect (Rect): The region of the button.
+        """
         sword_y = button_rect.centery - self._sword_asset.get_height() // 2
         left_sword = Rect(
             button_rect.left - self._sword_asset.get_width() - 12,
@@ -101,6 +141,7 @@ class HomeView(AbcView):
         self.screen.blit(self._sword_asset, right_sword)
 
     def draw(self) -> None:
+        """Draw the whole menu from the state: frame, profile, title, buttons and footer."""
         self._create_fonts()
         width, height = self.screen.get_size()
         self.screen.fill(self.theme.CHARBON)
@@ -227,6 +268,13 @@ class HomeView(AbcView):
     # --- events ----------------------------------------------------------------
 
     def handle_event(self, event: Event) -> None:
+        """
+        Handle the hover and the clicks of the menu and the profile; Escape closes the game.
+        While the profile popup is open, it receives every event.
+
+        Args:
+            event (Event): The Pygame event to process.
+        """
         if self._popup is not None:
             self._handle_popup_event(self._popup, event)
             return
@@ -283,6 +331,12 @@ class HomeView(AbcView):
         self.refresh_rects(dirty)
 
     def _activate_button(self, index: int) -> None:
+        """
+        Run the action of a menu button.
+
+        Args:
+            index (int): The index of the button.
+        """
         if index < 0:
             return
         action = self.view_model.activate_button(index)

@@ -1,3 +1,5 @@
+"""The description of a button, independent from pygame."""
+
 from dataclasses import dataclass
 
 
