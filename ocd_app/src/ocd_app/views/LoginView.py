@@ -5,7 +5,12 @@ from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.view_models.LoginViewModel import AuthMode, LoginAction, LoginField, LoginViewModel
+from ocd_app.view_models.LoginViewModel import (
+    AuthMode,
+    LoginAction,
+    LoginField,
+    LoginViewModel,
+)
 from ocd_app.views.AbcView import AbcView
 from pygame import Rect, Surface
 from pygame.event import Event

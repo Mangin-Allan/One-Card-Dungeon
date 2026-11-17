@@ -1,6 +1,11 @@
 from ocd_app.services.AuthService import FakeAuthService
 from ocd_app.services.Session import Session
-from ocd_app.view_models.LoginViewModel import AuthMode, LoginAction, LoginField, LoginViewModel
+from ocd_app.view_models.LoginViewModel import (
+    AuthMode,
+    LoginAction,
+    LoginField,
+    LoginViewModel,
+)
 
 
 def make() -> tuple[LoginViewModel, Session]:
