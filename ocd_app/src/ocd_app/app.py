@@ -5,9 +5,10 @@ import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Config import Config
+from ocd_app.services.LetterboxDisplay import LetterboxDisplay
 from ocd_app.services.RedrawDebugger import RedrawDebugger
-from ocd_app.services.StretchedDisplay import StretchedDisplay
 from ocd_app.services.Themes import Theme
+from ocd_app.services.WindowAspect import keep_aspect_ratio
 from ocd_app.views.HomeView import HomeView
 
 
@@ -21,6 +22,7 @@ def main(start_view: ViewFactory = HomeView) -> None:
     """
     pygame.init()
     pygame.display.set_mode(Config.MIN_WINDOW_SIZE, pygame.RESIZABLE)
+    keep_aspect_ratio(*Config.MIN_WINDOW_SIZE)  # resizing keeps the ratio (X11); otherwise black bars
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
     assets_dir = Path(str(files("ocd_app") / "assets"))
@@ -35,9 +37,9 @@ def main(start_view: ViewFactory = HomeView) -> None:
     redraw_debugger = RedrawDebugger()
     redraw_debugger.install()
 
-    # The views draw on a canvas of fixed size, stretched to the whole window.
+    # The views draw on a canvas of fixed size, scaled into the window with its ratio kept.
     # Installed after the debugger, so the debugger sees the regions of the window.
-    display = StretchedDisplay(Config.MIN_WINDOW_SIZE)
+    display = LetterboxDisplay(Config.MIN_WINDOW_SIZE)
     display.install()
     screen = display.canvas
 

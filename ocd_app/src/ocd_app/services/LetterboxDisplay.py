@@ -1,4 +1,4 @@
-"""Stretch the canvas of the views to the whole window, whatever its size."""
+"""Show the canvas of the views as big as possible in the window, keeping its ratio (black bars around)."""
 
 import math
 from collections.abc import Callable, Sequence
@@ -11,13 +11,15 @@ from pygame.event import Event
 UpdateArgument = Rect | Sequence[Rect] | None
 
 _MOUSE_EVENTS = (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+_BARS = (0, 0, 0)
 
 
-class StretchedDisplay:
+class LetterboxDisplay:
     """
     The views draw on a canvas of fixed size and keep calling pygame.display.update with
-    canvas regions: once installed, the canvas is stretched to the window and the matching
-    window regions are pushed. Mouse positions go the other way with map_event.
+    canvas regions: once installed, the canvas is scaled into the window, centered and with
+    its ratio kept, and the matching window regions are pushed. The rest of the window is
+    black. Mouse positions go the other way with map_event.
 
     Attributes:
         canvas (Surface): The surface of fixed size the views draw on.
@@ -28,7 +30,7 @@ class StretchedDisplay:
         uninstall(self) -> None:
             Give back the pygame functions.
         resize(self) -> None:
-            Show the whole canvas in the resized window.
+            Show the whole canvas and the bars in the resized window.
         map_event(self, event: Event) -> Event:
             Convert the position of a mouse event to the canvas.
     """
@@ -58,12 +60,15 @@ class StretchedDisplay:
         setattr(pygame.display, "flip", self._original_flip)  # noqa: B010
 
     def resize(self) -> None:
-        """Show the whole canvas in the resized window (nothing else would redraw it)."""
+        """Show the whole canvas and the bars in the resized window (nothing else would redraw it)."""
+        pygame.display.get_surface().fill(_BARS)
         self._update(None)
+        self._original_update()
 
     def map_event(self, event: Event) -> Event:
         """
         Convert the position of a mouse event from the window to the canvas.
+        A position in the bars is outside the canvas.
 
         Args:
             event (Event): The event received from pygame.
@@ -73,21 +78,27 @@ class StretchedDisplay:
         """
         if event.type not in _MOUSE_EVENTS:
             return event
-        scale_x, scale_y = self._scale()
+        viewport, scale = self._viewport()
         attributes = dict(event.dict)
-        attributes["pos"] = (int(event.pos[0] / scale_x), int(event.pos[1] / scale_y))
+        attributes["pos"] = (
+            math.floor((event.pos[0] - viewport.left) / scale),
+            math.floor((event.pos[1] - viewport.top) / scale),
+        )
         if "rel" in attributes:
-            attributes["rel"] = (round(event.rel[0] / scale_x), round(event.rel[1] / scale_y))
+            attributes["rel"] = (round(event.rel[0] / scale), round(event.rel[1] / scale))
         return Event(event.type, attributes)
 
-    def _scale(self) -> tuple[float, float]:
-        """The number of window pixels for one canvas pixel, on each axis."""
+    def _viewport(self) -> tuple[Rect, float]:
+        """The region of the window covered by the canvas, and the window pixels for one canvas pixel."""
         window_width, window_height = pygame.display.get_surface().get_size()
         width, height = self.canvas.get_size()
-        return window_width / width, window_height / height
+        scale = min(window_width / width, window_height / height)
+        viewport = Rect(0, 0, round(width * scale), round(height * scale))
+        viewport.center = (window_width // 2, window_height // 2)
+        return viewport, scale
 
     def _update(self, rectangle: UpdateArgument = None) -> None:
-        """Stretch the canvas to the window and push the window regions of the canvas regions."""
+        """Scale the canvas into the window and push the window regions of the canvas regions."""
         window = pygame.display.get_surface()
         if rectangle is None:
             regions = [self.canvas.get_rect()]
@@ -95,15 +106,15 @@ class StretchedDisplay:
             regions = [rectangle]
         else:
             regions = list(rectangle)
-        pygame.transform.scale(self.canvas, window.get_size(), window)
-        scale_x, scale_y = self._scale()
+        viewport, scale = self._viewport()
+        pygame.transform.scale(self.canvas, viewport.size, window.subsurface(viewport))
         pushed = [
             Rect(
-                math.floor(region.left * scale_x),
-                math.floor(region.top * scale_y),
-                math.ceil(region.right * scale_x) - math.floor(region.left * scale_x),
-                math.ceil(region.bottom * scale_y) - math.floor(region.top * scale_y),
-            )
+                viewport.left + math.floor(region.left * scale),
+                viewport.top + math.floor(region.top * scale),
+                math.ceil(region.right * scale) - math.floor(region.left * scale),
+                math.ceil(region.bottom * scale) - math.floor(region.top * scale),
+            ).clip(viewport)
             for region in map(Rect, regions)
         ]
         self._original_update(pushed)
