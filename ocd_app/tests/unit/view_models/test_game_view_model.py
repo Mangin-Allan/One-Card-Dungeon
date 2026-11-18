@@ -515,3 +515,14 @@ def test_the_end_of_the_turn_ends_the_selection() -> None:
     vm.end_turn()
 
     assert not vm.attack_selected
+
+
+def test_a_monster_in_range_is_not_in_the_attack_zone_without_enough_attack() -> None:
+    gm, vm = build_attack_scene()
+    gm.map.monsters[0].defense = 4  # the player has 3 attack points
+    vm.on_grid_click(1, 2)
+
+    assert vm.attack_zone == frozenset()
+
+    assert vm.on_grid_click(2, 2)  # the click only ends the selection
+    assert gm.map.monsters[0].hp == 5

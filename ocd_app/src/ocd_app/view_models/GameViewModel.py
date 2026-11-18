@@ -59,7 +59,7 @@ class GameViewModel:
         move_zone (property) -> frozenset[tuple[int, int]]:
             The tiles the player can move to now (hidden while the attack is selected).
         attack_zone (property) -> frozenset[tuple[int, int]]:
-            The tiles of the monsters the selected player can attack.
+            The tiles of the monsters the selected player can attack (in range, enough attack).
         is_game_over, is_end_level, is_won (property) -> bool:
             Whether the game or the level is over.
         open_victory(self) -> None:
@@ -78,7 +78,7 @@ class GameViewModel:
             The actions of the turn, in their order.
         move_player, attack_monster, on_grid_click:
             The actions on the grid during the turn of the player: a click on the player
-            selects the attack, then a click on a monster in range attacks it.
+            selects the attack, then a click on a monster of the attack zone attacks it.
     """
 
     def __init__(
@@ -172,16 +172,19 @@ class GameViewModel:
 
     @property
     def attack_zone(self) -> frozenset[tuple[int, int]]:
-        """The tiles of the live monsters in range of the player, while the attack is selected."""
+        """The tiles of the monsters the player can attack now (alive, in range and enough attack
+        points for their defense), while the attack is selected."""
         if not self.is_state_active(StatePlayer) or not self.attack_selected:
             return frozenset()
-        return self._monsters_in_range()
+        return self._attackable_monsters()
 
-    def _monsters_in_range(self) -> frozenset[tuple[int, int]]:
+    def _attackable_monsters(self) -> frozenset[tuple[int, int]]:
         return frozenset(
             (monster.posx, monster.posy)
             for monster in self.current_map.monsters
-            if monster.hp > 0 and VerifManager.is_in_range(self.player, monster, self.current_map)
+            if monster.hp > 0
+            and self.player.attack_total >= monster.defense
+            and VerifManager.is_in_range(self.player, monster, self.current_map)
         )
 
     @property
@@ -445,8 +448,9 @@ class GameViewModel:
         Handle a grid click during the turn of the player.
 
         A click on the player selects the attack (the monsters in range are shown),
-        a second one cancels it. While it is selected, a click on a monster in range
-        attacks it, and any click ends the selection. Otherwise, a click moves the player.
+        a second one cancels it. While it is selected, a click on a monster of the attack zone
+        (in range, enough attack points) attacks it, and any click ends the selection.
+        Otherwise, a click moves the player.
 
         Args:
             x (int): The column of the clicked tile.
@@ -460,7 +464,7 @@ class GameViewModel:
         if self.attack_selected:
             self.attack_selected = False
             monster_index = self.get_monster_at(x, y)
-            if monster_index is not None and (x, y) in self._monsters_in_range():
+            if monster_index is not None and (x, y) in self._attackable_monsters():
                 self.attack_monster(monster_index)
             return True
         if (x, y) == (self.player.posx, self.player.posy):
