@@ -131,7 +131,7 @@ def test_handle_event_button_click_takes_precedence() -> None:
     view.view_model.end_turn.assert_called_once()
 
 
-def test_handle_event_attacks_monster_when_clicking_monster_tile() -> None:
+def test_handle_event_attacks_monster_when_clicking_the_player_then_the_monster() -> None:
     view, sample_map, _ = create_game_view(StatePlayer)
     _, map_rect = view._get_display_map()
 
@@ -145,11 +145,11 @@ def test_handle_event_attacks_monster_when_clicking_monster_tile() -> None:
     cols, rows = view.view_model.grid_size
     col_w = map_rect.width / cols
     row_h = map_rect.height / rows
-    target_x = int(map_rect.left + 2.5 * col_w)
-    target_y = int(map_rect.top + 2.5 * row_h)
+    player_pos = (int(map_rect.left + 1.5 * col_w), int(map_rect.top + 2.5 * row_h))
+    target_pos = (int(map_rect.left + 2.5 * col_w), int(map_rect.top + 2.5 * row_h))
 
-    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(target_x, target_y))
-    view.handle_event(event)
+    view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=player_pos))
+    view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=target_pos))
 
     assert sample_map.monsters[0].hp == 4
     assert sample_map.players[0].attack_total == 3
