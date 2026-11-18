@@ -4,12 +4,33 @@ stages:
   - build
   - sonar
   - push
+  - deploy
+
+include:
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: postgres-db
+      container_image_path: postgres:16
+      container_http_port: "5432"
+      is_public: false
+      has_persistence: true
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-db
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy-adminer@main
+    inputs:
+      stage: deploy
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-adminer
+
 
 cache:
   key: ${CI_COMMIT_REF_SLUG}
   paths:
     - .cache/pip
-    - venv/
+    - .venv/
 
 .python-job:
   image: python:3.11
@@ -145,7 +166,6 @@ sonarqube-check:
   allow_failure: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == "master"'
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
@@ -163,7 +183,6 @@ sonarqube-vulnerability-report:
   allow_failure: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == "master"'
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
@@ -171,3 +190,26 @@ sonarqube-vulnerability-report:
     expire_in: 1 day
     reports:
       sast: gl-sast-sonar-report.json
+
+
+deploy-db:
+  needs: []
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  
+  variables:
+    CONTAINER_ENV_VAR_POSTGRES_USER: $POSTGRES_USER
+    CONTAINER_ENV_VAR_POSTGRES_PASSWORD: $POSTGRES_PASSWORD
+    CONTAINER_ENV_VAR_POSTGRES_DB: $POSTGRES_DB
+    CONTAINER_ENV_VAR_PGDATA: /data/pgdata
+
+deploy-adminer:
+  needs: []
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
