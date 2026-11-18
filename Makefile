@@ -32,13 +32,6 @@ install-api: $(VENV)/bin/activate
 	@echo "Installation de l'API REST..."
 	$(PIP) install -r ocd_api_rest/requirements.txt pytest httpx2
 
-# Lancement de l'API REST (http://localhost:3000/docs)
-run-api: install-api
-	cd ocd_api_rest && ../$(PYTHON) -m uvicorn main:app --reload --port 3000
-
-# Tests de l'API REST
-test-api: install-api
-	cd ocd_api_rest && ../$(PYTHON) -m pytest tests
 
 # Nettoyage de l'environnement virtuel
 clean:
