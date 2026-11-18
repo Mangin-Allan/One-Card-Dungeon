@@ -171,16 +171,18 @@ class GameViewModel:
         """End the player's turn if currently in StatePlayer."""
         if not self.is_state_active(StatePlayer):
             return False
-        return self.is_state_changed()
-
-    def end_turn_monster(self) -> bool:
-        """End the monster's turn if currently in StatePlayer."""
-        if not self.is_state_active(StateMonster):
-            return False
+        # The monsters attack as soon as the game enters StateMonster, so during this transition.
         hp_before = self.player.hp
         changed = self.is_state_changed()
-        self._play_monster_attack_sound(hp_before)
+        if changed:
+            self._play_monster_attack_sound(hp_before)
         return changed
+
+    def end_turn_monster(self) -> bool:
+        """End the monster's turn if currently in StateMonster."""
+        if not self.is_state_active(StateMonster):
+            return False
+        return self.is_state_changed()
 
     def _play_monster_attack_sound(self, hp_before: int) -> None:
         """Play the hit sound if the player lost hp, the block sound if a monster attacked for nothing."""

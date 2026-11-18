@@ -308,35 +308,45 @@ def test_a_dice_roll_plays_the_dice_sound() -> None:
     audio.play.assert_called_once_with(SoundEffect.DICE)
 
 
-def test_a_monster_hit_plays_the_attack_sound() -> None:
-    gm, vm, audio = build_with_audio(StateMonster)
+def end_turn_with_real_monster_attack(defense: int, next_to_monster: bool = True) -> Mock:
+    """End the player's turn: entering the real StateMonster moves the monster and applies its attack."""
+    gm, vm, audio = build_with_audio(StatePlayer)
     player = gm.map.players[0]
-    player.posx, player.posy = 2, 1
+    player.defense_total = defense
+    gm.map.monsters[0].range = 2  # one orthogonal step
+    if next_to_monster:
+        player.posx, player.posy = 2, 1
+    gm.on_next = lambda: gm.set_state(StateMonster)
 
-    def monster_hits() -> None:
-        player.hp -= 1
-        gm.set_state(StateRollDice)
+    vm.end_turn()
 
-    gm.on_next = monster_hits
-    vm.end_turn_monster()
+    return audio
+
+
+def test_a_monster_hit_plays_the_attack_sound() -> None:
+    audio = end_turn_with_real_monster_attack(defense=1)  # 2 attack // 1 defense = 2 damage
 
     audio.play.assert_called_once_with(SoundEffect.ATTACK)
 
 
 def test_a_monster_attack_without_damage_plays_the_block_sound() -> None:
-    gm, vm, audio = build_with_audio(StateMonster)
-    player = gm.map.players[0]
-    player.posx, player.posy = 2, 1  # next to the monster: it attacks
-    gm.on_next = lambda: gm.set_state(StateRollDice)
-
-    vm.end_turn_monster()
+    audio = end_turn_with_real_monster_attack(defense=5)  # 2 attack // 5 defense = 0 damage
 
     audio.play.assert_called_once_with(SoundEffect.BLOCK)
 
 
 def test_a_monster_out_of_range_plays_nothing() -> None:
-    gm, vm, audio = build_with_audio(StateMonster)
-    gm.on_next = lambda: gm.set_state(StateRollDice)  # player at (0, 0), far from the monster
+    audio = end_turn_with_real_monster_attack(defense=1, next_to_monster=False)
+
+    audio.play.assert_not_called()
+
+
+def test_the_end_of_the_monster_turn_plays_nothing() -> None:
+    gm, vm, audio = build_with_audio(StatePlayer)
+    player = gm.map.players[0]
+    player.posx, player.posy = 2, 1
+    gm.set_state(StateMonster)
+    gm.on_next = lambda: gm.set_state(StateRollDice)
 
     vm.end_turn_monster()
 
