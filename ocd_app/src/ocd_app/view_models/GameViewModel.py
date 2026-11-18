@@ -173,7 +173,10 @@ class GameViewModel:
         Args:
             stats (tuple[int, int, int, int]): What is added to move, attack, defense and range.
         """
-        self.game_manager.execute(RewardStatAction(self.player_index, *stats))
+        move, attack, defense, range_ = stats
+        self.game_manager.execute(
+            RewardStatAction(self.player_index, range=range_, attack=attack, defense=defense, move=move)
+        )
         self.game_manager.next()
 
     def is_state_active(self, state_type: type[AbcState]) -> bool:
