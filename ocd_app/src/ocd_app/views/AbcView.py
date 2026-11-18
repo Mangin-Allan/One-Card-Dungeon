@@ -35,6 +35,8 @@ class AbcView(ABC):
             Redraw and push only some regions.
         update(self, dt_ms: int) -> None:
             Move the animations forward (nothing by default).
+        resize(self, screen: Surface) -> bool:
+            Adapt the view to a screen of another shape (nothing by default).
         handle_event(self, event: Event) -> None:
             Handle a Pygame event.
         draw(self) -> None:

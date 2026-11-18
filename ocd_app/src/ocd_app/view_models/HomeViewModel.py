@@ -36,6 +36,7 @@ class HomeViewModel:
 
     Attributes:
         navigation_manager (NavigationManager | None): Used to open the other screens (None in some tests).
+        session (Session): Who is logged in, and their partner in a party.
         hovered_button (int): The index of the menu button under the mouse, -1 if none.
         profile_hovered (bool): Whether the mouse is on the profile icon.
         message (str): The text shown in the footer.
@@ -43,10 +44,12 @@ class HomeViewModel:
     Methods:
         menu_items (property) -> tuple[HomeMenuItem, ...]:
             The menu items in their display order.
+        profiles (property) -> tuple[str, ...]:
+            The pseudos shown at the top: player 1, and player 2 in a party.
         update_hover(self, button_index: int, profile_hovered: bool) -> None:
             Store what is under the mouse.
-        activate_profile(self) -> None:
-            Click on the profile icon.
+        activate_profile(self) -> HomeAction:
+            Click on the profile icon, which opens the profile popup.
         new_game, load_game, leaderboard, setting, quit (self) -> HomeAction:
             The action of each menu item.
         activate_button(self, index: int) -> HomeAction:

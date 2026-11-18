@@ -1,3 +1,5 @@
+"""The short sounds of the game."""
+
 from enum import Enum
 
 

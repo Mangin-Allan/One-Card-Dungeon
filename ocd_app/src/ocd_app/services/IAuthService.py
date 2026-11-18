@@ -46,8 +46,26 @@ class IAuthService(ABC):
 
     @abstractmethod
     def login(self, pseudo: str, password: str) -> AuthResult:
-        """Check the pseudo and the password of an account, and open the session if OK."""
+        """
+        Check the pseudo and the password of an account, and open the session if OK.
+
+        Args:
+            pseudo (str): The pseudo of the account.
+            password (str): The password typed by the player.
+
+        Returns:
+            AuthResult: OK, or WRONG_CREDENTIALS if the pseudo or the password is wrong.
+        """
 
     @abstractmethod
     def register(self, pseudo: str, password: str) -> AuthResult:
-        """Create an account, and open the session if OK."""
+        """
+        Create an account, and open the session if OK.
+
+        Args:
+            pseudo (str): The pseudo of the new account.
+            password (str): The password of the new account.
+
+        Returns:
+            AuthResult: OK, or PSEUDO_TAKEN if an account already has this pseudo.
+        """

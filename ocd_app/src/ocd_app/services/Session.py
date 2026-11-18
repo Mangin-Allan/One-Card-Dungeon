@@ -1,3 +1,5 @@
+"""Who is playing: the logged player and their partner in a party."""
+
 from dataclasses import dataclass
 
 

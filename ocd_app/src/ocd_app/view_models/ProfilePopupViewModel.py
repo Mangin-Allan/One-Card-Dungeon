@@ -1,4 +1,4 @@
-"""State of the profile popup of the home screen: search a player and invite him in a party."""
+"""State of the profile popup of the home screen: search a player and invite them in a party."""
 
 from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.IPartyService import IPartyService
@@ -42,7 +42,15 @@ class ProfilePopupViewModel:
         self._search()
 
     def type_text(self, text: str) -> bool:
-        """Add text to the search, without control characters, and search again. Returns True if it changed."""
+        """
+        Add text to the search, without control characters, and search again.
+
+        Args:
+            text (str): The typed text.
+
+        Returns:
+            bool: True if the search changed.
+        """
         added = "".join(char for char in text if char.isprintable())
         self.query += added
         self._search()
@@ -58,7 +66,7 @@ class ProfilePopupViewModel:
 
     def invite(self, index: int) -> bool:
         """
-        Invite one of the results. The party is created when he accepts.
+        Invite one of the results. The party is created when they accept.
 
         Args:
             index (int): The index of the player in results.
@@ -75,6 +83,6 @@ class ProfilePopupViewModel:
         return True
 
     def _search(self) -> None:
-        """Search the players matching the query, without the player himself."""
+        """Search the players matching the query, without the logged player."""
         found = self.party_service.search(self.query, exclude=self.session.player)
         self.results = tuple(found[: self.MAX_RESULTS])

@@ -63,7 +63,15 @@ class LoginViewModel:
         return "*" * len(self.password)
 
     def focus(self, field: LoginField) -> bool:
-        """Choose the field that receives the text. Returns True if the focus changed."""
+        """
+        Choose the field that receives the text.
+
+        Args:
+            field (LoginField): The field to focus.
+
+        Returns:
+            bool: True if the focus changed.
+        """
         changed = field is not self.focused
         self.focused = field
         return changed
