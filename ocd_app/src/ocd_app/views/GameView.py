@@ -415,7 +415,7 @@ class GameView(AbcView):
             ])
 
     def _on_end_turn(self) -> None:
-        """End the turn of the player; open the end of level popup if the level is cleared."""
+        """End the turn of the player; open the victory popup after the last level, the end of level popup otherwise."""
         if self.view_model.end_turn():
             self._sync_action_buttons()
             _, map_rect = self._get_display_map()
@@ -426,7 +426,18 @@ class GameView(AbcView):
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
             ])
-            if self.view_model.is_end_level:
+            if self.view_model.is_won:
+                self.draw()
+                self.navigation_manager.goto(
+                    lambda screen, manager: EndGameView(
+                        screen,
+                        manager,
+                        won=True,
+                        level=self.view_model.level,
+                        replay_view=self._replay_view,
+                    )
+                )
+            elif self.view_model.is_end_level:
                 self.draw()
                 current_hp, max_hp = self.view_model.player_hp
                 end_lvl_vm = EndLvlViewModel(

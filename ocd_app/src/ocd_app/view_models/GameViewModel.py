@@ -23,6 +23,7 @@ from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
+from ocd_lib.state.StateWin import StateWin
 
 
 @dataclass(frozen=True)
@@ -53,7 +54,7 @@ class GameViewModel:
     Methods:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):
             What the panels of the screen show.
-        is_game_over, is_end_level (property) -> bool:
+        is_game_over, is_end_level, is_won (property) -> bool:
             Whether the game or the level is over.
         player_hp, player_base_stats (property):
             The hp and the stats without dice, for the end of level rewards.
@@ -145,6 +146,11 @@ class GameViewModel:
     def is_end_level(self) -> bool:
         """Return whether the controller transitioned to StateEndLvl."""
         return self.is_state_active(StateEndLvl)
+
+    @property
+    def is_won(self) -> bool:
+        """Return whether the last level is cleared (StateWin)."""
+        return self.is_state_active(StateWin)
 
     @property
     def player_hp(self) -> tuple[int, int]:

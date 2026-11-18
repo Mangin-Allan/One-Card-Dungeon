@@ -9,6 +9,8 @@ import pytest
 from AppDriver import AppDriver, quit_requested
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.Config import Config
+from ocd_app.services.LibGameManagerService import LibGameManagerService
+from ocd_app.views.EndGameView import EndGameView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.LeaderboardView import LeaderboardView
@@ -16,6 +18,7 @@ from ocd_app.views.NewGameView import NewGameView
 from ocd_app.views.PauseMenuView import PauseMenuView
 from ocd_app.views.SettingsView import SettingsView
 from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
@@ -107,3 +110,26 @@ def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(app: AppDriver
     app.click(save_and_exit.rect.center)
 
     assert len(list(Path(Config.SAVED_GAME_FOLDER).glob("*.json"))) == 1
+
+
+def test_ending_the_turn_on_the_cleared_last_level_shows_the_victory(app: AppDriver) -> None:
+    app.click(home_button(app, 0))
+    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    game = app.view
+    assert isinstance(game, GameView)
+    # The player has just killed the monsters of the last level.
+    game_manager = game.view_model.game_manager
+    assert isinstance(game_manager, LibGameManagerService)
+    board = game_manager.board()
+    board.createMap(len(board.grids) - 1)
+    assert board.current_map is not None
+    for monster in board.current_map.monsters:
+        monster.hp = 0
+    game_manager.manager.state = StatePlayer(board)
+    game.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
+    last_level = app.view
+
+    app.click(last_level.action_buttons[StatePlayer].rect.center)  # type: ignore[attr-defined]
+
+    assert isinstance(app.view, EndGameView)
+    assert app.view.view_model.won

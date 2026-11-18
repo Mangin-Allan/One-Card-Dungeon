@@ -17,6 +17,7 @@ from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
+from ocd_lib.state.StateWin import StateWin
 
 
 def build_sample_map() -> Map:
@@ -369,3 +370,14 @@ def test_a_stat_reward_upgrades_the_chosen_stat(stats, stat_name) -> None:
 
     after = {name: getattr(player, name) for name in before}
     assert after == {name: before[name] + (name == stat_name) for name in before}
+
+
+def test_the_game_is_won_in_state_win() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+    assert not vm.is_won
+
+    gm.set_state(StateWin)
+
+    assert vm.is_won
