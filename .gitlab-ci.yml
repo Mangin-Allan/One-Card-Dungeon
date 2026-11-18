@@ -40,6 +40,7 @@ include:
 
   - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
     inputs:
+      stage: deploy
       container_name: api-rest
       container_image_path: $CI_REGISTRY_IMAGE/ocd_api_rest:$CI_COMMIT_REF_SLUG
       container_http_port: "3000"
@@ -49,6 +50,7 @@ include:
 
   - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
     inputs:
+      stage: deploy
       container_name: api-rest-docs
       container_image_path: $CI_REGISTRY_IMAGE/doc-api-rest:$CI_COMMIT_REF_SLUG
       namespace_name: $KUBE_NAMESPACE
@@ -304,6 +306,7 @@ push-api-rest:
   when: manual
 
 build-documentation:
+  stage: build
   rules: !reference [.api-deploy-rules, rules]
   needs:
     - job: build-api
@@ -311,6 +314,7 @@ build-documentation:
   when: on_success
 
 push-documentation:
+  stage: push
   rules: !reference [.api-deploy-rules, rules]
   needs:
     - job: build-documentation
