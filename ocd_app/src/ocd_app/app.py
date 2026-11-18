@@ -6,6 +6,7 @@ from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Config import Config
 from ocd_app.services.RedrawDebugger import RedrawDebugger
+from ocd_app.services.ResponsiveDisplay import ResponsiveDisplay
 from ocd_app.services.Themes import Theme
 from ocd_app.views.HomeView import HomeView
 
@@ -19,7 +20,7 @@ def main(start_view: ViewFactory = HomeView) -> None:
             view can be given to try it on its own, e.g. the view template.
     """
     pygame.init()
-    screen = pygame.display.set_mode(Config.MIN_WINDOW_SIZE)
+    pygame.display.set_mode(Config.MIN_WINDOW_SIZE, pygame.RESIZABLE)
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
     assets_dir = Path(str(files("ocd_app") / "assets"))
@@ -34,6 +35,12 @@ def main(start_view: ViewFactory = HomeView) -> None:
     redraw_debugger = RedrawDebugger()
     redraw_debugger.install()
 
+    # The views draw on a canvas of the shape of the window, scaled to fill it.
+    # Installed after the debugger, so the debugger sees the regions of the window.
+    display = ResponsiveDisplay(Config.MIN_WINDOW_SIZE)
+    display.install()
+    screen = display.canvas
+
     theme = Theme()  # created after pygame.init(): its fonts need pygame
     navigator = NavigationManager(start_view, screen, theme)
 
@@ -43,7 +50,11 @@ def main(start_view: ViewFactory = HomeView) -> None:
                 running = False
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
                 redraw_debugger.toggle()
+            elif event.type == pygame.WINDOWSIZECHANGED:
+                if display.resize():  # new shape: the view lays out again on the new canvas
+                    navigator.set_screen(display.canvas)
             else:
+                event = display.map_event(event)
                 redraw_debugger.begin_event(event)
                 navigator.current_view.handle_event(event)
                 redraw_debugger.end_event()

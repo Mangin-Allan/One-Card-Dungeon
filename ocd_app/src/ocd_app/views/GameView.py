@@ -52,6 +52,8 @@ class GameView(AbcView):
     ) -> None:
         self.screen = screen
         self._replay_view = replay_view
+        # Last mouse position on the canvas: pygame.mouse gives window pixels, wrong once stretched.
+        self._mouse_pos: tuple[int, int] = (-1, -1)
         self.view_model = GameViewModel(game_manager)
         self.theme: Theme = navigation_manager.theme
         self._monster_image = pygame.transform.scale(
@@ -83,17 +85,35 @@ class GameView(AbcView):
             self.view_model.level,
             self.changed,
         )
+        self._layout()
+        super().__init__(screen, navigation_manager)
+
+    def _layout(self) -> None:
+        """Place what depends on the size of the screen: the buttons, the background and the map."""
         self.action_buttons = self._create_action_buttons()
         self.settings_button = self._create_settings_button()
         self._sync_action_buttons()
-
-        self._background = Surface(screen.get_size())
+        self._background = Surface(self.screen.get_size())
         self._background.fill(self.theme.CHARBON)
         PixelFrame(self._background.get_rect(), self.theme).draw(self._background)
         self._cached_display_map: Surface | None = None
         self._cached_map_rect: pygame.Rect | None = None
 
-        super().__init__(screen, navigation_manager)
+    def resize(self, screen: Surface) -> bool:
+        """
+        Lay out again on a screen of another shape, keeping the game, the dice animation,
+        the dice being assigned and the map (its tiles do not change).
+
+        Args:
+            screen (Surface): The new surface on which the view is displayed.
+
+        Returns:
+            bool: True, the view adapted itself.
+        """
+        self.screen = screen
+        self._layout()
+        self.refresh()
+        return True
 
     def update(self, dt_ms: int) -> None:
         """Advance the dice roll animation and redraw when dice faces change."""
@@ -271,9 +291,8 @@ class GameView(AbcView):
         return SettingsButton(rect, self.theme, "", self._on_settings)
 
     def _sync_action_buttons(self) -> None:
-        mouse_pos = pygame.mouse.get_pos()
         self.settings_button.enabled = self.view_model.can_save
-        self.settings_button.update_hover(mouse_pos)
+        self.settings_button.update_hover(self._mouse_pos)
         is_assign_state = self.view_model.is_state_active(StateAssignDice)
 
         if is_assign_state and self._dice_assignment is None:
@@ -293,7 +312,7 @@ class GameView(AbcView):
                 )
             button.enabled = active
             if button.enabled:
-                button.update_hover(mouse_pos)
+                button.update_hover(self._mouse_pos)
 
     def _on_roll_dice(self) -> None:
         if self.view_model.roll_dice():
@@ -584,6 +603,7 @@ class GameView(AbcView):
 
     def handle_event(self, event: Event) -> None:
         if event.type == pygame.MOUSEMOTION:
+            self._mouse_pos = event.pos
             if self._dragged_die is not None:
                 old_rect = self._die_rect_at(self._drag_pos)
                 self._drag_pos = event.pos

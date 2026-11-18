@@ -1,5 +1,7 @@
 """Pygame surface used to display a complete map."""
 
+from random import Random
+
 import pygame
 from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.TileSurface import TileSurface
@@ -15,8 +17,11 @@ class MapSurface(Surface):
             raise ValueError("A map must contain at least one tile.")
         self.lvl = lvl
         self._map = game_map
+        # Seeded by the level: the same level always gets the same floor variants,
+        # even when the view is created again (resize, pause and resume).
+        rng = Random(lvl)
         self.tile_surfaces = [
-            [TileSurface(tile, lvl) for tile in row] for row in game_map.grid.tiles
+            [TileSurface(tile, lvl, rng) for tile in row] for row in game_map.grid.tiles
         ]
         self.entity_surfaces = [
             *(EntitySurface(entity, changed) for entity in game_map.monsters),

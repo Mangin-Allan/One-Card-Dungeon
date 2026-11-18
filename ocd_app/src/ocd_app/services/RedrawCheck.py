@@ -59,8 +59,8 @@ class UpdateSpy:
         self._original_update = pygame.display.update
         self._original_flip = pygame.display.flip
         # setattr: the replacement does not have the exact overloads of the pygame stubs.
-        setattr(pygame.display, "update", self._update)  # noqa: B010
-        setattr(pygame.display, "flip", self._flip)  # noqa: B010
+        pygame.display.update = self._update
+        pygame.display.flip = self._flip
         return self
 
     def __exit__(
@@ -69,8 +69,8 @@ class UpdateSpy:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        setattr(pygame.display, "update", self._original_update)  # noqa: B010
-        setattr(pygame.display, "flip", self._original_flip)  # noqa: B010
+        pygame.display.update = self._original_update
+        pygame.display.flip = self._original_flip
 
     def _update(self, rectangle: UpdateArgument = None) -> None:
         if rectangle is None:
