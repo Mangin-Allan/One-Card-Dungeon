@@ -1,6 +1,8 @@
 from unittest.mock import Mock
 
 import pytest
+from ocd_app.services.IAuthService import IAuthService
+from ocd_app.services.Session import Session
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.views.LeaderboardView import LeaderboardView
 from ocd_app.views.SettingsView import SettingsView
@@ -24,12 +26,23 @@ def test_update_hover_stores_button_and_profile_state() -> None:
     assert view_model.profile_hovered
 
 
-def test_activate_profile_sets_message() -> None:
+def test_activate_profile_opens_the_profile_popup() -> None:
     view_model = HomeViewModel()
 
-    view_model.activate_profile()
+    assert view_model.activate_profile() is HomeAction.PROFILE
+    assert view_model.message == ""
 
-    assert view_model.message == "PROFILE - COMING SOON"
+
+def test_a_guest_has_a_single_profile() -> None:
+    assert HomeViewModel(session=Session()).profiles == ("GUEST",)
+
+
+def test_a_logged_player_shows_his_pseudo() -> None:
+    assert HomeViewModel(session=Session(player="alice")).profiles == ("alice",)
+
+
+def test_a_party_shows_player_one_and_player_two() -> None:
+    assert HomeViewModel(session=Session(player="alice", partner="bob")).profiles == ("alice", "bob")
 
 
 @pytest.mark.parametrize(
@@ -127,3 +140,7 @@ def test_setting_opens_the_settings_screen() -> None:
 
 def test_the_setting_button_opens_the_settings_screen() -> None:
     assert HomeViewModel().activate_button(3) is HomeAction.SETTING
+
+
+def test_without_session_the_one_of_the_shared_auth_service_is_used() -> None:
+    assert HomeViewModel().session is IAuthService.instance().session
