@@ -76,6 +76,8 @@ class GameView(AbcView):
     DICE_SIZE = 44
     ACTION_BUTTON_SIZE = (240, 48)
     SETTINGS_BUTTON_SIZE = 32
+    VEIL_ALPHA = 90  # opacity of the veils over the tiles (move zone, monsters in range)
+    VEIL_BORDER_ALPHA = 200
 
     def __init__(
         self,
@@ -186,6 +188,7 @@ class GameView(AbcView):
         self.screen.blit(self._background, (0, 0))
         map_surface, map_rect = self._get_display_map()
         self.screen.blit(map_surface, map_rect)
+        self._draw_veil(self.view_model.move_zone, self.theme.VERT_ZONE)
         self._draw_monster_panel()
         self._draw_player_panel()
         self._draw_player_dice()
@@ -410,7 +413,9 @@ class GameView(AbcView):
             self._dice_assignment = None
             self._dragged_die = None
             self._sync_action_buttons()
+            _, map_rect = self._get_display_map()
             self.refresh_rects([
+                map_rect,  # the move zone appears
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateAssignDice].rect,
@@ -649,6 +654,31 @@ class GameView(AbcView):
         self.screen.blit(die_surface, die_surface.get_rect(center=self._drag_pos))
 
     # --- Grid & Events (including Drag & Drop) -------------------------------
+
+    def _tile_rect(self, column: int, row: int) -> pygame.Rect:
+        """The rectangle of a tile on the screen, the inverse of get_tile_at."""
+        _, map_rect = self._get_display_map()
+        cols, rows = self.view_model.grid_size
+        left = map_rect.left + round(column * map_rect.width / cols)
+        top = map_rect.top + round(row * map_rect.height / rows)
+        right = map_rect.left + round((column + 1) * map_rect.width / cols)
+        bottom = map_rect.top + round((row + 1) * map_rect.height / rows)
+        return pygame.Rect(left, top, right - left, bottom - top)
+
+    def _draw_veil(self, tiles: frozenset[tuple[int, int]], color: tuple[int, int, int]) -> None:
+        """
+        Draw a see-through veil of a color over some tiles of the map.
+
+        Args:
+            tiles (frozenset[tuple[int, int]]): The (column, row) of the tiles.
+            color (tuple[int, int, int]): The color of the veil.
+        """
+        for column, row in tiles:
+            rect = self._tile_rect(column, row)
+            veil = Surface(rect.size, pygame.SRCALPHA)
+            veil.fill((*color, self.VEIL_ALPHA))
+            pygame.draw.rect(veil, (*color, self.VEIL_BORDER_ALPHA), veil.get_rect(), 1)
+            self.screen.blit(veil, rect)
 
     def get_tile_at(self, pos: tuple[int, int]) -> tuple[int, int] | None:
         """Convert a screen coordinate to grid tile coordinates (x, y), if inside the map."""

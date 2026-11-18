@@ -16,6 +16,7 @@ from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.MonsterManager import MonsterManager
+from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
@@ -55,6 +56,8 @@ class GameViewModel:
     Methods:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):
             What the panels of the screen show.
+        move_zone (property) -> frozenset[tuple[int, int]]:
+            The tiles the player can move to now.
         is_game_over, is_end_level, is_won (property) -> bool:
             Whether the game or the level is over.
         open_victory(self) -> None:
@@ -154,6 +157,13 @@ class GameViewModel:
     def is_game_over(self) -> bool:
         """Return whether the game has reached StateGameOver."""
         return self.is_state_active(StateGameOver)
+
+    @property
+    def move_zone(self) -> frozenset[tuple[int, int]]:
+        """The tiles the player can move to now: during their turn, within their move points."""
+        if not self.is_state_active(StatePlayer):
+            return frozenset()
+        return frozenset(VerifManager.reachable_tiles(self.player, self.current_map))
 
     @property
     def is_end_level(self) -> bool:
