@@ -100,16 +100,16 @@ class RedrawDebugger:
         self._original_update = pygame.display.update
         self._original_flip = pygame.display.flip
         # setattr: the wrappers do not have the exact overloads of the pygame stubs.
-        setattr(pygame.display, "update", self._update)  # noqa: B010
-        setattr(pygame.display, "flip", self._flip)  # noqa: B010
+        pygame.display.update = self._update
+        pygame.display.flip = self._flip
         self._installed = True
 
     def uninstall(self) -> None:
         """Restore the original pygame display functions."""
         if not self._installed:
             return
-        setattr(pygame.display, "update", self._original_update)  # noqa: B010
-        setattr(pygame.display, "flip", self._original_flip)  # noqa: B010
+        pygame.display.update = self._original_update
+        pygame.display.flip = self._original_flip
         self._installed = False
 
     def toggle(self) -> None:
