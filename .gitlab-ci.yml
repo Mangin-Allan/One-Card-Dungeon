@@ -56,6 +56,26 @@ include:
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
       job_name: deploy-doc
+
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/docker-build@main
+    inputs:
+      dockerfile_relative_path: /ocd_storage/Dockerfile
+      dockerfile_context_path: ${CI_PROJECT_DIR}/ocd_storage/
+      destination_image_name: $CI_REGISTRY_IMAGE/ocd_storage
+      stage: push
+      job_name: push-storage
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: storage
+      container_image_path: $CI_REGISTRY_IMAGE/ocd_storage:$CI_COMMIT_REF_SLUG
+      container_http_port: "8333"
+      is_public: false
+      has_persistence: true
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-storage
 cache:
   key: ${CI_COMMIT_REF_SLUG}
   paths:
@@ -348,3 +368,23 @@ deploy-doc:
     - job: push-documentation
       artifacts: false
   when: on_success
+
+push-storage:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs: []
+  when: manual
+
+deploy-storage:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-storage
+      artifacts: false
+  variables:
+    CONTAINER_ENV_VAR_AWS_ACCESS_KEY_ID: $S3_ACCESS_KEY
+    CONTAINER_ENV_VAR_AWS_SECRET_ACCESS_KEY: $S3_SECRET_KEY
