@@ -25,7 +25,37 @@ include:
       namespace_token: $KUBE_TOKEN
       job_name: deploy-adminer
 
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/docker-build@main
+    inputs:
+      dockerfile_relative_path: /ocd_api_rest/Dockerfile
+      dockerfile_context_path: ${CI_PROJECT_DIR}/ocd_api_rest/
+      destination_image_name: $CI_REGISTRY_IMAGE/ocd_api_rest
+      stage: push
+      job_name: push-api-rest
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/documentation-build@main
+    inputs:
+      doc_type: SWAGGER
+      swagger_json_path: docs/openapi.json
+      destination_image_name: $CI_REGISTRY_IMAGE/doc-api-rest
 
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: api-rest
+      container_image_path: $CI_REGISTRY_IMAGE/ocd_api_rest:$CI_COMMIT_REF_SLUG
+      container_http_port: "3000"
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-api-rest
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: api-rest-docs
+      container_image_path: $CI_REGISTRY_IMAGE/doc-api-rest:$CI_COMMIT_REF_SLUG
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-doc
 cache:
   key: ${CI_COMMIT_REF_SLUG}
   paths:
@@ -213,3 +243,108 @@ deploy-adminer:
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+
+.api-job:
+  image: python:3.11
+  before_script:
+    - python -m venv .venv
+    - source .venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r ocd_api_rest/requirements.txt
+
+ocd_api_rest_fast_lint:
+  extends:
+    - .api-job
+    - .lint-rules
+  stage: lint
+  script:
+    - pip install ruff pyright pytest httpx2
+    - ruff check ocd_api_rest/
+    - pyright --warnings -p ocd_api_rest/pyproject.toml
+  allow_failure: false
+
+ocd_api_rest_run_tests:
+  extends: .api-job
+  stage: test
+  script:
+    - pip install pytest pytest-cov httpx2
+    - cd ocd_api_rest/
+    - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_api_rest/coverage.xml
+    paths:
+      - ocd_api_rest/coverage.xml
+    expire_in: 30 days
+  needs:
+    - job: ocd_api_rest_fast_lint
+      artifacts: false
+
+build_api:
+  extends: .api-job
+  stage: build
+  needs: []
+  variables:
+    API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
+  script:
+    - mkdir -p docs
+    - cd ocd_api_rest/
+    - python -c "import json; from main import app; json.dump(app.openapi(), open('../docs/openapi.json', 'w'), indent=2)"
+  artifacts:
+    paths:
+      - docs/openapi.json
+    expire_in: 30 days
+
+push-api-rest:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs: []
+  when: manual
+
+build-documentation:
+  stage: build
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: build_api
+      artifacts: true
+  when: on_success
+
+push-documentation:
+  stage: push
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: build-documentation
+    - job: build_api
+      artifacts: true
+  when: on_success
+
+deploy-api-rest:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-api-rest
+      artifacts: false
+  variables:
+    CONTAINER_ENV_VAR_DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-db:5432/${POSTGRES_DB}"
+
+deploy-doc:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-documentation
+      artifacts: false
+  when: on_success

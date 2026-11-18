@@ -1,0 +1,6 @@
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["."]
+extraPaths = ["."]
+venvPath = ".."
+venv = ".venv"
