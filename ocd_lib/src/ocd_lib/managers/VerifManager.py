@@ -22,6 +22,8 @@ class VerifManager(BaseModel):
             Check if the second entity is in range and in line of sight of the first one.
         is_valid_movement(entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
             Check if an entity can move to the given tile.
+        reachable_tiles(player: AbcPlayer, map: Map) -> dict[tuple[int, int], int]:
+            The tiles the player can move to now, with the cost of the cheapest path.
         more_close_player(entity: AbcEntity, map: Map) -> int:
             Find the index of the player closest to the entity.
         more_close_attackable_player(entity: AbcEntity, map: Map) -> int:
@@ -127,6 +129,8 @@ class VerifManager(BaseModel):
         """
         Check if an entity is allowed to move to the tile (new_x, new_y).
         The tile must be in the grid, in the move range, walkable and free.
+        For a player (without max_distance), the move range is the cost of the cheapest path,
+        around the walls and the other entities (see reachable_tiles).
 
         Args:
             entity (AbcEntity): The entity that wants to move.
@@ -143,6 +147,10 @@ class VerifManager(BaseModel):
         # --- 1. Sécurité : Vérification du respect des limites de la grille ---
         if not (0 <= new_x < len(tiles[0]) and 0 <= new_y < len(tiles)):
             return False
+
+        # Le joueur suit le chemin le moins cher : il ne traverse ni les murs ni les monstres
+        if isinstance(entity, AbcPlayer) and max_distance is None:
+            return (new_x, new_y) in VerifManager.reachable_tiles(entity, map)
 
         # --- 2. Calcul du coût de déplacement vers la cible ---
         delta_x = abs(new_x - entity.posx)
@@ -165,8 +173,29 @@ class VerifManager(BaseModel):
         )
 
     @staticmethod
+    def reachable_tiles(player: AbcPlayer, map: Map) -> dict[tuple[int, int], int]:
+        """
+        Find the tiles the player can move to now, with the cost of the cheapest path to each one.
+        The path goes around the walls (a diagonal step may cut the corner of a wall)
+        and can't go through a monster or another player.
+
+        Args:
+            player (AbcPlayer): The player who moves.
+            map (Map): The map on which the player is.
+
+        Returns:
+            dict[tuple[int, int], int]: The cost of each (x, y) tile reachable with the move points
+                of the player, without the tile where the player stands.
+        """
+        occupied = {(monster.posx, monster.posy) for monster in map.monsters} | {
+            (other.posx, other.posy) for other in map.players if other is not player
+        }
+        costs = VerifManager._get_shortest_paths(player.posx, player.posy, map, occupied)
+        return {tile: cost for tile, cost in costs.items() if 0 < cost <= player.move_total}
+
+    @staticmethod
     def _get_shortest_paths(
-        start_x: int, start_y: int, map: Map
+        start_x: int, start_y: int, map: Map, blocked: set[tuple[int, int]] | None = None
     ) -> dict[tuple[int, int], int]:
         """
         Compute the minimal move cost from (start_x, start_y) to every reachable tile
@@ -179,6 +208,8 @@ class VerifManager(BaseModel):
             start_x (int): The x position of the start.
             start_y (int): The y position of the start.
             map (Map): The map on which to compute the paths.
+            blocked (set[tuple[int, int]] | None): Walkable tiles that can't be crossed nor reached
+                (the tiles taken by other entities), None for none.
 
         Returns:
             dict[tuple[int, int], int]: The minimal cost to reach each (x, y) tile.
@@ -218,7 +249,12 @@ class VerifManager(BaseModel):
                 nx, ny = x + dx, y + dy
 
                 # Contrôle que le voisin est dans la carte et traversable
-                if 0 <= nx < width and 0 <= ny < height and tiles[ny][nx].walkable:
+                if (
+                    0 <= nx < width
+                    and 0 <= ny < height
+                    and tiles[ny][nx].walkable
+                    and (blocked is None or (nx, ny) not in blocked)
+                ):
                     new_cost = current_cost + move_cost
 
                     # Mise à jour si un chemin plus économique est découvert

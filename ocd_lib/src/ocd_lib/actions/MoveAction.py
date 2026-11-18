@@ -38,6 +38,7 @@ class MoveAction(IPlayerAction):
     def execute(self, map: Map) -> None:
         """
         Apply the movement to the map or raise the first validation error.
+        The player pays the cost of the cheapest path to the tile, around the walls and the entities.
 
         Args:
             map (Map): The map on which to apply the modifications.
@@ -48,12 +49,9 @@ class MoveAction(IPlayerAction):
 
         player = map.players[self.player]
 
-        if not VerifManager.is_valid_movement(player, self.new_x, self.new_y, map):
+        cost = VerifManager.reachable_tiles(player, map).get((self.new_x, self.new_y))
+        if cost is None:
             raise MoveNotValid(self.player, self.new_x, self.new_y)
-
-        delta_x = abs(self.new_x - player.posx)
-        delta_y = abs(self.new_y - player.posy)
-        cost = min(delta_x, delta_y) * 3 + abs(delta_x - delta_y) * 2
 
         player.posx = self.new_x
         player.posy = self.new_y
