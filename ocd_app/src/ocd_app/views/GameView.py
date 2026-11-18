@@ -56,6 +56,8 @@ class GameView(AbcView):
     Methods:
         update(self, dt_ms: int) -> None:
             Move the dice roll animation forward.
+        resize(self, screen: Surface) -> bool:
+            Lay out again on a screen of another shape, keeping the game.
         draw(self) -> None:
             Draw the whole screen.
         get_tile_at(self, pos: tuple[int, int]) -> tuple[int, int] | None:

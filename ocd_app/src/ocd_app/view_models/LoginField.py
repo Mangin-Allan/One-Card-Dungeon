@@ -1,3 +1,5 @@
+"""The text fields of the login screen."""
+
 from enum import Enum
 
 

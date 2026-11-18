@@ -1,3 +1,5 @@
+"""What the login screen does with the pseudo and the password."""
+
 from enum import Enum
 
 

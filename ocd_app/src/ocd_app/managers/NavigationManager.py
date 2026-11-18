@@ -26,6 +26,8 @@ class NavigationManager:
     Methods:
         goto(self, view: ViewFactory) -> None:
             Replace the active view.
+        set_screen(self, screen: Surface) -> None:
+            Use a new screen when the window changed shape.
     """
     
     current_view: AbcView

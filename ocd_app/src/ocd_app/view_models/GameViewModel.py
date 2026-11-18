@@ -48,6 +48,7 @@ class GameViewModel:
         monster (Monster): The monster shown in the monster panel.
         player (AbcPlayer): The player played on this screen.
         player_index (int): The index of this player in the map.
+        audio (AudioManager): The sounds played by the actions.
 
     Methods:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):

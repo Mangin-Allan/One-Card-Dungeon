@@ -1,3 +1,5 @@
+"""The possible answers to a login or a registration."""
+
 from enum import Enum
 
 
