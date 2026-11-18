@@ -3,7 +3,7 @@ VENV = .venv
 PYTHON = $(VENV)/bin/python
 PIP = $(VENV)/bin/pip
 
-.PHONY: all setup install-library install-api run-api test-api clean
+.PHONY: all setup install-library install-api clean
 
 # Règle par défaut
 all: setup
