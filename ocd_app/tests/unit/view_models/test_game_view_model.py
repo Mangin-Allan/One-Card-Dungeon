@@ -351,3 +351,21 @@ def test_the_end_of_the_monster_turn_plays_nothing() -> None:
     vm.end_turn_monster()
 
     audio.play.assert_not_called()
+
+
+# --- end of level reward ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("stats", "stat_name"),
+    [((1, 0, 0, 0), "move"), ((0, 1, 0, 0), "attack"), ((0, 0, 1, 0), "defense"), ((0, 0, 0, 1), "range")],
+)
+def test_a_stat_reward_upgrades_the_chosen_stat(stats, stat_name) -> None:
+    gm = build_game_manager()
+    player = gm.map.players[0]
+    before = {name: getattr(player, name) for name in ("move", "attack", "defense", "range")}
+
+    GameViewModel(gm).upgrade_player_stat(stats)
+
+    after = {name: getattr(player, name) for name in before}
+    assert after == {name: before[name] + (name == stat_name) for name in before}
