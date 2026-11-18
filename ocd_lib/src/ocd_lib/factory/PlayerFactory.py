@@ -20,6 +20,10 @@ class PlayerFactory:
     }
 
     @classmethod
+    def available_types(cls) -> list[str] :
+        return list(cls._player_types.keys())
+
+    @classmethod
     def create(cls, data: object) -> AbcPlayer:
         if not isinstance(data, dict):
             raise TypeError("Each player must be represented by a JSON object.")

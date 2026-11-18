@@ -2,10 +2,12 @@
 
 import pygame
 from ocd_app.components.Button import Button
+from ocd_app.components.InvitePopup import InvitePopup
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.ProfilePopup import ProfilePopup
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
@@ -42,25 +44,23 @@ class HomeView(AbcView):
     PROFILE_GAP: int = 80  # between the centers of the two profile icons
     NAME_LENGTH: int = 8  # characters of a pseudo shown under its icon
 
-    def __init__(self, screen: Surface, navigation_manager : NavigationManager) -> None:
-        """
-        Create the menu, load the sword image, then draw it.
-
-        Args:
-            screen (Surface): The surface on which the view is displayed.
-            navigation_manager (NavigationManager): The manager used to change view.
-        """
+    def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         self.view_model = HomeViewModel(navigation_manager)
         self._profile_center = (0, 0)
         self._profile_centers: list[tuple[int, int]] = []
         self._profile_radius = 22
         self._popup: ProfilePopup | None = None
+        self._invite_popup: InvitePopup | None = None
         self._title_font: Font
         self._body_font: Font
         self._small_font: Font
         self._name_font: Font
         self._buttons: list[Button] = []
         self.theme: Theme = navigation_manager.theme
+
+        # Initialise la connexion au lobby dès l'arrivée sur l'accueil si connecté
+        if self.view_model.session.player:
+            IPartyService.instance()
 
         raw_sword = AssetManager.instance().get("attack")
         if raw_sword is None:
@@ -90,7 +90,6 @@ class HomeView(AbcView):
         self.screen.blit(font.render(text, False, color), position)
 
     def _draw_blood_splatter(self, button_rect: Rect) -> None:
-        """Draw fixed pixel-like blood drops around the hovered quit button."""
         blood = self.theme.ROUGE_HORREUR_CLAIR
         dark_blood = self.theme.ROUGE_HORREUR
         left, top, right, bottom = button_rect.left, button_rect.top, button_rect.right, button_rect.bottom
@@ -119,12 +118,6 @@ class HomeView(AbcView):
         )
 
     def _draw_hover_swords(self, button_rect: Rect) -> None:
-        """
-        Draw a sword on each side of a hovered button.
-
-        Args:
-            button_rect (Rect): The region of the button.
-        """
         sword_y = button_rect.centery - self._sword_asset.get_height() // 2
         left_sword = Rect(
             button_rect.left - self._sword_asset.get_width() - 12,
@@ -202,11 +195,13 @@ class HomeView(AbcView):
         if self.view_model.message:
             message = self._small_font.render(self.view_model.message, False, self.theme.CUIVRE_TEXTE)
             self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
+
         if self._popup is not None:
             self._popup.draw(self.screen)
+        if self._invite_popup is not None:
+            self._invite_popup.draw(self.screen)
 
     def _draw_profiles(self, width: int, margin: int) -> None:
-        """Draw one profile icon per player of the party, the pseudo under each one."""
         profiles = self.view_model.profiles
         right_center = (width - margin - 48, margin + 42)
         self._profile_centers = [
@@ -227,32 +222,26 @@ class HomeView(AbcView):
 
     @property
     def buttons(self) -> list[Button]:
-        """The menu buttons, as placed by the last draw."""
         return self._buttons
 
     @property
     def profile_center(self) -> tuple[int, int]:
-        """The center of the profile icon, as placed by the last draw."""
         return self._profile_center
 
     # --- dirty regions -------------------------------------------------------
 
     def _button_area(self, index: int) -> Rect | None:
-        """Return the region of a button, with the hover decorations (swords, blood) around it."""
         if not 0 <= index < len(self._buttons):
             return None
         sword_reach = self._sword_asset.get_width() + 12
-        # Blood drops go up to 12 px above and 13 px below the button, swords on the sides.
         return self._buttons[index].rect.inflate(2 * sword_reach + 4, 2 * 14)
 
     def _profile_area(self) -> Rect:
-        """Return the region of the profile icons and their pseudos, wide enough for the two players."""
         width = self.screen.get_width()
         left = width - 48 - self.PROFILE_GAP - self.PROFILE_GAP // 2 - self._profile_radius
         return Rect(left, 0, width - left, 42 + self._profile_radius + 4 + 2 * self.theme.GRID + 4)
 
     def _profile_hit(self, position: tuple[int, int]) -> bool:
-        """Tell whether a position is on one of the profile icons."""
         x, y = position
         return any(
             (x - center_x) ** 2 + (y - center_y) ** 2 <= self._profile_radius**2
@@ -260,23 +249,19 @@ class HomeView(AbcView):
         )
 
     def _footer_area(self) -> Rect:
-        """Return the footer line, where the message is shown."""
         width, height = self.screen.get_size()
         return Rect(0, height - 34, width, 24)
 
-    # --- events ----------------------------------------------------------------
+    # --- events & update -----------------------------------------------------
 
     def handle_event(self, event: Event) -> None:
-        """
-        Handle the hover and the clicks of the menu and the profile; Escape closes the game.
-        While the profile popup is open, it receives every event.
-
-        Args:
-            event (Event): The Pygame event to process.
-        """
+        if self._invite_popup is not None:
+            self._handle_invite_popup_event(self._invite_popup, event)
+            return
         if self._popup is not None:
             self._handle_popup_event(self._popup, event)
             return
+
         if event.type == pygame.MOUSEMOTION:
             profile_hovered = self._profile_hit(event.pos)
             hovered_button = next(
@@ -286,7 +271,7 @@ class HomeView(AbcView):
             previous_button = self.view_model.hovered_button
             previous_profile = self.view_model.profile_hovered
             if hovered_button == previous_button and profile_hovered == previous_profile:
-                return  # nothing visible changed
+                return
             self.view_model.update_hover(hovered_button, profile_hovered)
             dirty: list[Rect] = []
             if hovered_button != previous_button:
@@ -306,13 +291,58 @@ class HomeView(AbcView):
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             pygame.event.post(pygame.event.Event(pygame.QUIT))
 
-    # --- profile popup ---------------------------------------------------------------
+    def update(self, dt_ms: int) -> None:
+        """Traite les notifications réseau reçues en arrière-plan (invitations et mises à jour de groupe)."""
+        if not self.view_model.session.player:
+            return
+
+        service = IPartyService.instance()
+        dirty: list[Rect] = []
+
+        # 1. Réception d'une invitation chez le Joueur 2 -> ouvre InvitePopup
+        pending = getattr(service, "pending_invites", None)
+        if pending and self._invite_popup is None and self._popup is None:
+            invite_data = pending.pop(0)
+            self._invite_popup = InvitePopup(self.screen.get_rect().center, self.theme, invite_data)
+            dirty.append(self._invite_popup.rect)
+
+        # 2. Suivi de la réponse chez le Joueur 1 -> met à jour ou ferme ProfilePopup
+        if self._popup is not None:
+            dirty.extend(self._popup.update())
+            if self._popup.closed:
+                dirty.extend([self._popup.rect, self._profile_area()])
+                self._popup = None
+
+        # 3. Synchronise le partenaire dans Session dès que le groupe est mis à jour
+        party = getattr(service, "party", {})
+        members = party.get("members", [])
+        me = self.view_model.session.player
+        partners = [m for m in members if m != me]
+        new_partner = partners[0] if partners else None
+        if self.view_model.session.partner != new_partner:
+            self.view_model.session.partner = new_partner
+            dirty.append(self._profile_area())
+
+        if dirty:
+            self.refresh_rects(dirty)
+
+        # 4. Téléporte l'invité sur l'écran de configuration dès que le chef ouvre New Game / Load Game
+        if party.get("in_setup") and party.get("leader") != me:
+            mode = party.get("launch_mode")
+            if mode == "newGame":
+                from ocd_app.views.NewGameView import NewGameView
+                self.navigation_manager.goto(lambda screen, mgr: NewGameView(screen, mgr, player_count=2))
+                return
+            elif mode == "load":
+                from ocd_app.views.LoadGameView import LoadGameView
+                self.navigation_manager.goto(LoadGameView)
+                return
+
+    # --- popups --------------------------------------------------------------
 
     def _open_popup(self) -> None:
-        """Open the profile popup over the menu."""
         view_model = ProfilePopupViewModel(session=self.view_model.session)
         self._popup = ProfilePopup(self.screen.get_rect().center, self.theme, view_model)
-        # The mouse now belongs to the popup: nothing of the menu stays hovered.
         previous_button = self.view_model.hovered_button
         self.view_model.update_hover(-1, False)
         dirty = [self._popup.rect, self._profile_area()]
@@ -322,27 +352,25 @@ class HomeView(AbcView):
         self.refresh_rects(dirty)
 
     def _handle_popup_event(self, popup: ProfilePopup, event: Event) -> None:
-        """Give the event to the popup; on close, redraw the menu under it and the profiles (the party may have changed)."""
         dirty = popup.handle_event(event)
         if popup.closed:
             self._popup = None
             dirty = [popup.rect, self._profile_area()]
         self.refresh_rects(dirty)
 
-    def _activate_button(self, index: int) -> None:
-        """
-        Run the action of a menu button.
+    def _handle_invite_popup_event(self, popup: InvitePopup, event: Event) -> None:
+        dirty = popup.handle_event(event)
+        if popup.closed:
+            self._invite_popup = None
+            dirty = [popup.rect, self._profile_area()]
+        self.refresh_rects(dirty)
 
-        Args:
-            index (int): The index of the button.
-        """
+    def _activate_button(self, index: int) -> None:
         if index < 0:
             return
         action = self.view_model.activate_button(index)
         if action is HomeAction.QUIT:
             pygame.event.post(pygame.event.Event(pygame.QUIT))
             return
-        # Menu actions only change the footer message for now. A navigation to
-        # another view redraws the whole screen by itself.
         if self.navigation_manager.current_view is self:
             self.refresh_rects([self._footer_area()])

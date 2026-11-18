@@ -179,6 +179,18 @@ class GameView(AbcView):
         Args:
             dt_ms (int): The time since the last frame, in milliseconds.
         """
+        # 1. Réagit aux mises à jour reçues du serveur en multijoueur
+        gm = self.view_model.game_manager
+        if hasattr(gm, "consume_dirty") and gm.consume_dirty():
+            if self.view_model.is_state_active(StateAssignDice) and self._dice_animation is None and self._dice_assignment is None:
+                self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
+                self._dice_assignment = DiceAssignmentViewModel(self.view_model.player_dice)
+            self._sync_action_buttons()
+            # Force _get_display_map() à appeler self.map.draw_changed()
+            self.changed.extend(self.map.draw_changed())
+            self.refresh()
+
+        # 2. Animation des dés existante
         if self._dice_animation is None:
             return
         changed_dice = self._dice_animation.advance(dt_ms)

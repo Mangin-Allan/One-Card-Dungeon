@@ -1,0 +1,80 @@
+import pygame
+from pygame import Rect, Surface
+from pygame.event import Event
+
+from ocd_app.components.Button import Button
+from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.services.IPartyService import IPartyService
+from ocd_app.services.Themes import Color, Theme
+
+
+class InvitePopup:
+    """Popup affichée chez le joueur invité lorsqu'une demande de groupe arrive."""
+
+    WIDTH: int = 380
+    HEIGHT: int = 190
+
+    def __init__(self, center: tuple[int, int], theme: Theme, invite_data: dict) -> None:
+        self.theme = theme
+        self.invite_id: str = invite_data["invite_id"]
+        self.sender: str = invite_data["from"]
+        self.closed = False
+
+        self.rect = Rect(0, 0, self.WIDTH, self.HEIGHT)
+        self.rect.center = center
+        grid = theme.GRID
+        inner = self.rect.inflate(-4 * grid, -4 * grid)
+
+        btn_width = (inner.width - 2 * grid) // 2
+        btn_y = inner.bottom - theme.BUTTON_HEIGHT
+
+        self.accept_button = Button(
+            Rect(inner.left, btn_y, btn_width, theme.BUTTON_HEIGHT),
+            theme,
+            "ACCEPT",
+            self._accept,
+            primary=True,
+        )
+        self.decline_button = Button(
+            Rect(inner.right - btn_width, btn_y, btn_width, theme.BUTTON_HEIGHT),
+            theme,
+            "DECLINE",
+            self._decline,
+        )
+
+    def handle_event(self, event: Event) -> list[Rect]:
+        buttons = [self.accept_button, self.decline_button]
+        if event.type == pygame.MOUSEMOTION:
+            return [b.rect for b in buttons if b.update_hover(event.pos)]
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for b in buttons:
+                if b.click(event.pos):
+                    return [self.rect]
+        return []
+
+    def _accept(self) -> None:
+        service = IPartyService.instance()
+        if hasattr(service, "accept_invite"):
+            service.accept_invite(self.invite_id)
+        self.closed = True
+
+    def _decline(self) -> None:
+        service = IPartyService.instance()
+        if hasattr(service, "decline_invite"):
+            service.decline_invite(self.invite_id)
+        self.closed = True
+
+    def draw(self, surface: Surface) -> None:
+        theme = self.theme
+        PixelFrame(self.rect, theme, theme.FER_NOIR, theme.CUIVRE_CLAIR).draw(surface)
+        title = self._render("PARTY INVITE", theme.GRID * 3, theme.CUIVRE_TEXTE)
+        surface.blit(title, title.get_rect(midtop=(self.rect.centerx, self.rect.top + 2 * theme.GRID)))
+
+        msg = self._render(f"{self.sender.upper()} INVITES YOU", theme.GRID * 2, theme.OS_CLAIR)
+        surface.blit(msg, msg.get_rect(center=(self.rect.centerx, self.rect.centery - theme.GRID)))
+
+        self.accept_button.draw(surface)
+        self.decline_button.draw(surface)
+
+    def _render(self, text: str, size: int, color: Color) -> Surface:
+        return self.theme.get_font(size).render(text, True, color)

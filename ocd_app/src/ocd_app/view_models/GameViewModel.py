@@ -171,7 +171,7 @@ class GameViewModel:
     def move_zone(self) -> frozenset[tuple[int, int]]:
         """The tiles the player can move to now: during their turn, within their move points,
         unless the zones are hidden."""
-        if not self.is_state_active(StatePlayer) or self.zones_hidden:
+        if not self.is_state_active(StatePlayer) or self.zones_hidden or not self.is_my_action_turn():
             return frozenset()
         return frozenset(VerifManager.reachable_tiles(self.player, self.current_map))
 
@@ -179,7 +179,7 @@ class GameViewModel:
     def attack_zone(self) -> frozenset[tuple[int, int]]:
         """The tiles of the monsters the player can attack now (alive, in range and enough attack
         points for their defense), unless the zones are hidden."""
-        if not self.is_state_active(StatePlayer) or self.zones_hidden:
+        if not self.is_state_active(StatePlayer) or self.zones_hidden or not self.is_my_action_turn():
             return frozenset()
         return self._attackable_monsters()
 
@@ -225,6 +225,26 @@ class GameViewModel:
             ("defense", self.player.defense, "defense"),
             ("range", self.player.range, "range"),
         )
+
+    def is_my_action_turn(self) -> bool:
+        """True si c'est au joueur local de se déplacer/attaquer (toujours True en solo)."""
+        if not hasattr(self.game_manager, "active_player_index"):
+            return True
+        return self.game_manager.active_player_index == self.player_index
+
+    @property
+    def my_dice_phase(self) -> str | None:
+        """En multijoueur pendant la phase de dés : 'ROLL', 'ASSIGN' ou 'WAITING'."""
+        gm = self.game_manager
+        if not hasattr(gm, "rolled_players"):
+            return None
+        if not (self.is_state_active(StateRollDice) or self.is_state_active(StateAssignDice)):
+            return None
+        if self.player_index not in gm.rolled_players:
+            return "ROLL"
+        if self.player_index not in gm.assigned_players:
+            return "ASSIGN"
+        return "WAITING"
 
     def heal_player(self) -> None:
         """Execute the heal reward action in StateEndLvl and advance state."""

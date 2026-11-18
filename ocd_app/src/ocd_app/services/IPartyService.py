@@ -3,6 +3,8 @@
 from abc import ABC, abstractmethod
 from typing import ClassVar
 
+from ocd_app.services.IAuthService import IAuthService
+
 
 class IPartyService(ABC):
     """
@@ -28,24 +30,11 @@ class IPartyService(ABC):
             IPartyService: The shared service.
         """
         if IPartyService._instance is None:
-            # the fake service until the API exists
-            from ocd_app.services.FakePartyService import FakePartyService
+            from ocd_app.services.ApiPartyService import ApiPartyService
 
-            IPartyService._instance = FakePartyService()
+            pseudo = IAuthService.instance().session.player or "GUEST"
+            IPartyService._instance = ApiPartyService(pseudo)
         return IPartyService._instance
-
-    @abstractmethod
-    def search(self, text: str, exclude: str | None) -> list[str]:
-        """
-        Find the players whose pseudo contains the text (case ignored).
-
-        Args:
-            text (str): The text searched in the pseudos, empty to list every player.
-            exclude (str | None): A pseudo left out of the results (the player who searches), or None.
-
-        Returns:
-            list[str]: The pseudos found.
-        """
 
     @abstractmethod
     def invite(self, sender: str, receiver: str) -> bool:
