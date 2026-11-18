@@ -2,7 +2,9 @@ from ctypes import ArgumentError
 from dataclasses import dataclass
 from pathlib import Path
 
+from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.services.SoundEffect import SoundEffect
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
@@ -10,6 +12,7 @@ from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.interfaces.IActionError import IActionError
+from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
@@ -31,8 +34,9 @@ class MonsterStat:
 
 class GameViewModel:
 
-    def __init__(self, game_manager: IGameManagerService) -> None:
+    def __init__(self, game_manager: IGameManagerService, audio: AudioManager | None = None) -> None:
         self.game_manager = game_manager
+        self.audio = AudioManager.instance() if audio is None else audio
         game_map = game_manager.board().current_map
         level = game_manager.board().current_map_index
         if game_map is None or level is None:
@@ -150,6 +154,7 @@ class GameViewModel:
             return False
         previous_state = self.game_manager.state()
         self.game_manager.execute(RollDiceAction(self.player_index))
+        self.audio.play(SoundEffect.DICE)
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
 
@@ -166,13 +171,31 @@ class GameViewModel:
         """End the player's turn if currently in StatePlayer."""
         if not self.is_state_active(StatePlayer):
             return False
-        return self.is_state_changed()
+        # The monsters attack as soon as the game enters StateMonster, so during this transition.
+        hp_before = self.player.hp
+        changed = self.is_state_changed()
+        if changed:
+            self._play_monster_attack_sound(hp_before)
+        return changed
 
     def end_turn_monster(self) -> bool:
-        """End the monster's turn if currently in StatePlayer."""
+        """End the monster's turn if currently in StateMonster."""
         if not self.is_state_active(StateMonster):
             return False
         return self.is_state_changed()
+
+    def _play_monster_attack_sound(self, hp_before: int) -> None:
+        """Play the hit sound if the player lost hp, the block sound if a monster attacked for nothing."""
+        if self.player.hp < hp_before:
+            self.audio.play(SoundEffect.ATTACK)
+            return
+        players = self.current_map.players
+        if self.player not in players:
+            return
+        # The monsters have moved: their attack is computed again where they stand now.
+        attacks = MonsterManager().attaque(self.current_map)
+        if attacks[players.index(self.player)] > 0:
+            self.audio.play(SoundEffect.BLOCK)
 
     def is_state_changed(self) -> bool:
         previous_state = self.game_manager.state()
@@ -196,6 +219,7 @@ class GameViewModel:
         action = self.create_move_action(new_x, new_y, player_index)
         try:
             self.game_manager.execute(action)
+            self.audio.play(SoundEffect.MOVE)
             return True
         except (IActionError, ArgumentError):
             return False
@@ -223,6 +247,7 @@ class GameViewModel:
         action = self.create_attack_action(monster_index, player_index)
         try:
             self.game_manager.execute(action)
+            self.audio.play(SoundEffect.ATTACK)
             return True
         except (IActionError, ArgumentError):
             return False

@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import Mock
 
 from ocd_app.services.Preferences import Language, Preferences, PreferencesStore
 from ocd_app.view_models.SettingsViewModel import SettingsAction, SettingsViewModel
@@ -73,3 +74,12 @@ def test_back_asks_to_leave_the_screen(tmp_path: Path) -> None:
     view_model, _ = make_view_model(tmp_path)
 
     assert view_model.back() is SettingsAction.BACK
+
+
+def test_a_new_volume_is_heard_at_once(tmp_path: Path) -> None:
+    audio = Mock()
+    view_model = SettingsViewModel(PreferencesStore(tmp_path / "preferences.json"), audio)
+
+    view_model.change_effects_volume(-1)
+
+    audio.apply.assert_called_once_with(view_model.preferences)

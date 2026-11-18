@@ -1,7 +1,9 @@
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
+from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.GameViewModel import GameViewModel
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.MoveAction import MoveAction
@@ -259,3 +261,93 @@ def test_save_game_creates_the_missing_save_folder(tmp_path: Path) -> None:
     vm.save_game(folder)
 
     assert folder.is_dir()
+
+
+# --- sounds ---------------------------------------------------------------------
+
+
+def build_with_audio(state_type: type) -> tuple[FakeGameManagerService, GameViewModel, Mock]:
+    gm = build_game_manager()
+    gm.set_state(state_type)
+    audio = Mock()
+    return gm, GameViewModel(gm, audio), audio
+
+
+def test_a_move_plays_the_move_sound() -> None:
+    _, vm, audio = build_with_audio(StatePlayer)
+
+    vm.move_player(1, 0)
+
+    audio.play.assert_called_once_with(SoundEffect.MOVE)
+
+
+def test_a_refused_move_plays_nothing() -> None:
+    _, vm, audio = build_with_audio(StatePlayer)
+
+    vm.move_player(1, 1)  # wall
+
+    audio.play.assert_not_called()
+
+
+def test_an_attack_plays_the_attack_sound() -> None:
+    gm, vm, audio = build_with_audio(StatePlayer)
+    player = gm.map.players[0]
+    player.posx, player.posy, player.attack_total = 2, 1, 4
+
+    vm.attack_monster(0)
+
+    audio.play.assert_called_once_with(SoundEffect.ATTACK)
+
+
+def test_a_dice_roll_plays_the_dice_sound() -> None:
+    gm, vm, audio = build_with_audio(StateRollDice)
+    gm.on_next = lambda: gm.set_state(StateAssignDice)
+
+    vm.roll_dice()
+
+    audio.play.assert_called_once_with(SoundEffect.DICE)
+
+
+def end_turn_with_real_monster_attack(defense: int, next_to_monster: bool = True) -> Mock:
+    """End the player's turn: entering the real StateMonster moves the monster and applies its attack."""
+    gm, vm, audio = build_with_audio(StatePlayer)
+    player = gm.map.players[0]
+    player.defense_total = defense
+    gm.map.monsters[0].range = 2  # one orthogonal step
+    if next_to_monster:
+        player.posx, player.posy = 2, 1
+    gm.on_next = lambda: gm.set_state(StateMonster)
+
+    vm.end_turn()
+
+    return audio
+
+
+def test_a_monster_hit_plays_the_attack_sound() -> None:
+    audio = end_turn_with_real_monster_attack(defense=1)  # 2 attack // 1 defense = 2 damage
+
+    audio.play.assert_called_once_with(SoundEffect.ATTACK)
+
+
+def test_a_monster_attack_without_damage_plays_the_block_sound() -> None:
+    audio = end_turn_with_real_monster_attack(defense=5)  # 2 attack // 5 defense = 0 damage
+
+    audio.play.assert_called_once_with(SoundEffect.BLOCK)
+
+
+def test_a_monster_out_of_range_plays_nothing() -> None:
+    audio = end_turn_with_real_monster_attack(defense=1, next_to_monster=False)
+
+    audio.play.assert_not_called()
+
+
+def test_the_end_of_the_monster_turn_plays_nothing() -> None:
+    gm, vm, audio = build_with_audio(StatePlayer)
+    player = gm.map.players[0]
+    player.posx, player.posy = 2, 1
+    gm.set_state(StateMonster)
+    gm.on_next = lambda: gm.set_state(StateRollDice)
+
+    vm.end_turn_monster()
+
+    audio.play.assert_not_called()

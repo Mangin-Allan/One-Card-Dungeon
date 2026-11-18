@@ -3,6 +3,7 @@
 from dataclasses import replace
 from enum import Enum
 
+from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.Preferences import (
     MAX_VOLUME,
     MIN_VOLUME,
@@ -24,12 +25,13 @@ class SettingsViewModel:
     The state of the settings screen: the language, the music volume and the sound effects volume.
 
     Each change is written in the preferences file at once, so nothing is lost if the game is closed.
-    The preferences are only stored for now: the translation and the sound will read them later.
+    The new volumes are heard at once; the translation will read the language later.
 
     Attributes:
         VOLUME_STEP (int): How much a volume changes for each click on "-" or "+".
         store (PreferencesStore): Where the preferences are read and written.
         preferences (Preferences): The current preferences.
+        audio (AudioManager): The sounds of the game, given the new volumes.
 
     Methods:
         select_language(self, language: Language) -> bool:
@@ -44,15 +46,17 @@ class SettingsViewModel:
 
     VOLUME_STEP: int = 10
 
-    def __init__(self, store: PreferencesStore) -> None:
+    def __init__(self, store: PreferencesStore, audio: AudioManager | None = None) -> None:
         """
         Create the state of the screen from the saved preferences.
 
         Args:
             store (PreferencesStore): Where the preferences are read and written.
+            audio (AudioManager | None): The sounds of the game (the shared manager if not given).
         """
         self.store = store
         self.preferences: Preferences = store.load()
+        self.audio = AudioManager.instance() if audio is None else audio
 
     # --- language ----------------------------------------------------------------
 
@@ -199,3 +203,4 @@ class SettingsViewModel:
         """
         self.preferences = preferences
         self.store.save(preferences)
+        self.audio.apply(preferences)
