@@ -37,8 +37,6 @@ include:
       doc_type: SWAGGER
       swagger_json_path: docs/openapi.json
       destination_image_name: $CI_REGISTRY_IMAGE/doc-api-rest
-      stage: push
-      job_name: push-doc-api-rest
 
   - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
     inputs:
@@ -267,7 +265,7 @@ test-api:
   extends: .api-job
   stage: test
   script:
-    - pip install pytest pytest-cov httpx
+    - pip install pytest pytest-cov httpx2
     - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
   artifacts:
     reports:
@@ -284,6 +282,8 @@ build-api:
   extends: .api-job
   stage: build
   needs: []
+  variables:
+    API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
   script:
     - mkdir -p "$CI_PROJECT_DIR/docs"
     - python -c "import json; from main import app; json.dump(app.openapi(), open('$CI_PROJECT_DIR/docs/openapi.json', 'w'), indent=2)"
@@ -299,27 +299,36 @@ build-api:
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
 
 push-api-rest:
-  extends: .api-deploy-rules
-  needs:
-    - job: build-api
-      artifacts: false
-    - job: test-api
-      artifacts: false
+  rules: !reference [.api-deploy-rules, rules]
+  needs: []
+  when: manual
 
-push-doc-api-rest:
-  extends: .api-deploy-rules
+build-documentation:
+  rules: !reference [.api-deploy-rules, rules]
   needs:
     - job: build-api
       artifacts: true
+  when: on_success
+
+push-documentation:
+  rules: !reference [.api-deploy-rules, rules]
+  needs:
+    - job: build-documentation
+    - job: build-api
+      artifacts: true
+  when: on_success
 
 deploy-api-rest:
-  extends: .api-deploy-rules
+  rules: !reference [.api-deploy-rules, rules]
   needs:
     - job: push-api-rest
       artifacts: false
+  variables:
+    CONTAINER_ENV_VAR_DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-db:5432/${POSTGRES_DB}"
 
 deploy-doc:
-  extends: .api-deploy-rules
+  rules: !reference [.api-deploy-rules, rules]
   needs:
-    - job: push-doc-api-rest
+    - job: push-documentation
       artifacts: false
+  when: on_success
