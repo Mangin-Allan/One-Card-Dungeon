@@ -128,7 +128,8 @@ class VerifManager(BaseModel):
     ) -> bool:
         """
         Check if an entity is allowed to move to the tile (new_x, new_y).
-        The tile must be in the grid, in the move range, walkable and free.
+        The tile must be in the grid, in the move range, walkable and free (a dead monster,
+        still on the map until the end of the turn, does not take its tile).
         For a player (without max_distance), the move range is the cost of the cheapest path,
         around the walls and the other entities (see reachable_tiles).
 
@@ -164,8 +165,9 @@ class VerifManager(BaseModel):
             )
 
         # --- 3. Validation : coût <= points de mouvement, case marchable et libre ---
+        # un monstre mort reste sur la carte jusqu'à la fin du tour, mais ne bloque plus
         occupied = any(
-            other.posx == new_x and other.posy == new_y for other in map.monsters
+            other.posx == new_x and other.posy == new_y and other.hp > 0 for other in map.monsters
         ) or any(other.posx == new_x and other.posy == new_y for other in map.players)
 
         return (
@@ -177,7 +179,7 @@ class VerifManager(BaseModel):
         """
         Find the tiles the player can move to now, with the cost of the cheapest path to each one.
         The path goes around the walls (a diagonal step may cut the corner of a wall)
-        and can't go through a monster or another player.
+        and can't go through a live monster or another player.
 
         Args:
             player (AbcPlayer): The player who moves.
@@ -187,7 +189,8 @@ class VerifManager(BaseModel):
             dict[tuple[int, int], int]: The cost of each (x, y) tile reachable with the move points
                 of the player, without the tile where the player stands.
         """
-        occupied = {(monster.posx, monster.posy) for monster in map.monsters} | {
+        # un monstre mort reste sur la carte jusqu'à la fin du tour, mais ne bloque plus
+        occupied = {(monster.posx, monster.posy) for monster in map.monsters if monster.hp > 0} | {
             (other.posx, other.posy) for other in map.players if other is not player
         }
         costs = VerifManager._get_shortest_paths(player.posx, player.posy, map, occupied)
