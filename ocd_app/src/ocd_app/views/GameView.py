@@ -82,6 +82,7 @@ class GameView(AbcView):
     VEIL_ALPHA = 90  # opacity of the veils over the tiles (move zone, monsters in range)
     VEIL_BORDER_ALPHA = 200
     VEIL_THICK_BORDER = 4  # frame of the monsters in range, which are red like their veil
+    PARTNER_PANEL_HEIGHT = 124
 
     def __init__(
         self,
@@ -137,6 +138,16 @@ class GameView(AbcView):
     def _layout(self) -> None:
         """Place what depends on the size of the screen: the buttons, the background and the map."""
         self.action_buttons = self._create_action_buttons()
+        width, height = self.ACTION_BUTTON_SIZE
+        right_col = self._get_right_column_rect()
+        shared_rect = pygame.Rect(
+            right_col.right - width,
+            right_col.bottom - height,
+            width,
+            height,
+        )
+        self._waiting_button = Button(shared_rect, self.theme, "WAITING...", lambda: None, primary=False)
+        self._waiting_button.enabled = False
         self.settings_button = self._create_settings_button()
         self.player_panel = PlayerPanelFactory.create(
             self.view_model.player_view_model,
@@ -227,8 +238,11 @@ class GameView(AbcView):
                 button.draw(self.screen)
         if self.view_model.is_state_active(StateAssignDice):
             self.player_panel.draw_buttons(self.screen)
+        if self._waiting_button.enabled:
+            self._waiting_button.draw(self.screen)
         self.settings_button.draw(self.screen)
         self._draw_dragged_die()
+        self._draw_partner_panel()
 
     # --- Layout & Rect helpers -----------------------------------------------
 
@@ -238,7 +252,8 @@ class GameView(AbcView):
             self.map.draw_changed()
             self.changed.clear()
 
-            available_height = self.screen.get_height() - 2 * self.SCREEN_MARGIN
+            partner_offset = (self.PARTNER_PANEL_HEIGHT + self.theme.GRID) if self.view_model.partner is not None else 0
+            available_height = self.screen.get_height() - 2 * self.SCREEN_MARGIN - partner_offset
             available_width = (
                 self.screen.get_width()
                 - 2 * self.SCREEN_MARGIN
@@ -263,6 +278,68 @@ class GameView(AbcView):
                 topleft=(self.SCREEN_MARGIN, self.MAP_TOP)
             )
         return self._cached_display_map, self._cached_map_rect
+
+    def _get_partner_panel_rect(self) -> pygame.Rect:
+        _, map_rect = self._get_display_map()
+        available_width = (
+            self.screen.get_width()
+            - 2 * self.SCREEN_MARGIN
+            - self.RIGHT_PANEL_WIDTH
+            - self.theme.GRID
+        )
+        return pygame.Rect(
+            self.SCREEN_MARGIN,
+            map_rect.bottom + self.theme.GRID,
+            available_width,
+            self.PARTNER_PANEL_HEIGHT,
+        )
+
+    def _draw_partner_panel(self) -> None:
+        """Affiche le nom, les 4 stats et les 3 dés du partenaire sous la carte en multijoueur."""
+        partner = self.view_model.partner
+        if partner is None:
+            return
+
+        panel_rect = self._get_partner_panel_rect()
+        PixelFrame(
+            panel_rect,
+            self.theme,
+            fill=self.theme.FER_NOIR,
+            border=self.theme.CUIVRE,
+            decorative_corners=False,
+        ).draw(self.screen)
+
+        title_font = self.theme.get_font(self.theme.GRID * 2)
+        stat_font = self.theme.get_font(self.theme.GRID * 2)
+
+        # 1. Nom du partenaire uniquement (sans PV)
+        header_surf = title_font.render(self.view_model.partner_name, True, self.theme.CUIVRE_TEXTE)
+        self.screen.blit(header_surf, (panel_rect.left + 12, panel_rect.top + 8))
+
+        # 2. Ligne des 4 stats (icône + valeur)
+        stats = self.view_model.partner_stats
+        col_width = (panel_rect.width - 24) // max(1, len(stats))
+        stat_y = panel_rect.top + 38
+        for idx, (_, val, icon_name) in enumerate(stats):
+            x = panel_rect.left + 12 + idx * col_width
+            icon = self._stat_assets[icon_name]
+            self.screen.blit(icon, (x, stat_y))
+            val_surf = stat_font.render(str(val), True, self.theme.OS_CLAIR)
+            self.screen.blit(val_surf, (x + 28, stat_y + 2))
+
+        # 3. Ligne des 3 dés en dessous des stats
+        mini_die_size = 32
+        dice_values = self.view_model.partner_dice
+        dice_y = panel_rect.top + 76
+        dice_x = panel_rect.left + 12
+
+        dice_label = title_font.render("DICE:", True, self.theme.GRIS_TEXTE)
+        self.screen.blit(dice_label, (dice_x, dice_y + 6))
+        dice_x += dice_label.get_width() + 12
+
+        for i, val in enumerate(dice_values):
+            die_surf = pygame.transform.scale(self._render_die_surface(val), (mini_die_size, mini_die_size))
+            self.screen.blit(die_surf, (dice_x + i * (mini_die_size + 10), dice_y))
 
     def _get_right_column_rect(self) -> pygame.Rect:
         return pygame.Rect(
@@ -389,8 +466,55 @@ class GameView(AbcView):
         """Enable the button of the current state and the gear, and start or end the dice assignment."""
         self.settings_button.enabled = self.view_model.can_save
         self.settings_button.update_hover(self._mouse_pos)
-        is_assign_state = self.view_model.is_state_active(StateAssignDice)
+        self._waiting_button.enabled = False
 
+        partner_name = self.view_model.partner_name.upper()
+        phase = self.view_model.my_dice_phase
+
+        # --- 1. Phase de dés en multijoueur (ROLL / ASSIGN / WAITING) ---
+        if phase is not None:
+            is_roll = phase == "ROLL"
+            is_assign = phase == "ASSIGN"
+
+            if is_assign and self._dice_assignment is None:
+                self._dice_assignment = self._new_dice_assignment()
+            elif not is_assign:
+                self._dice_assignment = None
+                self._dragged_die = None
+
+            for state_type, button in self.action_buttons.items():
+                if state_type is StateRollDice:
+                    button.enabled = is_roll
+                elif state_type is StateAssignDice:
+                    button.enabled = (
+                        is_assign
+                        and self._dice_animation is None
+                        and self._dice_assignment is not None
+                        and self._dice_assignment.is_complete
+                    )
+                else:
+                    button.enabled = False
+                if button.enabled:
+                    button.update_hover(self._mouse_pos)
+
+            # Si le joueur local a fini (ROLL fait en attente du roll partenaire, ou ASSIGN fait)
+            if phase == "WAITING" or (
+                phase == "ASSIGN"
+                and self.view_model.is_state_active(StateRollDice)
+                and self.view_model.player_index in getattr(self.view_model.game_manager, "rolled_players", [])
+                and False  # en ASSIGN, le joueur peut déjà assigner ses dés immédiatement !
+            ):
+                self._waiting_button.label = f"WAITING {partner_name}"
+                self._waiting_button.enabled = True
+
+            # Pendant le tour d'action du partenaire (StatePlayer) : affiche "<PARTNER> TURN"
+            if self.view_model.is_state_active(StatePlayer) and not self.view_model.is_my_action_turn():
+                self._waiting_button.label = f"{partner_name} TURN"
+                self._waiting_button.enabled = True
+            return
+
+        # --- 2. Mode Solo ou Phases d'action (StatePlayer / StateMonster) ---
+        is_assign_state = self.view_model.is_state_active(StateAssignDice)
         if is_assign_state and self._dice_assignment is None:
             self._dice_assignment = self._new_dice_assignment()
         elif not is_assign_state:
@@ -399,7 +523,9 @@ class GameView(AbcView):
 
         for state_type, button in self.action_buttons.items():
             active = self.view_model.is_state_active(state_type)
-            if state_type is StateAssignDice:
+            if state_type is StatePlayer:
+                active = active and self.view_model.is_my_action_turn()
+            elif state_type is StateAssignDice:
                 active = (
                     active
                     and self._dice_animation is None
@@ -414,6 +540,11 @@ class GameView(AbcView):
             button.enabled = self.view_model.can_use_skill and self._dice_animation is None
             button.update_hover(self._mouse_pos)
 
+        # Pendant le tour d'action du partenaire, affiche "WAITING <PARTNER>"
+        if self.view_model.is_state_active(StatePlayer) and not self.view_model.is_my_action_turn:
+            self._waiting_button.label = f"WAITING {partner_name}"
+            self._waiting_button.enabled = True
+        
     def _new_dice_assignment(self) -> DiceAssignmentViewModel:
         """Start the assignment of the dice just rolled, the one of the character of the player."""
         return self.view_model.new_dice_assignment()

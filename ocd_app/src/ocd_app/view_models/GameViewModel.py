@@ -20,6 +20,7 @@ from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
+from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
@@ -246,6 +247,47 @@ class GameViewModel:
             return "ASSIGN"
         return "WAITING"
 
+    @property
+    def partner(self) -> AbcPlayer | None:
+        """Retourne l'entité du coéquipier en multijoueur, ou None en solo."""
+        players = self.current_map.players
+        if len(players) <= 1:
+            return None
+        partner_idx = 1 - self.player_index
+        return players[partner_idx] if 0 <= partner_idx < len(players) else None
+
+    @property
+    def partner_name(self) -> str:
+        """Pseudo ou nom de classe du partenaire."""
+        from ocd_app.services.IPartyService import IPartyService
+        p = self.partner
+        if p is None:
+            return ""
+        members = getattr(IPartyService.instance(), "party", {}).get("members", [])
+        partner_idx = 1 - self.player_index
+        if 0 <= partner_idx < len(members):
+            return members[partner_idx]
+        return getattr(p, "name", type(p).__name__)
+
+    @property
+    def partner_stats(self) -> tuple[tuple[str, int, str], ...]:
+        """Les 4 stats totales du partenaire (clé, valeur, icône)."""
+        p = self.partner
+        if p is None:
+            return ()
+        return (
+            ("move", p.move_total, "move"),
+            ("attack", p.attack_total, "attack"),
+            ("defense", p.defense_total, "defense"),
+            ("range", p.range, "range"),
+        )
+
+    @property
+    def partner_dice(self) -> tuple[int, int, int]:
+        """Les 3 dés actuels du partenaire."""
+        p = self.partner
+        return tuple(p.dices) if p is not None else (0, 0, 0)
+
     def heal_player(self) -> None:
         """Execute the heal reward action in StateEndLvl and advance state."""
         self.game_manager.execute(RewardHpAction(self.player_index))
@@ -351,8 +393,14 @@ class GameViewModel:
         previous_state = self.game_manager.state()
         for action in assignment.actions(self.player_index):
             self.game_manager.execute(action)
-        self.game_manager.next()
-        return self.game_manager.state() is not previous_state
+        # En solo uniquement, on avance manuellement la state machine ; en multi, le serveur s'en charge
+        if not hasattr(self.game_manager, "assigned_players"):
+            self.game_manager.next()
+            return self.game_manager.state() is not previous_state
+        # En multi, marque localement le joueur comme ayant assigné pour basculer l'UI immédiatement
+        if self.player_index not in self.game_manager.assigned_players:
+            self.game_manager.assigned_players.append(self.player_index)
+        return True
 
     def end_turn(self) -> bool:
         """End the player's turn if currently in StatePlayer."""

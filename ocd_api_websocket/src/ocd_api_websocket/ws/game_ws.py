@@ -4,12 +4,20 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from ocd_api_websocket.realtime.ActionFactory import ActionFactory
 from ocd_lib.interfaces.IActionError import IActionError
+from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 
 router = APIRouter(tags=["Game"])
+
+def _next_alive_player_index(players: list[AbcPlayer], start_index: int) -> int | None:
+    """Retourne le premier index >= start_index d'un joueur vivant (hp > 0), ou None si aucun."""
+    for idx in range(start_index, len(players)):
+        if players[idx].hp > 0:
+            return idx
+    return None
 
 
 @router.websocket("/ws/game/{room_id}/{player_index}")
@@ -60,15 +68,15 @@ async def game_websocket(websocket: WebSocket, room_id: str, player_index: int):
                         })
                         continue
 
-                    # 2. Phase de dés simultanée (Roll & Assign sans bloquer le partenaire)
+                    # 2. Phase de dés : tout le monde lance dans StateRollDice, puis assigne dans StateAssignDice
                     if action_type == "ROLL_DICE":
                         if player_index in room.rolled_players:
                             continue
                         action = ActionFactory.build_action(player_index, data)
                         gm.execute(action)
                         room.rolled_players.add(player_index)
-                        # On fait avancer la state machine en StateAssignDice dès le 1er lancer
-                        if isinstance(gm.state, StateRollDice):
+                        alive_indices = {i for i, p in enumerate(gm.board.current_map.players) if p.hp > 0}
+                        if alive_indices.issubset(room.rolled_players) and isinstance(gm.state, StateRollDice):
                             gm.next()
 
                     elif action_type == "ASSIGN_DICE":
@@ -77,15 +85,14 @@ async def game_websocket(websocket: WebSocket, room_id: str, player_index: int):
                         action = ActionFactory.build_action(player_index, data)
                         gm.execute(action)
                         room.assigned_players.add(player_index)
-                        # Dès que TOUS les joueurs ont assigné leurs dés, on passe à StatePlayer (Joueur 0)
-                        if len(room.assigned_players) >= num_players:
-                            room.active_player_index = 0
-                            if isinstance(gm.state, StateAssignDice):
-                                gm.next()
+                        alive_indices = {i for i, p in enumerate(gm.board.current_map.players) if p.hp > 0}
+                        if alive_indices.issubset(room.assigned_players) and isinstance(gm.state, StateAssignDice):
+                            first_alive = _next_alive_player_index(gm.board.current_map.players, 0)
+                            room.active_player_index = first_alive if first_alive is not None else 0
+                            gm.next()
 
                     # 3. Fin de phase / tour
                     elif action_type == "NEXT_PHASE":
-                        # Ignore un NEXT_PHASE envoyé automatiquement par un client pendant la phase de dés
                         if isinstance(gm.state, (StateRollDice, StateAssignDice)):
                             continue
 
@@ -97,17 +104,17 @@ async def game_websocket(websocket: WebSocket, room_id: str, player_index: int):
                                 })
                                 continue
 
-                            # Si Joueur 0 finit son tour -> passe la main au Joueur 1
-                            if room.active_player_index + 1 < num_players:
-                                room.active_player_index += 1
+                            next_alive = _next_alive_player_index(
+                                gm.board.current_map.players, room.active_player_index + 1
+                            )
+                            if next_alive is not None:
+                                room.active_player_index = next_alive
                             else:
-                                # Tous les joueurs ont joué -> tour du monstre
                                 room.active_player_index = 0
                                 room.rolled_players.clear()
                                 room.assigned_players.clear()
                                 gm.next()
                         else:
-                            # StateMonster ou StateEndLvl
                             gm.next()
 
                     # 4. Actions sur le plateau (MOVE, ATTACK, REWARD_*)
