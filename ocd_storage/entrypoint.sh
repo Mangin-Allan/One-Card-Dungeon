@@ -22,6 +22,7 @@ JSON
 exec weed server \
   -dir=/data/seaweedfs \
   -ip.bind=0.0.0.0 \
+  -master.telemetry=false \
   -master.volumeSizeLimitMB=100 \
   -s3 \
   -s3.port=8333 \
