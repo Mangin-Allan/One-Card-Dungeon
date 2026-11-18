@@ -78,6 +78,7 @@ class GameView(AbcView):
     SETTINGS_BUTTON_SIZE = 32
     VEIL_ALPHA = 90  # opacity of the veils over the tiles (move zone, monsters in range)
     VEIL_BORDER_ALPHA = 200
+    VEIL_THICK_BORDER = 4  # frame of the monsters in range, which are red like their veil
 
     def __init__(
         self,
@@ -189,6 +190,7 @@ class GameView(AbcView):
         map_surface, map_rect = self._get_display_map()
         self.screen.blit(map_surface, map_rect)
         self._draw_veil(self.view_model.move_zone, self.theme.VERT_ZONE)
+        self._draw_veil(self.view_model.attack_zone, self.theme.ROUGE_HORREUR, border=self.theme.ROUGE_HORREUR_CLAIR)
         self._draw_monster_panel()
         self._draw_player_panel()
         self._draw_player_dice()
@@ -665,19 +667,29 @@ class GameView(AbcView):
         bottom = map_rect.top + round((row + 1) * map_rect.height / rows)
         return pygame.Rect(left, top, right - left, bottom - top)
 
-    def _draw_veil(self, tiles: frozenset[tuple[int, int]], color: tuple[int, int, int]) -> None:
+    def _draw_veil(
+        self,
+        tiles: frozenset[tuple[int, int]],
+        color: tuple[int, int, int],
+        border: tuple[int, int, int] | None = None,
+    ) -> None:
         """
         Draw a see-through veil of a color over some tiles of the map.
 
         Args:
             tiles (frozenset[tuple[int, int]]): The (column, row) of the tiles.
             color (tuple[int, int, int]): The color of the veil.
+            border (tuple[int, int, int] | None): A thick frame to see the tile even when the veil
+                is the color of what it covers (a red monster), None for a thin frame of the veil color.
         """
         for column, row in tiles:
             rect = self._tile_rect(column, row)
             veil = Surface(rect.size, pygame.SRCALPHA)
             veil.fill((*color, self.VEIL_ALPHA))
-            pygame.draw.rect(veil, (*color, self.VEIL_BORDER_ALPHA), veil.get_rect(), 1)
+            if border is None:
+                pygame.draw.rect(veil, (*color, self.VEIL_BORDER_ALPHA), veil.get_rect(), 1)
+            else:
+                pygame.draw.rect(veil, (*border, 255), veil.get_rect(), self.VEIL_THICK_BORDER)
             self.screen.blit(veil, rect)
 
     def get_tile_at(self, pos: tuple[int, int]) -> tuple[int, int] | None:
@@ -775,13 +787,13 @@ class GameView(AbcView):
 
     def _handle_grid_click(self, pos: tuple[int, int]) -> bool:
         """
-        Move or attack on the clicked tile, during the turn of the player.
+        Select the attack, attack or move on the clicked tile, during the turn of the player.
 
         Args:
             pos (tuple[int, int]): The position of the click on the screen.
 
         Returns:
-            bool: True if the action was done.
+            bool: True if something changed.
         """
         if not self.view_model.is_state_active(StatePlayer):
             return False
