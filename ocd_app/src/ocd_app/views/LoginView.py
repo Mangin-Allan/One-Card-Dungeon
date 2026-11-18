@@ -57,7 +57,7 @@ class LoginView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
         """
         self.theme: Theme = navigation_manager.theme
-        self.view_model = LoginViewModel(navigation_manager.auth, navigation_manager.session)
+        self.view_model = LoginViewModel()
         width, height = screen.get_size()
         theme = self.theme
         left = (width - self.FIELD_WIDTH) // 2

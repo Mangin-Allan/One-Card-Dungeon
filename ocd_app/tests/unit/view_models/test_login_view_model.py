@@ -1,4 +1,5 @@
 from ocd_app.services.FakeAuthService import FakeAuthService
+from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.Session import Session
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
@@ -6,8 +7,8 @@ from ocd_app.view_models.LoginViewModel import LoginViewModel
 
 
 def make() -> tuple[LoginViewModel, Session]:
-    session = Session()
-    return LoginViewModel(FakeAuthService(), session), session
+    auth = FakeAuthService()
+    return LoginViewModel(auth), auth.session
 
 
 def fill(view_model: LoginViewModel, pseudo: str, password: str) -> None:
@@ -130,3 +131,7 @@ def test_switching_mode_clears_the_message() -> None:
     view_model.toggle_mode()
 
     assert view_model.message == ""
+
+
+def test_without_service_the_shared_one_is_used() -> None:
+    assert LoginViewModel().auth is IAuthService.instance()

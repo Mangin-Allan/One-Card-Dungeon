@@ -2,7 +2,6 @@
 
 from ocd_app.services.AuthResult import AuthResult
 from ocd_app.services.IAuthService import IAuthService
-from ocd_app.services.Session import Session
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 
@@ -18,8 +17,7 @@ class LoginViewModel:
 
     Attributes:
         MAX_LENGTH (int): The maximum number of characters of a field.
-        auth (IAuthService): Where the accounts are checked and created.
-        session (Session): Given the pseudo when the player is logged in.
+        auth (IAuthService): Where the accounts are checked and created, and the session kept.
         mode (AuthMode): Login or registration.
         focused (LoginField): The field that receives the typed text.
         pseudo (str): The typed pseudo.
@@ -45,16 +43,14 @@ class LoginViewModel:
 
     MAX_LENGTH: int = 16
 
-    def __init__(self, auth: IAuthService, session: Session) -> None:
+    def __init__(self, auth: IAuthService | None = None) -> None:
         """
         Create an empty login form.
 
         Args:
-            auth (IAuthService): Where the accounts are checked and created.
-            session (Session): Given the pseudo when the player is logged in.
+            auth (IAuthService | None): Where the accounts are checked and created (the shared service if not given).
         """
-        self.auth = auth
-        self.session = session
+        self.auth = IAuthService.instance() if auth is None else auth
         self.mode = AuthMode.LOGIN
         self.focused = LoginField.PSEUDO
         self.pseudo = ""
@@ -119,7 +115,6 @@ class LoginViewModel:
             self.password = ""
             return False
         self.message = ""
-        self.session.player = self.pseudo
         return True
 
     def _value(self) -> str:
