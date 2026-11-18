@@ -400,3 +400,30 @@ def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch)
     end_game_view.assert_called_once_with(
         "screen", "manager", won=True, level=vm.level, replay_view=replay_view
     )
+
+
+# --- help zones -------------------------------------------------------------------
+
+
+def test_the_move_zone_is_empty_before_the_dice_are_assigned() -> None:
+    gm = build_game_manager()
+    gm.set_state(StateAssignDice)
+
+    assert GameViewModel(gm).move_zone == frozenset()
+
+
+def test_the_move_zone_holds_the_tiles_reachable_with_the_move_points() -> None:
+    gm = build_game_manager()  # player at (0, 0) with 4 move points, wall at (1, 1)
+    gm.set_state(StatePlayer)
+
+    assert GameViewModel(gm).move_zone == {(1, 0), (0, 1), (2, 0), (0, 2)}
+
+
+def test_the_move_zone_shrinks_after_a_move() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+
+    vm.move_player(1, 0)  # 2 of the 4 move points
+
+    assert vm.move_zone == {(0, 0), (2, 0)}

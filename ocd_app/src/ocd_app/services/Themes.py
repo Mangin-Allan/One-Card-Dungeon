@@ -21,6 +21,7 @@ class Theme:
         CUIVRE_CLAIR, CUIVRE_TEXTE, ROUGE_HORREUR, ROUGE_HORREUR_CLAIR, BOIS_SOMBRE,
         BOIS_BORD, GRIS_TEXTE, GRIS_BORD (Color):
             The variants used by the panels and the buttons.
+        VERT_ZONE (Color): The veil over the tiles the player can move to.
         GRID (int): All the spacings are multiples of this size in pixels.
         BUTTON_HEIGHT (int): The standard height of a button (touch target >= 44 px).
         FONT_PATH (Path): Where the Pixelify Sans font is searched.
@@ -44,6 +45,7 @@ class Theme:
     BOIS_BORD: Color = (0x7D, 0x61, 0x49)
     GRIS_TEXTE: Color = (0xB5, 0xBE, 0xC1)
     GRIS_BORD: Color = (0x3E, 0x49, 0x4C)
+    VERT_ZONE: Color = (0x3C, 0xD0, 0x50)
     GRID: int = 8  # all the spacings are multiples of 8 px
     BUTTON_HEIGHT: int = 52  # standard height (touch target >= 44 px)
     
