@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest.mock import Mock
 
+import ocd_app.views.EndGameView as end_game_module
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
@@ -381,3 +382,21 @@ def test_the_game_is_won_in_state_win() -> None:
     gm.set_state(StateWin)
 
     assert vm.is_won
+
+
+def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch) -> None:
+    gm = build_game_manager()
+    gm.set_state(StateWin)
+    navigation = Mock()
+    replay_view = Mock()
+    vm = GameViewModel(gm, Mock(), navigation_manager=navigation, replay_view=replay_view)
+    end_game_view = Mock()
+    monkeypatch.setattr(end_game_module, "EndGameView", end_game_view)
+
+    vm.open_victory()
+    open_end = navigation.goto.call_args.args[0]
+    open_end("screen", "manager")
+
+    end_game_view.assert_called_once_with(
+        "screen", "manager", won=True, level=vm.level, replay_view=replay_view
+    )

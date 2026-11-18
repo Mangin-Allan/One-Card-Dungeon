@@ -4,6 +4,7 @@ from ctypes import ArgumentError
 from dataclasses import dataclass
 from pathlib import Path
 
+from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
@@ -56,6 +57,8 @@ class GameViewModel:
             What the panels of the screen show.
         is_game_over, is_end_level, is_won (property) -> bool:
             Whether the game or the level is over.
+        open_victory(self) -> None:
+            Open the victory popup.
         player_hp, player_base_stats (property):
             The hp and the stats without dice, for the end of level rewards.
         heal_player, upgrade_player_stat:
@@ -72,18 +75,28 @@ class GameViewModel:
             The actions on the grid during the turn of the player.
     """
 
-    def __init__(self, game_manager: IGameManagerService, audio: AudioManager | None = None) -> None:
+    def __init__(
+        self,
+        game_manager: IGameManagerService,
+        audio: AudioManager | None = None,
+        navigation_manager: NavigationManager | None = None,
+        replay_view: ViewFactory | None = None,
+    ) -> None:
         """
         Prepare the state of the screen from the current map of the game.
 
         Args:
             game_manager (IGameManagerService): The game.
             audio (AudioManager | None): The sounds of the game (the shared manager if not given).
+            navigation_manager (NavigationManager | None): Used to open the end of game popup (None in some tests).
+            replay_view (ViewFactory | None): The screen opened by "replay" at the end of the game.
 
         Raises:
             ValueError: If the game has no current map, or the map has no monster or no player.
         """
         self.game_manager = game_manager
+        self.navigation_manager = navigation_manager
+        self.replay_view = replay_view
         self.audio = AudioManager.instance() if audio is None else audio
         game_map = game_manager.board().current_map
         level = game_manager.board().current_map_index
@@ -151,6 +164,17 @@ class GameViewModel:
     def is_won(self) -> bool:
         """Return whether the last level is cleared (StateWin)."""
         return self.is_state_active(StateWin)
+
+    def open_victory(self) -> None:
+        """Open the victory popup over the screen, which becomes its darkened background."""
+        if self.navigation_manager is None:
+            return
+        from ocd_app.views.EndGameView import EndGameView
+
+        level, replay_view = self.level, self.replay_view
+        self.navigation_manager.goto(
+            lambda screen, manager: EndGameView(screen, manager, won=True, level=level, replay_view=replay_view)
+        )
 
     @property
     def player_hp(self) -> tuple[int, int]:

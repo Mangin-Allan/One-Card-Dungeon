@@ -97,7 +97,9 @@ class GameView(AbcView):
         self._replay_view = replay_view
         # Last mouse position on the canvas: pygame.mouse gives window pixels, wrong once stretched.
         self._mouse_pos: tuple[int, int] = (-1, -1)
-        self.view_model = GameViewModel(game_manager)
+        self.view_model = GameViewModel(
+            game_manager, navigation_manager=navigation_manager, replay_view=replay_view
+        )
         self.theme: Theme = navigation_manager.theme
         self._monster_image = pygame.transform.scale(
             self._get_asset(self.view_model.monster_name.lower()), (48, 48)
@@ -427,16 +429,8 @@ class GameView(AbcView):
                 self.action_buttons[StatePlayer].rect,
             ])
             if self.view_model.is_won:
-                self.draw()
-                self.navigation_manager.goto(
-                    lambda screen, manager: EndGameView(
-                        screen,
-                        manager,
-                        won=True,
-                        level=self.view_model.level,
-                        replay_view=self._replay_view,
-                    )
-                )
+                self.draw()  # the background of the popup
+                self.view_model.open_victory()
             elif self.view_model.is_end_level:
                 self.draw()
                 current_hp, max_hp = self.view_model.player_hp
