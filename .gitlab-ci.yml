@@ -258,7 +258,7 @@ ocd_api_rest_fast_lint:
     - .lint-rules
   stage: lint
   script:
-    - pip install ruff pyright
+    - pip install ruff pyright pytest httpx2
     - ruff check ocd_api_rest/
     - pyright --warnings -p ocd_api_rest/pyproject.toml
   allow_failure: false
