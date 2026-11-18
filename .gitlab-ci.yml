@@ -247,27 +247,28 @@ deploy-adminer:
 .api-job:
   image: python:3.11
   before_script:
-    - cd ocd_api_rest/
-    - pip install -r requirements.txt
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH'
+    - python -m venv .venv
+    - source .venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r ocd_api_rest/requirements.txt
 
-api_fast_lint:
+ocd_api_rest_fast_lint:
   extends:
     - .api-job
     - .lint-rules
   stage: lint
   script:
-    - pip install ruff
-    - ruff check .
+    - pip install ruff pyright
+    - ruff check ocd_api_rest/
+    - pyright --warnings -p ocd_api_rest/pyproject.toml
   allow_failure: false
 
-test-api:
+ocd_api_rest_run_tests:
   extends: .api-job
   stage: test
   script:
     - pip install pytest pytest-cov httpx2
+    - cd ocd_api_rest/
     - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
   artifacts:
     reports:
@@ -276,54 +277,62 @@ test-api:
         path: ocd_api_rest/coverage.xml
     paths:
       - ocd_api_rest/coverage.xml
+    expire_in: 30 days
   needs:
-    - job: api_fast_lint
+    - job: ocd_api_rest_fast_lint
       artifacts: false
 
-build-api:
+build_api:
   extends: .api-job
   stage: build
   needs: []
   variables:
     API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
   script:
-    - mkdir -p "$CI_PROJECT_DIR/docs"
-    - python -c "import json; from main import app; json.dump(app.openapi(), open('$CI_PROJECT_DIR/docs/openapi.json', 'w'), indent=2)"
+    - mkdir -p docs
+    - cd ocd_api_rest/
+    - python -c "import json; from main import app; json.dump(app.openapi(), open('../docs/openapi.json', 'w'), indent=2)"
   artifacts:
     paths:
       - docs/openapi.json
     expire_in: 30 days
 
-.api-deploy-rules:
+push-api-rest:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-
-push-api-rest:
-  rules: !reference [.api-deploy-rules, rules]
   needs: []
   when: manual
 
 build-documentation:
   stage: build
-  rules: !reference [.api-deploy-rules, rules]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
   needs:
-    - job: build-api
+    - job: build_api
       artifacts: true
   when: on_success
 
 push-documentation:
   stage: push
-  rules: !reference [.api-deploy-rules, rules]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
   needs:
     - job: build-documentation
-    - job: build-api
+    - job: build_api
       artifacts: true
   when: on_success
 
 deploy-api-rest:
-  rules: !reference [.api-deploy-rules, rules]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
   needs:
     - job: push-api-rest
       artifacts: false
@@ -331,7 +340,10 @@ deploy-api-rest:
     CONTAINER_ENV_VAR_DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-db:5432/${POSTGRES_DB}"
 
 deploy-doc:
-  rules: !reference [.api-deploy-rules, rules]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
   needs:
     - job: push-documentation
       artifacts: false
