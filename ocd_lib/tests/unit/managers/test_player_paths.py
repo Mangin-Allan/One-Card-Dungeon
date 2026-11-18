@@ -4,7 +4,7 @@ import pytest
 from ocd_lib.actions.errors.MoveNotValid import MoveNotValid
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.managers.VerifManager import VerifManager
-from utils.ascii_map import ascii_map, make_player
+from utils.ascii_map import ascii_map, make_monster, make_player
 
 # The player starts at (0, 0), the monster spawns on 'M'.
 WALL_IN_THE_WAY = [
@@ -77,3 +77,34 @@ def test_the_reachable_tiles_are_within_the_move_points_and_free() -> None:
     assert (1, 0) not in reachable  # the wall
     assert (2, 2) not in reachable  # the monster
     assert set(reachable) == {(2, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2)}
+
+
+def test_a_dead_monster_does_not_block_the_way() -> None:
+    game_map = ascii_map(MONSTER_IN_THE_CORRIDOR, [make_player()])
+    player = game_map.players[0]
+    player.move_total = 20
+    game_map.monsters[0].hp = 0  # killed this turn, removed at the end of the turn
+
+    MoveAction(0, 2, 0).execute(game_map)
+
+    assert (player.posx, player.posy, player.move_total) == (2, 0, 16)
+
+
+def test_the_tile_of_a_dead_monster_can_be_reached() -> None:
+    game_map = ascii_map(MONSTER_IN_THE_CORRIDOR, [make_player()])
+    player = game_map.players[0]
+    player.move_total = 2
+    game_map.monsters[0].hp = 0
+
+    assert VerifManager.is_valid_movement(player, 1, 0, game_map)
+
+
+def test_a_monster_may_step_on_the_tile_of_a_dead_monster() -> None:
+    game_map = ascii_map(MONSTER_IN_THE_CORRIDOR, [make_player()])
+    dead = game_map.monsters[0]
+    dead.hp = 0
+    walker = make_monster()
+    walker.posx, walker.posy = 2, 0
+    game_map.monsters.append(walker)
+
+    assert VerifManager.is_valid_movement(walker, 1, 0, game_map, max_distance=2)
