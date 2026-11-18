@@ -1,5 +1,4 @@
 FROM docker.io/chrislusf/seaweedfs:4.51
-COPY entrypoint.sh /ocd-entrypoint.sh
-RUN chmod +x /ocd-entrypoint.sh
 EXPOSE 8333
-ENTRYPOINT ["/ocd-entrypoint.sh"]
+ENTRYPOINT ["weed"]
+CMD ["server", "-dir=/data", "-ip.bind=0.0.0.0", "-master.telemetry=false", "-master.volumeSizeLimitMB=100", "-s3", "-s3.port=8333"]
