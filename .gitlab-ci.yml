@@ -9,6 +9,7 @@ stages:
 include:
   - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
     inputs:
+      stage: deploy
       container_name: postgres-db
       container_image_path: postgres:16
       container_http_port: "5432"
@@ -19,6 +20,7 @@ include:
       job_name: deploy-db
   - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy-adminer@main
     inputs:
+      stage: deploy
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
       job_name: deploy-adminer
