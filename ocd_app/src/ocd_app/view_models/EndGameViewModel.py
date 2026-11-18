@@ -1,3 +1,5 @@
+"""The content of the popup shown at the end of the game, independent from pygame."""
+
 from ocd_app.view_models.ButtonModel import ButtonModel
 
 

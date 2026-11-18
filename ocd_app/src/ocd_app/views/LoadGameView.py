@@ -1,3 +1,5 @@
+"""The Load Game screen: the list of the saves, to resume or delete one."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -15,7 +17,31 @@ from pygame.event import Event
 
 
 class LoadGameView(AbcView):
-    """Display saved games using the shared view lifecycle and dirty regions."""
+    """
+    Display saved games using the shared view lifecycle and dirty regions.
+
+    A click on a row opens its game, the cross of a row asks to delete it (with a confirmation popup),
+    the wheel and the scrollbar move the list.
+
+    Attributes:
+        MARGIN, HEADER_HEIGHT, ROWS_PER_PAGE, ROW_HEIGHT, ROW_GAP, TABLE_WIDTH, SCROLLBAR_WIDTH,
+        SCROLLBAR_GAP, DELETE_BUTTON_SIZE (int): The layout, in pixels.
+        POPUP_SIZE (tuple[int, int]): The size of the delete confirmation popup.
+        theme (Theme): The graphic charter.
+        view_model (LoadGameViewModel): The saves and the scrolling.
+        table_rect (Rect): The region of the list.
+        row_rects (list[Rect]): The region of each visible row.
+        scrollbar_track (Rect): The region of the scrollbar.
+        scrollbar_dragging (bool): Whether the scrollbar is being dragged.
+        back_button (Button): Back to the main menu.
+        delete_buttons (list[Button]): The cross of each row.
+
+    Methods:
+        handle_event(self, event: Event) -> None:
+            Handle the rows, the scrolling, the deletion and the back button.
+        draw(self) -> None:
+            Draw the whole screen.
+    """
 
     MARGIN = 32
     HEADER_HEIGHT = 112
@@ -29,6 +55,13 @@ class LoadGameView(AbcView):
     POPUP_SIZE = (420, 200)
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
+        """
+        Create the screen: compute the layout of the list, read the saves, then draw it.
+
+        Args:
+            screen (Surface): The surface on which the view is displayed.
+            navigation_manager (NavigationManager): The manager used to change view.
+        """
         self.theme: Theme = navigation_manager.theme
         width, height = screen.get_size()
         table_width = min(self.TABLE_WIDTH, width - 2 * self.MARGIN - self.SCROLLBAR_GAP - self.SCROLLBAR_WIDTH)
@@ -57,6 +90,12 @@ class LoadGameView(AbcView):
         super().__init__(screen, navigation_manager)
 
     def handle_event(self, event: Event) -> None:
+        """
+        Handle the rows, the scrolling, the deletion and the back button.
+
+        Args:
+            event (Event): The Pygame event to process.
+        """
         if self.view_model.pending_delete is not None:
             self._handle_delete_popup_event(event)
             return
@@ -108,6 +147,7 @@ class LoadGameView(AbcView):
                 self.refresh_rects([self.table_rect, self.scrollbar_track])
 
     def draw(self) -> None:
+        """Draw the whole screen from the state: title, rows, scrollbar, and the popup if open."""
         theme = self.theme
         self.screen.fill(theme.CHARBON)
         self._draw_pixel_frame(self.screen.get_rect(), theme.FER_NOIR, theme.GRIS_BORD)
@@ -125,6 +165,7 @@ class LoadGameView(AbcView):
             self._draw_delete_popup()
 
     def _draw_rows(self) -> None:
+        """Draw the visible saves: name, date and cross."""
         for row, rect in enumerate(self.row_rects):
             save_index = self.view_model.scroll_offset + row
             if save_index >= len(self.view_model.saved_files):
@@ -147,6 +188,7 @@ class LoadGameView(AbcView):
             delete_button.draw(self.screen)
 
     def _draw_scrollbar(self) -> None:
+        """Draw the scrollbar, only when the saves do not fit in the list."""
         if not self.view_model.max_scroll:
             return
         pygame.draw.rect(self.screen, self.theme.GRIS_BORD, self.scrollbar_track)
@@ -154,6 +196,7 @@ class LoadGameView(AbcView):
         pygame.draw.rect(self.screen, self.theme.CUIVRE_CLAIR, thumb)
 
     def _scrollbar_thumb(self) -> Rect:
+        """Return the region of the thumb of the scrollbar, from the scroll offset."""
         total = len(self.view_model.saved_files)
         visible = self.view_model.visible_rows
         height = max(32, self.scrollbar_track.height * visible // total)
@@ -162,6 +205,15 @@ class LoadGameView(AbcView):
         return Rect(self.scrollbar_track.left, top, self.scrollbar_track.width, height)
 
     def _set_scroll_from_position(self, y: int) -> bool:
+        """
+        Scroll the list so that the thumb is centered on a height.
+
+        Args:
+            y (int): The height of the mouse on the screen.
+
+        Returns:
+            bool: True if the list moved.
+        """
         thumb = self._scrollbar_thumb()
         travel = self.scrollbar_track.height - thumb.height
         if travel <= 0:
@@ -170,9 +222,21 @@ class LoadGameView(AbcView):
         return self.view_model.set_scroll_from_ratio(target / travel)
 
     def _row_at(self, position: tuple[int, int]) -> int:
+        """
+        Return the visible row under a position, -1 if none.
+
+        Args:
+            position (tuple[int, int]): The position on the screen.
+        """
         return next((index for index, rect in enumerate(self.row_rects) if rect.collidepoint(position)), -1)
 
     def _row_dirty_area(self, row: int) -> Rect:
+        """
+        Return the region of a row, empty if the row does not exist.
+
+        Args:
+            row (int): The visible row.
+        """
         return self.row_rects[row] if 0 <= row < len(self.row_rects) else Rect(0, 0, 0, 0)
 
     # --- Deletion of a save ----------------------------------------------------
@@ -190,6 +254,7 @@ class LoadGameView(AbcView):
     def _make_delete_callback(self, row: int) -> Callable[[], None]:
         """Build the action of the cross of a row (a function per row, to keep its number)."""
         def ask_delete() -> None:
+            """Ask to delete the save of the row, which opens the confirmation popup."""
             save = self.view_model.save_at_row(row)
             if save is not None:
                 self.view_model.ask_delete(save)
@@ -272,6 +337,17 @@ class LoadGameView(AbcView):
         return self.theme.get_font(size).render(text, True, color)
 
     def _truncate(self, text: str, size: int, max_width: int) -> str:
+        """
+        Shorten a text with "..." so that it fits in a width.
+
+        Args:
+            text (str): The text.
+            size (int): The size of the font.
+            max_width (int): The greatest width, in pixels.
+
+        Returns:
+            str: The text, shortened if needed.
+        """
         font = self.theme.get_font(size)
         if font.size(text)[0] <= max_width:
             return text
@@ -282,6 +358,15 @@ class LoadGameView(AbcView):
     def _draw_pixel_frame(
         self, rect: Rect, fill: Color, border: Color, decorative_corners: bool = True
     ) -> None:
+        """
+        Draw a frame with a border, and corner details if asked.
+
+        Args:
+            rect (Rect): Where the frame is drawn.
+            fill (Color): The background color.
+            border (Color): The border color.
+            decorative_corners (bool): Whether the corner details are drawn.
+        """
         pygame.draw.rect(self.screen, fill, rect)
         pygame.draw.rect(self.screen, border, rect, 2)
         if not decorative_corners:

@@ -1,3 +1,5 @@
+"""The pause menu, opened from the game: resume, save or quit."""
+
 from collections.abc import Callable
 
 import pygame

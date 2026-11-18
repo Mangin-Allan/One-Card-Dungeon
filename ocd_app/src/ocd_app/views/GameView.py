@@ -1,3 +1,5 @@
+"""The game screen: the map on the left, the monster, the player and the dice on the right."""
+
 from pathlib import Path
 
 import pygame
@@ -32,6 +34,36 @@ from pygame.event import Event
 
 
 class GameView(AbcView):
+    """
+    The game screen: the map on the left, the monster, the player and the dice on the right.
+
+    A turn goes through its states with one action button: roll the dice, drag each die
+    to a stat (move, attack, defense), play on the grid, then let the monster play.
+    The gear opens the pause menu, only before the dice are rolled.
+
+    Attributes:
+        MAP_TOP, SCREEN_MARGIN, RIGHT_PANEL_WIDTH, CARD_WIDTH, CARD_GAP, MONSTER_PANEL_HEIGHT,
+        PLAYER_PANEL_HEIGHT, DICE_SIZE (int): The layout, in pixels.
+        ACTION_BUTTON_SIZE (tuple[int, int]): The size of the action button.
+        SETTINGS_BUTTON_SIZE (int): The size of the gear button.
+        view_model (GameViewModel): The game and its actions.
+        theme (Theme): The graphic charter.
+        map (MapSurface): The surface of the map, before scaling.
+        changed (list[pygame.Rect]): The regions of the map changed by the entities.
+        action_buttons (dict[type[AbcState], Button]): The action button of each state.
+        settings_button (SettingsButton): Opens the pause menu.
+
+    Methods:
+        update(self, dt_ms: int) -> None:
+            Move the dice roll animation forward.
+        draw(self) -> None:
+            Draw the whole screen.
+        get_tile_at(self, pos: tuple[int, int]) -> tuple[int, int] | None:
+            Get the tile under a screen position.
+        handle_event(self, event: Event) -> None:
+            Handle the buttons, the drag and drop of the dice and the clicks on the grid.
+    """
+
     MAP_TOP = 16
     SCREEN_MARGIN = 16
     RIGHT_PANEL_WIDTH = 288
@@ -50,6 +82,15 @@ class GameView(AbcView):
         game_manager: IGameManagerService,
         replay_view: ViewFactory | None = None,
     ) -> None:
+        """
+        Create the screen: load the images, build the map surface and the buttons, then draw it.
+
+        Args:
+            screen (Surface): The surface on which the view is displayed.
+            navigation_manager (NavigationManager): The manager used to change view.
+            game_manager (IGameManagerService): The game played.
+            replay_view (ViewFactory | None): The screen opened by "replay" at the end of the game.
+        """
         self.screen = screen
         self._replay_view = replay_view
         # Last mouse position on the canvas: pygame.mouse gives window pixels, wrong once stretched.
@@ -116,7 +157,12 @@ class GameView(AbcView):
         return True
 
     def update(self, dt_ms: int) -> None:
-        """Advance the dice roll animation and redraw when dice faces change."""
+        """
+        Advance the dice roll animation and redraw when dice faces change.
+
+        Args:
+            dt_ms (int): The time since the last frame, in milliseconds.
+        """
         if self._dice_animation is None:
             return
         changed_dice = self._dice_animation.advance(dt_ms)
@@ -132,6 +178,7 @@ class GameView(AbcView):
             self.refresh_rects([tray_rects[i] for i in changed_dice])
 
     def draw(self) -> None:
+        """Draw the whole screen from the state: background, map, panels, dice and buttons."""
         self.screen.blit(self._background, (0, 0))
         map_surface, map_rect = self._get_display_map()
         self.screen.blit(map_surface, map_rect)
@@ -250,6 +297,12 @@ class GameView(AbcView):
         ]
 
     def _die_rect_at(self, center: tuple[int, int]) -> pygame.Rect:
+        """
+        Return the rect of a die centered on a position (the dragged die).
+
+        Args:
+            center (tuple[int, int]): The center of the die.
+        """
         half = self.DICE_SIZE // 2
         return pygame.Rect(
             center[0] - half, center[1] - half, self.DICE_SIZE, self.DICE_SIZE
@@ -258,6 +311,7 @@ class GameView(AbcView):
     # --- Action buttons ------------------------------------------------------
 
     def _create_action_buttons(self) -> dict[type[AbcState], Button]:
+        """Create the action button of each state, all at the same place (only the active one is shown)."""
         width, height = self.ACTION_BUTTON_SIZE
         right_col = self._get_right_column_rect()
         shared_rect = pygame.Rect(
@@ -291,6 +345,7 @@ class GameView(AbcView):
         return SettingsButton(rect, self.theme, "", self._on_settings)
 
     def _sync_action_buttons(self) -> None:
+        """Enable the button of the current state and the gear, and start or end the dice assignment."""
         self.settings_button.enabled = self.view_model.can_save
         self.settings_button.update_hover(self._mouse_pos)
         is_assign_state = self.view_model.is_state_active(StateAssignDice)
@@ -344,6 +399,7 @@ class GameView(AbcView):
         )
 
     def _on_assign_dice(self) -> None:
+        """Give the dice to the stats once the three are placed."""
         if self._dice_assignment is None or not self._dice_assignment.is_complete:
             return
         if self.view_model.assign_dice(self._dice_assignment.to_indices()):
@@ -357,6 +413,7 @@ class GameView(AbcView):
             ])
 
     def _on_end_turn(self) -> None:
+        """End the turn of the player; open the end of level popup if the level is cleared."""
         if self.view_model.end_turn():
             self._sync_action_buttons()
             _, map_rect = self._get_display_map()
@@ -389,6 +446,7 @@ class GameView(AbcView):
                 )
 
     def _on_end_turn_monster(self) -> None:
+        """Let the monster play; open the end of game popup if the player is dead."""
         if self.view_model.end_turn_monster():
             self._sync_action_buttons()
             _, map_rect = self._get_display_map()
@@ -414,12 +472,27 @@ class GameView(AbcView):
     # --- Drawing -------------------------------------------------------------
 
     def _get_asset(self, name: str) -> Surface:
+        """
+        Get an image of the AssetManager.
+
+        Args:
+            name (str): The name of the image.
+
+        Raises:
+            FileNotFoundError: If there is no such image.
+        """
         asset = AssetManager.instance().get(name)
         if asset is None:
             raise FileNotFoundError(f"Asset '{name}' was not found.")
         return asset
 
     def _render_die_surface(self, value: int) -> Surface:
+        """
+        Build the image of a die.
+
+        Args:
+            value (int): The value of the die, 0 for a die without pips.
+        """
         die = self._dice_asset.copy()
         if value:
             die.blit(self._pip_assets[value], (0, 0))
@@ -602,6 +675,12 @@ class GameView(AbcView):
         return None
 
     def handle_event(self, event: Event) -> None:
+        """
+        Handle the hover and the clicks of the buttons, the drag and drop of the dice and the clicks on the grid.
+
+        Args:
+            event (Event): The Pygame event to process.
+        """
         if event.type == pygame.MOUSEMOTION:
             self._mouse_pos = event.pos
             if self._dragged_die is not None:
@@ -658,6 +737,15 @@ class GameView(AbcView):
             ])
 
     def _handle_grid_click(self, pos: tuple[int, int]) -> bool:
+        """
+        Move or attack on the clicked tile, during the turn of the player.
+
+        Args:
+            pos (tuple[int, int]): The position of the click on the screen.
+
+        Returns:
+            bool: True if the action was done.
+        """
         if not self.view_model.is_state_active(StatePlayer):
             return False
         tile = self.get_tile_at(pos)

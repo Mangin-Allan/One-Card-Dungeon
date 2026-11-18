@@ -1,3 +1,5 @@
+"""The game of the application, given by the GameManager of ocd_lib."""
+
 from pathlib import Path
 
 from ocd_app.services.IGameManagerService import IGameManagerService
@@ -10,11 +12,31 @@ from ocd_lib.state.AbcState import AbcState
 
 class LibGameManagerService(IGameManagerService):
     """
-    This class is a concrete implementation of the AbcGameManagerService interface.
-    It provides the necessary methods to manage the game state and actions.
+    The implementation of IGameManagerService on the GameManager of ocd_lib.
 
     It is also where the save files are read and written: the library only gives
     and takes the JSON of a game, the application decides where it is kept.
+
+    Attributes:
+        manager (GameManager): The game of the library.
+
+    Methods:
+        new_game(cls, map_path: str, players: list[AbcPlayer], game_id: str) -> LibGameManagerService:
+            Start a new game.
+        open_save(cls, path: Path) -> LibGameManagerService:
+            Open a saved game.
+        next(self) -> None:
+            Advance the game state to the next turn.
+        execute(self, action: IAction) -> None:
+            Execute an action in the current game state.
+        board(self) -> Board:
+            Return the current game board.
+        state(self) -> AbcState:
+            Return the current state of the game.
+        save(self, path: Path) -> None:
+            Save the current game to a file.
+        game_id(self) -> str:
+            Return the identifier of the game.
     """
 
     def __init__(self, manager: GameManager, game_id: str):

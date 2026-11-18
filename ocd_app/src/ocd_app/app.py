@@ -1,3 +1,5 @@
+"""The entry point of the game: open the window and run the game loop."""
+
 from importlib.resources import files
 from pathlib import Path
 

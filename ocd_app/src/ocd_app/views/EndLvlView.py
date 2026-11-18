@@ -1,3 +1,5 @@
+"""The popup shown when a level is cleared, to choose a reward."""
+
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
@@ -9,7 +11,27 @@ from ocd_app.views.AbcView import AbcView
 
 
 class EndLevelView(AbcView):
-    """Modal popup shown when StateEndLvl is reached to heal or upgrade a base stat."""
+    """
+    Modal popup shown when StateEndLvl is reached to heal or upgrade a base stat.
+
+    The game screen stays visible behind a dark veil. Once a reward is chosen, the next level starts.
+
+    Attributes:
+        PANEL_SIZE (tuple[int, int]): The size of the popup.
+        SIDE_MARGIN (int): The margin inside the popup.
+        theme (Theme): The graphic charter.
+        view_model (EndLvlViewModel): The rewards.
+        backdrop (Surface): The game screen, shown behind the popup.
+        veil (Surface): The dark veil over the backdrop.
+        panel (Rect): The region of the popup.
+        buttons (list[Button]): The heal button and the four stat buttons.
+
+    Methods:
+        handle_event(self, event: Event) -> None:
+            Handle the hover and the click of the reward buttons.
+        draw(self) -> None:
+            Draw the backdrop, the veil and the popup.
+    """
 
     PANEL_SIZE = (540, 420)
     SIDE_MARGIN = 32
@@ -21,6 +43,15 @@ class EndLevelView(AbcView):
         view_model: EndLvlViewModel,
         return_view: ViewFactory,
     ) -> None:
+        """
+        Create the popup over the current screen.
+
+        Args:
+            screen (pygame.Surface): The surface on which the view is displayed (its content becomes the backdrop).
+            navigation_manager (NavigationManager): The manager used to change view.
+            view_model (EndLvlViewModel): The rewards.
+            return_view (ViewFactory): The screen opened once a reward is chosen.
+        """
         self.theme: Theme = navigation_manager.theme
         self.view_model: EndLvlViewModel = view_model
         self._return_view: ViewFactory = return_view
@@ -96,14 +127,27 @@ class EndLevelView(AbcView):
         super().__init__(screen, navigation_manager)
 
     def _handle_heal(self) -> None:
+        """Apply the heal, then go back to the game."""
         self.view_model.choose_heal()
         self.navigation_manager.goto(self._return_view)
 
     def _handle_stat(self, stat_index: int) -> None:
+        """
+        Apply a stat upgrade, then go back to the game.
+
+        Args:
+            stat_index (int): The index of the chosen stat.
+        """
         self.view_model.choose_stat(stat_index)
         self.navigation_manager.goto(self._return_view)
 
     def handle_event(self, event: pygame.event.Event) -> None:
+        """
+        Handle the hover and the click of the reward buttons.
+
+        Args:
+            event (pygame.event.Event): The Pygame event to process.
+        """
         if event.type == pygame.MOUSEMOTION:
             changed = [
                 btn.rect
@@ -118,6 +162,7 @@ class EndLevelView(AbcView):
                     return
 
     def draw(self) -> None:
+        """Draw the backdrop, the veil and the popup with its buttons."""
         self.screen.blit(self.backdrop, (0, 0))
         self.screen.blit(self.veil, (0, 0))
 

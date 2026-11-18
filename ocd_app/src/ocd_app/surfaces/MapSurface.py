@@ -10,9 +10,35 @@ from pygame.surface import Surface
 
 
 class MapSurface(Surface):
-    """A surface containing all tile and entity surfaces of a map."""
+    """
+    A surface containing all tile and entity surfaces of a map.
+
+    Attributes:
+        lvl (int): The level of the map, which chooses the tile style.
+        tile_surfaces (list[list[TileSurface]]): One surface per tile, by row then column.
+        entity_surfaces (list[EntitySurface]): One surface per monster and player.
+
+    Methods:
+        map (property) -> Map:
+            The map shown.
+        draw(self) -> None:
+            Draw every tile and entity.
+        draw_changed(self) -> list[pygame.Rect]:
+            Redraw only the tiles of the entities that moved or changed.
+    """
 
     def __init__(self, game_map: Map, lvl: int, changed: list[pygame.Rect]) -> None:
+        """
+        Create the surfaces of the tiles and the entities, then draw the whole map.
+
+        Args:
+            game_map (Map): The map shown.
+            lvl (int): The level of the map, which chooses the tile style.
+            changed (list[pygame.Rect]): Given to the entity surfaces, which add their rect when redrawn.
+
+        Raises:
+            ValueError: If the map has no tile, or the tiles do not have the same size.
+        """
         if not game_map.grid.tiles or not game_map.grid.tiles[0]:
             raise ValueError("A map must contain at least one tile.")
         self.lvl = lvl
@@ -107,6 +133,13 @@ class MapSurface(Surface):
         return changed_rects
 
     def _draw_tile_at(self, column: int, row: int) -> None:
+        """
+        Draw again one tile, if the position is on the map.
+
+        Args:
+            column (int): The column of the tile.
+            row (int): The row of the tile.
+        """
         if 0 <= row < len(self.tile_surfaces) and 0 <= column < len(
             self.tile_surfaces[row]
         ):

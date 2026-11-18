@@ -1,3 +1,5 @@
+"""The popup shown at the end of the game (victory or defeat)."""
+
 from collections.abc import Callable
 
 import pygame

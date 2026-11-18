@@ -165,6 +165,12 @@ class RedrawDebugger:
     # ---------------------------------------------------------------- wrappers
 
     def _update(self, rectangle: UpdateArgument = None) -> None:
+        """
+        Record the pushed regions, then push them with a flash when enabled.
+
+        Args:
+            rectangle (UpdateArgument): What pygame.display.update was given (None for the whole screen).
+        """
         screen = pygame.display.get_surface()
         if not self.enabled or screen is None:  # None: no window yet
             # pygame-ce ignores update(None): a full update has to stay update().
@@ -178,6 +184,7 @@ class RedrawDebugger:
         self._push_with_flash(rects, screen)
 
     def _flip(self) -> None:
+        """Record a push of the whole screen, then push it with a flash when enabled."""
         screen = pygame.display.get_surface()
         if not self.enabled or screen is None:  # None: no window yet
             self._original_flip()
@@ -209,6 +216,13 @@ class RedrawDebugger:
         return rects
 
     def _record(self, rects: list[Rect], screen: Surface) -> None:
+        """
+        Count a push, and log it at once if it happens outside of an event.
+
+        Args:
+            rects (list[Rect]): The pushed regions.
+            screen (Surface): The display surface.
+        """
         self._total_calls += 1
         if self._current_event is None:
             # Update made outside of an event (initial draw, timer...): log it directly.
@@ -219,6 +233,18 @@ class RedrawDebugger:
         self._event_rects.extend(rects)
 
     def _summary(self, origin: str, calls: int, rects: list[Rect], screen: Surface) -> str:
+        """
+        Build the log line of one event.
+
+        Args:
+            origin (str): What caused the pushes (the event name, "update"...).
+            calls (int): The number of pushes.
+            rects (list[Rect]): The pushed regions.
+            screen (Surface): The display surface.
+
+        Returns:
+            str: The line: origin, number of pushes, part of the screen and the regions.
+        """
         screen_area = screen.get_width() * screen.get_height()
         pixels = sum(rect.width * rect.height for rect in rects)
         ratio: float = pixels / screen_area if screen_area else 0.0
@@ -232,6 +258,13 @@ class RedrawDebugger:
         )
 
     def _color_for(self, rect: Rect, screen: Surface) -> tuple[int, int, int]:
+        """
+        Choose the flash color of a region from its size: green, orange, or red for the whole screen.
+
+        Args:
+            rect (Rect): The pushed region.
+            screen (Surface): The display surface.
+        """
         ratio = (rect.width * rect.height) / (screen.get_width() * screen.get_height())
         if ratio >= FULL_AREA_RATIO:
             return self.COLOR_FULL
@@ -275,6 +308,17 @@ class RedrawDebugger:
         self._flashes.extend(_Flash(rect, expires_at) for rect in rects)
 
     def _render_label(self, rect: Rect, screen: Surface, color: tuple[int, int, int]) -> Surface | None:
+        """
+        Render the label of a flash (push number, size, part of the screen), if the region is big enough.
+
+        Args:
+            rect (Rect): The pushed region.
+            screen (Surface): The display surface.
+            color (tuple[int, int, int]): The background color of the label.
+
+        Returns:
+            Surface | None: The label, or None for a too small region.
+        """
         if rect.width < 40 or rect.height < 16:
             return None
         if self._font is None:

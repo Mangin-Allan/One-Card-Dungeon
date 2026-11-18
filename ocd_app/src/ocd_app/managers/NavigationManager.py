@@ -1,3 +1,5 @@
+"""The navigation between the screens of the application."""
+
 from collections.abc import Callable
 
 from ocd_app.services.Themes import Theme
@@ -11,9 +13,19 @@ ViewFactory = Callable[[Surface, "NavigationManager"], AbcView]
 
 
 class NavigationManager:
-    """Hold the active view and replace it when navigating.
+    """
+    Hold the active view and replace it when navigating.
 
     The game loop calls the active view directly (current_view.handle_event, current_view.update).
+
+    Attributes:
+        current_view (AbcView): The view shown.
+        screen (Surface): The surface shared by all the views.
+        theme (Theme): The graphic charter shared by all the views.
+
+    Methods:
+        goto(self, view: ViewFactory) -> None:
+            Replace the active view.
     """
     
     current_view: AbcView

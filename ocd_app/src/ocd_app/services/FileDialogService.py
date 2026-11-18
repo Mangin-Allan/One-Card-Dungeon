@@ -38,6 +38,9 @@ class FileDialogService:
     The dialog is zenity on Linux when it is installed, otherwise the tkinter one. It runs in its
     own process, watched by a thread which posts a FILE_DIALOG_CLOSED pygame event once it is closed.
 
+    Attributes:
+        None
+
     Methods:
         open_json_file(initial_directory: Path | None = None) -> None:
             Open the dialog, the answer comes as a FILE_DIALOG_CLOSED event.

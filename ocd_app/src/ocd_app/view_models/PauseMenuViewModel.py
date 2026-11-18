@@ -1,3 +1,5 @@
+"""The content and the actions of the pause menu, independent from pygame."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

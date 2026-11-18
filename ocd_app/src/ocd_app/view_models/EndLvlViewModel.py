@@ -1,3 +1,5 @@
+"""The rewards offered when a level is cleared, independent from pygame."""
+
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -15,8 +17,29 @@ class StatRewardOption:
 
 class EndLvlViewModel:
     """
-    Logic and presentation state for the level-cleared reward popup.
-    Independent from Pygame.
+    Logic and presentation state for the level-cleared reward popup. Independent from Pygame.
+
+    The player chooses one reward: heal, or +1 on one of the four base stats.
+
+    Attributes:
+        current_hp (int): The hp of the player now.
+        max_hp (int): The maximum hp of the player.
+
+    Methods:
+        title (property) -> str:
+            The title of the popup.
+        subtitle (property) -> str:
+            The text under the title.
+        heal_label (property) -> str:
+            The text of the heal button, with the hp.
+        can_heal (property) -> bool:
+            Whether the player has lost hp.
+        stat_options (property) -> tuple[StatRewardOption, ...]:
+            The four stat rewards.
+        choose_heal(self) -> None:
+            Apply the heal reward.
+        choose_stat(self, stat_index: int) -> None:
+            Apply a stat reward.
     """
 
     def __init__(
@@ -27,6 +50,16 @@ class EndLvlViewModel:
         on_heal: Callable[[], None],
         on_upgrade_stat: Callable[[tuple[int, int, int, int]], None],
     ) -> None:
+        """
+        Create the popup state.
+
+        Args:
+            current_hp (int): The hp of the player now.
+            max_hp (int): The maximum hp of the player.
+            base_stats (tuple[tuple[str, int, str], ...]): For each base stat, its name, value and icon.
+            on_heal (Callable[[], None]): Called when the heal is chosen.
+            on_upgrade_stat (Callable[[tuple[int, int, int, int]], None]): Called with the +1 delta of the chosen stat.
+        """
         self.current_hp = current_hp
         self.max_hp = max_hp
         self._base_stats = base_stats
@@ -43,10 +76,12 @@ class EndLvlViewModel:
 
     @property
     def heal_label(self) -> str:
+        """The text of the heal button, with the current and maximum hp."""
         return f"Heal (PV: {self.current_hp}/{self.max_hp})"
 
     @property
     def can_heal(self) -> bool:
+        """Whether the heal is useful: the player has lost hp."""
         return self.current_hp < self.max_hp
 
     @property
@@ -76,6 +111,11 @@ class EndLvlViewModel:
         self._on_heal()
 
     def choose_stat(self, stat_index: int) -> None:
-        """Apply the +1 stat upgrade for the selected stat index."""
+        """
+        Apply the +1 stat upgrade for the selected stat index.
+
+        Args:
+            stat_index (int): The index of the stat in stat_options.
+        """
         option = self.stat_options[stat_index]
         self._on_upgrade_stat(option.delta)
