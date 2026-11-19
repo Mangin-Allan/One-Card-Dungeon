@@ -1,0 +1,24 @@
+"""Output DTO used to represent a save in API responses."""
+
+from pydantic import BaseModel
+
+
+class SaveDTOOut(BaseModel):
+    """Public representation of a save.
+
+    ``data`` is populated only when reading one specific save. Collections
+    normally return ``None`` to avoid downloading every stored content.
+
+    Attributes:
+        id (int): Generated numeric identifier of the save.
+        name (str): Human-readable save name.
+        player1 (int | None): Optional identifier of the first player.
+        player2 (int | None): Optional identifier of the second player.
+        data (str | None): Textual save content, or ``None`` in a collection.
+    """
+
+    id: int
+    name: str
+    player1: int | None
+    player2: int | None
+    data: str | None

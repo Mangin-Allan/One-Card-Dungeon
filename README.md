@@ -19,3 +19,7 @@ Le projet utilise [pygame-ce](https://pyga.me), le fork maintenu de pygame (mêm
 ## Tests fonctionnels
 
 `ocd_app/tests/functional/` joue des parcours complets comme un joueur (vraies vues, vraie navigation, sans fenêtre) avec `AppDriver` : `click(position)`, `press(K_ESCAPE)`, `wait(ms)`... Chaque étape vérifie aussi que la vue pousse bien tous les pixels qu'elle change (voir `RedrawCheck`).
+## API REST
+
+La documentation du filtrage, de `getAll`, de la pagination et des repositories
+SQL est disponible dans [ocd_api_rest/README.md](ocd_api_rest/README.md).

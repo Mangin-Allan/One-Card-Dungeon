@@ -1,0 +1,30 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "API REST (debug)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "uvicorn",
+            "cwd": "${workspaceFolder}",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "args": [
+                "main:app",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "3000"
+            ],
+            "env": {
+                "BDDLINK": "sqlite:///ocd_api_rest/database.sqlite3",
+                "SEAWEEDFS3_ENDPOINT_URL": "http://localhost:8333",
+                "SEAWEEDFS3_BUCKET": "one-card-dungeon",
+                "SEAWEEDFS3_ACCESS_KEY": "local-access-key",
+                "SEAWEEDFS3_SECRET_KEY": "local-secret-key",
+                "http_proxy": "",
+                "https_proxy": ""
+            },
+            "justMyCode": true
+        }
+    ]
+}
