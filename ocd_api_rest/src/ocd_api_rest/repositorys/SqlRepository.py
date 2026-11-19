@@ -1,3 +1,5 @@
+"""Shared SQL repository for filterable SQLModel models."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -25,12 +27,25 @@ class SqlRepository(Generic[ModelT], ABC):
     This class only implements SQL collection querying. It does not implement
     ``IRepo`` and therefore does not impose that interface on non-SQL
     repositories.
+
+    Attributes:
+        _FIELD_NAMES (set[str]): Model fields allowed in filters and ordering.
+        session (Session): SQLModel session used to execute queries.
     """
 
     _FIELD_NAMES: set[str]
     session: Session
 
     def __init__(self, session: Session | None = None) -> None:
+        """Uses the supplied session or obtains one from ``SqlEngine``.
+
+        Args:
+            session (Session | None): Injected SQLModel session for tests or processing,
+                or ``None`` to obtain the one from ``SqlEngine``.
+
+        Returns:
+            None: The repository instance is initialized without a return value.
+        """
         if session is None:
             self.session = SqlEngine.getSession()
         else:
@@ -39,10 +54,17 @@ class SqlRepository(Generic[ModelT], ABC):
     @property
     @abstractmethod
     def model(self) -> type[ModelT]:
-        """Return the SQLModel handled by the repository."""
+        """Returns the SQLModel handled by the repository.
+
+        Returns:
+            type[ModelT]: SQLModel class managed by the concrete implementation.
+        """
 
     async def getAll(self, filters: FilterOption) -> ResponcePage[ModelT]:
-        """Return one filtered, ordered and paginated page.
+        """Returns one filtered, ordered, and paginated page.
+
+        Args:
+            filters (FilterOption): Filter tree, ordering, page number, and page size.
 
         The filter tree is converted to a SQLAlchemy boolean expression:
         conditions use equality, ``AND`` groups use intersection, and ``OR``
@@ -53,8 +75,8 @@ class SqlRepository(Generic[ModelT], ABC):
                 if a concrete repository cannot convert a supplied value.
 
         Returns:
-            A page containing the requested rows, the requested page number,
-            and the total number of pages.
+            ResponcePage[ModelT]: Page containing the requested rows, requested
+                page number, and total number of pages.
         """
         statement = select(self.model)
         condition = self._build_condition(filters.filters)
@@ -85,6 +107,19 @@ class SqlRepository(Generic[ModelT], ABC):
     def _build_condition(
         self, expression: FilterCondition | FilterGroup | None
     ) -> ColumnElement[bool] | None:
+        """Recursively transforms a Pydantic condition into a SQL expression.
+
+        Args:
+            expression (FilterCondition | FilterGroup | None): Condition, logical
+                group, or absence of a filter.
+
+        Returns:
+            ColumnElement[bool] | None: Combined SQLAlchemy expression, or
+                ``None`` when no filter exists.
+
+        Raises:
+            ValueError: If a field or value is not allowed or valid.
+        """
         if expression is None:
             return None
         if isinstance(expression, FilterCondition):
@@ -105,6 +140,17 @@ class SqlRepository(Generic[ModelT], ABC):
         return or_(*conditions)
 
     def _get_field(self, key: str) -> Any:
+        """Checks and returns the model's allowed attribute.
+
+        Args:
+            key (str): Name of the requested field.
+
+        Returns:
+            Any: SQLAlchemy column corresponding to the field.
+
+        Raises:
+            ValueError: If the field is not listed in ``_FIELD_NAMES``.
+        """
         if key not in self._FIELD_NAMES:
             raise ValueError(f"Unknown {self.model.__name__} filter or order field: {key}")
         field = getattr(self.model, key, None)
@@ -113,4 +159,14 @@ class SqlRepository(Generic[ModelT], ABC):
         return field
 
     def _convert_filter_value(self, key: str, value: str) -> str | int:
+        """Converts a text value; repositories may specialize this method.
+
+        Args:
+            key (str): Name of the field associated with the value.
+            value (str): Textual value received before query construction.
+
+        Returns:
+            str | int: Unchanged value by default; a concrete implementation
+                may convert it.
+        """
         return value

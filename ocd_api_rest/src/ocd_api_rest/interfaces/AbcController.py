@@ -1,7 +1,7 @@
-from abc import ABC, abstractmethod
-from typing import ClassVar, Generic, TypeVar
+"""Shared contract for controllers exposed by FastAPI."""
 
-from fastapi import APIRouter
+from abc import ABC, abstractmethod
+from typing import Generic, TypeVar
 
 from ocd_api_rest.shared.ResponcePage import ResponcePage
 from ocd_api_rest.shared.FilterOption import FilterOption
@@ -10,41 +10,74 @@ TIn = TypeVar("TIn")
 TOut = TypeVar("TOut")
 
 class AbcController(Generic[TIn,TOut], ABC):
-    router: ClassVar[APIRouter] = APIRouter()
+    """Declares the five REST operations implemented by resources.
 
-    @classmethod
+    Type parameters:
+        TIn: DTO accepted by create and update operations.
+        TOut: DTO returned by HTTP operations.
+    """
+
+    @staticmethod
     @abstractmethod
-    @router.get("/{id}")
-    async def get(cls, id: int) -> TOut:
-        """
+    async def get(id: int) -> TOut:
+        """Retrieves one resource.
+
+        Args:
+            id (int): Resource identifier.
+
+        Returns:
+            TOut: Public representation of the resource.
         """
     
-    @classmethod
+    @staticmethod
     @abstractmethod
-    @router.get("/")
-    async def getAll(cls, filters: FilterOption) -> ResponcePage[TOut]:
-        """
+    async def getAll(
+        filters: FilterOption | None = None,
+    ) -> ResponcePage[TOut]:
+        """Returns a filtered and paginated collection.
+
+        Args:
+            filters (FilterOption | None): Optional filters, ordering, and pagination.
+
+        Returns:
+            ResponcePage[TOut]: Page of matching resources.
         """
     
-    @classmethod
+    @staticmethod
     @abstractmethod
-    @router.post("/")
-    async def create(cls, data: TIn) -> TOut:
-        """
+    async def create(data: TIn) -> TOut:
+        """Creates a new resource.
+
+        Args:
+            data (TIn): Input data for the resource.
+
+        Returns:
+            TOut: Created public representation.
         """
     
-    @classmethod
+    @staticmethod
     @abstractmethod
-    @router.put("/{id}")
-    async def update(cls, id: int, data: TIn) -> TOut:
-        """
+    async def update(id: int, data: TIn) -> TOut:
+        """Updates an existing resource.
+
+        Args:
+            id (int): Identifier of the resource to update.
+            data (TIn): New resource data.
+
+        Returns:
+            TOut: Updated public representation.
         """
     
-    @classmethod
+    @staticmethod
     @abstractmethod
-    @router.delete("/{id}")
-    async def delete(cls, id: int) -> bool:
-        """
+    async def delete(id: int) -> bool:
+        """Deletes an existing resource.
+
+        Args:
+            id (int): Identifier of the resource to delete.
+
+        Returns:
+            bool: ``True`` if the resource was deleted.
         """
         
     

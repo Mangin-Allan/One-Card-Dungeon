@@ -1,3 +1,5 @@
+"""Application service linking SQL saves to file storage."""
+
 from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.dtos.SaveDTOOut import SaveDTOOut
 from ocd_api_rest.entitys.FileEntity import FileEntity
@@ -10,11 +12,29 @@ from ocd_api_rest.shared.ResponcePage import ResponcePage
 
 
 class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
+    """Coordinates the SQL metadata repository and S3 content repository.
+
+    Attributes:
+        _saveRepository (SaveRepository): SQL repository containing save metadata.
+        _fileRepositry (FileRepository): S3 repository containing save content.
+    """
+
     def __init__(
         self,
         save_repository: SaveRepository | None = None,
         file_repository: FileRepository | None = None,
     ) -> None:
+        """Injects repositories or uses their default implementations.
+
+        Args:
+            save_repository (SaveRepository | None): Injectable SQL repository; creates a ``SaveRepository``
+                by default when no repository is provided.
+            file_repository (FileRepository | None): Injectable S3 repository; creates a ``FileRepository``
+                by default when no repository is provided.
+
+        Returns:
+            None: The service instance is initialized without a return value.
+        """
         self._saveRepository = (
             save_repository if save_repository is not None else SaveRepository()
         )
@@ -23,6 +43,18 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         )
 
     async def get(self, id: int) -> SaveDTOOut | None:
+        """Loads metadata and associated content from S3.
+
+        Args:
+            id (int): Save identifier.
+
+        Returns:
+            SaveDTOOut | None: Complete DTO, or ``None`` if the SQL save is absent.
+
+        Raises:
+            RuntimeError: If the S3 path is absent or the identifier is missing.
+            FileNotFoundError: If metadata exists but the file does not.
+        """
         save = await self._saveRepository.get(id)
         if save is None:
             return None
@@ -43,6 +75,18 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
 
     
     async def getAll(self, filters: FilterOption) -> ResponcePage[SaveDTOOut]:
+        """Lists metadata without downloading every file's content.
+
+        Args:
+            filters (FilterOption): Filters, ordering, and pagination sent to the SQL repository.
+
+        Returns:
+            ResponcePage[SaveDTOOut]: DTO page containing metadata without
+                the ``data`` field.
+
+        Raises:
+            RuntimeError: If a returned row has a null identifier.
+        """
         saves = await self._saveRepository.getAll(filters)
 
         ret: ResponcePage[SaveDTOOut] = ResponcePage(
@@ -67,6 +111,17 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         return ret
 
     async def create(self, data: SaveDTOIn) -> SaveDTOOut:
+        """Creates the SQL row, then its S3 file, and updates its path.
+
+        Args:
+            data (SaveDTOIn): Name, associated players, and save content.
+
+        Returns:
+            SaveDTOOut: Created save metadata, with ``data=None``.
+
+        Raises:
+            RuntimeError: If SQL or S3 does not return the expected identifier.
+        """
         save = Save(
             name=data.name,
             player1=data.player1,
@@ -101,6 +156,19 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
 
     
     async def update(self, id: int, data: SaveDTOIn) -> SaveDTOOut:
+        """Updates the existing file and corresponding metadata.
+
+        Args:
+            id (int): Identifier of the save to update.
+            data (SaveDTOIn): New metadata and content.
+
+        Returns:
+            SaveDTOOut: Updated metadata, with ``data=None``.
+
+        Raises:
+            ValueError: If no metadata matches the identifier.
+            RuntimeError: If the path or identifier is absent.
+        """
         save = await self._saveRepository.get(id)
         if save is None:
             raise ValueError(f"Save {id} doesn't existe")
@@ -130,6 +198,18 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         
     
     async def delete(self, id: int) -> bool:
+        """Deletes the S3 file before the associated SQL metadata.
+
+        Args:
+            id (int): Identifier of the save to delete.
+
+        Returns:
+            bool: ``True`` if the file and SQL row were deleted.
+
+        Raises:
+            ValueError: If no metadata matches the identifier.
+            RuntimeError: If the path is absent or the S3 file cannot be found.
+        """
         save = await self._saveRepository.get(id)
         if save is None:
             raise ValueError(f"Save {id} doesn't existe")

@@ -1,3 +1,5 @@
+"""Pydantic models describing conditions, groups, and pagination."""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -9,8 +11,8 @@ class FilterCondition(BaseModel):
     """One equality condition applied to a model field.
 
     Attributes:
-        field: Name of a field authorized by the concrete repository.
-        value: Value used for the equality comparison. Integer fields are
+        field (str): Name of a field authorized by the concrete repository.
+        value (str): Value used for the equality comparison. Integer fields are
             converted by the concrete repository before the SQL query is built.
     """
 
@@ -22,8 +24,9 @@ class FilterGroup(BaseModel):
     """A logical group combining conditions or nested groups.
 
     Attributes:
-        operator: Logical operator used between every child of the group.
-        conditions: Conditions or nested groups to combine. It must not be empty.
+        operator (Literal["AND", "OR"]): Logical operator used between children.
+        conditions (list[FilterCondition | FilterGroup]): Conditions or nested
+            groups to combine. It must not be empty.
     """
 
     operator: Literal["AND", "OR"]
@@ -37,15 +40,17 @@ class FilterOption(BaseModel):
     such as ``(player1 = 1 OR player2 = 1) AND name = "save"``.
 
     Attributes:
-        filters: Optional condition or logical group. ``None`` means no filter.
-        order: Ordered mapping of field names to ``"ASC"`` or ``"DEC"``.
+        filters (FilterCondition | FilterGroup | None): Optional condition or
+            logical group. ``None`` means no filter.
+        order (dict[str, Literal["ASC", "DEC"]]): Ordered mapping of field names
+            to ``"ASC"`` or ``"DEC"``.
             The insertion order defines the SQL ordering priority.
-        page: One-based page number. It must be greater than or equal to 1.
-        count: Maximum number of items on the page. It must be greater than
+        page (int): One-based page number. It must be greater than or equal to 1.
+        count (int): Maximum number of items on the page. It must be greater than
             or equal to 1.
     """
 
     filters: FilterCondition | FilterGroup | None = None
     order: dict[str, Literal["ASC", "DEC"]] = Field(default_factory=dict)
-    page: int = Field(ge=1)
-    count: int = Field(ge=1)
+    page: int = Field(ge=1, default=1)
+    count: int = Field(ge=1, default=10)
