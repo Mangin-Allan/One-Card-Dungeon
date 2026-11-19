@@ -188,7 +188,7 @@ class NewGameView(AbcView):
         button = Button(Rect(self.MARGIN, self.TITLE_Y, 56, 48), self.theme, "<", self.view_model.back)
         self.buttons.append(button)
         # Back leaves the screen: nothing to redraw here.
-        self._dirty_on_click[button] = lambda: []
+        self._dirty_on_click[button] = list
 
     def _add_start_button(self, screen_size: tuple[int, int]) -> Button:
         """Add the Start button, centered at the bottom of the screen, and return it."""

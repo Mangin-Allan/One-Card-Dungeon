@@ -7,10 +7,9 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 import pygame
+from ocd_app.components.PixelFrame import PixelFrame
 from pygame import Rect, Surface
 from pygame.event import Event
-
-from ocd_app.components.PixelFrame import PixelFrame
 
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager
