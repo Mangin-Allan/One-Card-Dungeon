@@ -1,25 +1,22 @@
 """The assignment of the rolled dice to the player's stats, independent from pygame."""
 
-from enum import Enum
-
-
-class DiceSlot(Enum):
-    """The stats a die can be assigned to. The value is the name of the icon asset."""
-
-    MOVE = "move"
-    ATTACK = "attack"
-    DEFENSE = "defense"
+from ocd_app.view_models.DiceSlot import DiceSlot
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.interfaces.IAction import IAction
 
 
 class DiceAssignmentViewModel:
     """
-    Which die is in which slot. It knows nothing about pygame.
+    Which die is in which slot, for a player without a dice skill. It knows nothing about pygame.
+    A player with a dice skill gets a subclass (see DiceAssignmentRangerViewModel).
 
     Attributes:
         dices (tuple[int, int, int]): The values of the 3 rolled dice (player.dices).
         slots (dict[DiceSlot, int]): The index of the die put in each filled slot.
 
     Methods:
+        available_slots (property) -> tuple[DiceSlot, ...]:
+            The slots a die can be put in.
         assign(self, die: int, slot: DiceSlot) -> None:
             Put a die in a slot, swapping with the die already there.
         unassign(self, die: int) -> None:
@@ -28,10 +25,12 @@ class DiceAssignmentViewModel:
             The slot of a die.
         die_in(self, slot: DiceSlot) -> int | None:
             The die in a slot.
-        is_complete(self) -> bool:
-            If every slot has a die.
+        is_complete (property) -> bool:
+            If every needed slot has a die.
         to_indices(self) -> tuple[int, int, int]:
-            The indices expected by AssignDiceAction.
+            The (move, attack, defense) die indices.
+        actions(self, player: int) -> list[IAction]:
+            The actions giving the dice to the stats, in their order.
     """
 
     def __init__(self, dices: tuple[int, int, int]) -> None:
@@ -44,6 +43,23 @@ class DiceAssignmentViewModel:
         self.dices: tuple[int, int, int] = dices
         self.slots: dict[DiceSlot, int] = {}
 
+    @property
+    def available_slots(self) -> tuple[DiceSlot, ...]:
+        """The slots a die can be put in: the move, the attack and the defense."""
+        return self._available_slots_for(None)
+
+    def _available_slots_for(self, die: int | None) -> tuple[DiceSlot, ...]:
+        """
+        The slots the given die can be put in (None: any die).
+
+        Args:
+            die (int | None): The die about to be moved.
+
+        Returns:
+            tuple[DiceSlot, ...]: The available slots, in the order of the cards.
+        """
+        return (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
+
     def assign(self, die: int, slot: DiceSlot) -> None:
         """
         Put a die in a slot. If the slot holds another die, that die takes the
@@ -52,7 +68,12 @@ class DiceAssignmentViewModel:
         Args:
             die (int): The index of the die, between 0 and 2.
             slot (DiceSlot): The slot where the die is dropped.
+
+        Raises:
+            ValueError: If the slot is not available.
         """
+        if slot not in self._available_slots_for(die):
+            raise ValueError(f"No die can go to {slot.value}.")
         previous: DiceSlot | None = self.slot_of(die)
         other: int | None = self.die_in(slot)
         self.unassign(die)
@@ -95,9 +116,9 @@ class DiceAssignmentViewModel:
     def is_complete(self) -> bool:
         """
         Returns:
-            bool: True if every slot has a die.
+            bool: True if the move, the attack and the defense have a die.
         """
-        return len(self.slots) == len(DiceSlot)
+        return all(slot in self.slots for slot in (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE))
 
     def to_indices(self) -> tuple[int, int, int]:
         """
@@ -110,3 +131,18 @@ class DiceAssignmentViewModel:
         if not self.is_complete:
             raise ValueError("Every slot needs a die.")
         return (self.slots[DiceSlot.MOVE], self.slots[DiceSlot.ATTACK], self.slots[DiceSlot.DEFENSE])
+
+    def actions(self, player: int) -> list[IAction]:
+        """
+        The actions giving the dice to the stats, to execute in their order.
+
+        Args:
+            player (int): The index of the player on the map.
+
+        Returns:
+            list[IAction]: The assignment of the dice.
+
+        Raises:
+            ValueError: If a slot is still empty.
+        """
+        return [AssignDiceAction(player, *self.to_indices())]

@@ -1,5 +1,9 @@
+from unittest.mock import MagicMock
+
 from ocd_app.view_models.ButtonModel import ButtonModel
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
+from ocd_app.views.HomeView import HomeView
+from ocd_app.views.NewGameView import NewGameView
 
 
 def test_victory_content() -> None:
@@ -34,3 +38,29 @@ def test_only_one_primary_button() -> None:
         if button.primary:
             primary_count = primary_count + 1
     assert primary_count == 1
+
+
+# --- navigation ---------------------------------------------------------------
+
+
+def test_main_menu_goes_to_the_home_screen() -> None:
+    navigation = MagicMock()
+
+    EndGameViewModel(won=False, level=0, navigation_manager=navigation).menu()
+
+    navigation.goto.assert_called_once_with(HomeView)
+
+
+def test_try_again_starts_a_new_game() -> None:
+    navigation = MagicMock()
+
+    EndGameViewModel(won=False, level=0, navigation_manager=navigation).replay()
+
+    navigation.goto.assert_called_once_with(NewGameView)
+
+
+def test_the_buttons_do_nothing_without_navigation() -> None:
+    view_model = EndGameViewModel(won=False, level=0)
+
+    view_model.replay()  # no error
+    view_model.menu()

@@ -26,13 +26,12 @@ install-library: $(VENV)/bin/activate
 	$(PIP) install -e ./ocd_lib
 	@echo "Installation de ocd_app..."
 	$(PIP) install -e ./ocd_app
-
+	@echo "Installation de ocd_api_rest..."
+	$(PIP) install -e ./ocd_api_rest
 # Installation des dépendances de l'API REST
 install-api: $(VENV)/bin/activate
 	@echo "Installation de l'API REST..."
 	$(PIP) install -r ocd_api_rest/requirements.txt pytest httpx2
-
-
 # Nettoyage de l'environnement virtuel
 clean:
 	@echo "Suppression de l'environnement virtuel..."

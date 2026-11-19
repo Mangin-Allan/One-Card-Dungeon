@@ -6,6 +6,14 @@ an event that does not alter the view (a move inside the same button) must not
 update the display.
 """
 
+import os
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+
+from collections.abc import Iterator
+
+import pygame
+import pytest
 from ocd_app.services.RedrawCheck import (
     UpdateSpy,
     click,
@@ -18,6 +26,17 @@ from ocd_app.views.EndGameView import EndGameView
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.NewGameView import NewGameView
 from pygame import Rect, Surface
+
+SCREEN_SIZE: tuple[int, int] = (640, 480)
+
+
+@pytest.fixture
+def screen() -> Iterator[Surface]:
+    """A display surface of the app size, on the dummy video driver."""
+    pygame.init()
+    surface = pygame.display.set_mode(SCREEN_SIZE)
+    yield surface
+    pygame.quit()
 
 
 def test_home_view_pushes_only_what_changes(screen: Surface) -> None:

@@ -57,3 +57,15 @@ def test_next_state_is_assign_dice():
     board = sample_board()
 
     assert StateRollDice(board).next(board) is StateAssignDice
+
+
+def test_execute_starts_a_new_turn_for_every_player():
+    board = sample_board()
+    for player in board.players:
+        player.attack_total = 9
+        player.range_total = 9
+
+    StateRollDice(board)
+
+    assert all(player.attack_total == player.attack for player in board.players)
+    assert all(player.range_total == player.range for player in board.players)

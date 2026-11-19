@@ -2,6 +2,7 @@ import pytest
 from ocd_lib.actions.interfaces.IEndLvlAction import IEndLVLAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
+from ocd_lib.models.entities.playerType.Witch import Witch
 from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateRollDice import StateRollDice
 from utils.create_map import sample_board
@@ -54,3 +55,15 @@ def test_next_state_is_roll_dice():
 def test_execute_requires_a_current_map():
     with pytest.raises(ValueError, match="current map is empty"):
         StateEndLvl(sample_board())
+
+
+def test_execute_gives_the_skill_of_the_witch_back_for_the_next_level():
+    board = sample_board()
+    witch = Witch(6, 6, 1, 1, 1, 2, 0, 0, 1, 1, 1)
+    board.players[0] = witch
+    board.createMap(0)
+    witch.skill_available = False
+
+    StateEndLvl(board)
+
+    assert witch.skill_available

@@ -8,11 +8,9 @@ from ocd_app.components.Button import Button
 from ocd_app.components.Die import Die
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.Themes import Theme
-from ocd_app.view_models.DiceAssignmentViewModel import (
-    DiceAssignmentViewModel,
-    DiceSlot,
-)
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
+from ocd_app.view_models.DiceSlot import DiceSlot
 from pygame import Rect, Surface
 
 
@@ -89,7 +87,7 @@ class DiceTray:
         self.slot_rects: dict[DiceSlot, Rect] = {}
         x: int
         slot: DiceSlot
-        for x, slot in zip(columns, DiceSlot, strict=True):
+        for x, slot in zip(columns, (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE), strict=True):
             rect: Rect = Rect(0, 0, Die.SIZE + self.SLOT_PADDING, Die.SIZE + self.SLOT_PADDING)
             rect.center = (x, area.top + area.height // 2)
             self.slot_rects[slot] = rect

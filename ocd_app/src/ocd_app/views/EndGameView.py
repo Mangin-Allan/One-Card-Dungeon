@@ -4,12 +4,11 @@ from collections.abc import Callable
 
 import pygame
 from ocd_app.components.Button import Button
-from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.ButtonModel import ButtonModel
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.views.AbcView import AbcView
-from ocd_app.views.TemporaryView import TemporaryView
 
 
 class EndGameView(AbcView):
@@ -46,7 +45,6 @@ class EndGameView(AbcView):
         navigation_manager: NavigationManager,
         won: bool,
         level: int,
-        replay_view: ViewFactory | None = None,
     ) -> None:
         """
         Create the popup and draw it.
@@ -60,9 +58,9 @@ class EndGameView(AbcView):
         """
         screen_size: tuple[int, int] = screen.get_size()
         self.theme: Theme = navigation_manager.theme
-        self.view_model: EndGameViewModel = EndGameViewModel(won, level)
+        self.view_model: EndGameViewModel = EndGameViewModel(won, level, navigation_manager)
         self.backdrop: pygame.Surface = screen.copy()
-        self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self._menu}
+        self.actions: dict[str, Callable[[], None]] = {"replay": self.view_model.replay, "menu": self.view_model.menu}
         self.panel: pygame.Rect = pygame.Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
 
@@ -93,7 +91,6 @@ class EndGameView(AbcView):
             (title, title.get_rect(center=(self.panel.centerx, self.panel.top + 100))),
             (subtitle, subtitle.get_rect(center=(self.panel.centerx, self.panel.top + 150))),
         ]
-        self.replay_view: ViewFactory | None = replay_view
         super().__init__(screen, navigation_manager)
 
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -114,7 +111,7 @@ class EndGameView(AbcView):
         elif event.type == pygame.KEYDOWN and event.key in (pygame.K_RETURN, pygame.K_SPACE):
             self.buttons[0].on_click()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            self._menu()
+            self.view_model.menu()
 
     def draw(self) -> None:
         """
@@ -141,12 +138,3 @@ class EndGameView(AbcView):
         for button in self.buttons:
             button.draw(self.screen)
 
-    def _replay(self) -> None:
-        """Play again."""
-        if self.replay_view is not None:
-            self.navigation_manager.goto(self.replay_view)
-
-    def _menu(self) -> None:
-        """Go back to the main menu."""
-        # No home view exists yet: it will replace this placeholder.
-        self.navigation_manager.goto(TemporaryView)

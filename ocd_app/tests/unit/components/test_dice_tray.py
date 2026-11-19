@@ -8,8 +8,8 @@ from ocd_app.components.DiceTray import DiceTray, TrayPhase
 from ocd_app.components.Die import Die
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models import DiceRollAnimation as animation_module
-from ocd_app.view_models.DiceAssignmentViewModel import DiceSlot
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
+from ocd_app.view_models.DiceSlot import DiceSlot
 
 AREA: pygame.Rect = pygame.Rect(0, 0, 400, 400)
 ROLLED: tuple[int, int, int] = (4, 2, 6)

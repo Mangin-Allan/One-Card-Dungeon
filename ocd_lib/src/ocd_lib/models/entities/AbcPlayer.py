@@ -1,6 +1,6 @@
 from abc import abstractmethod
 
-from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from pydantic import PrivateAttr, computed_field
 
@@ -21,16 +21,24 @@ class AbcPlayer(AbcEntity):
         attack_total (int): The remaining attack point, including the base points and extra points.
         defense_total (int): The remaining defense point, including the base points and extra points.
         max_hp (int): The maximum health point of the player.
+        range_total (int): The range of this turn, including the base points and extra points.
+        skill_available (bool): Whether the skill can still be used.
 
     Methods:
-        skill(self) -> IAction | None:
-            Give the corresponding skill action, or None if it doesn't have one.    
+        skill(self, player: int) -> ISkillAction | None:
+            Give the corresponding skill action, or None if it doesn't have one.
+        endTurn(self) -> None:
+            Reset the points of the turn to their base values.
+        endLvl(self) -> None:
+            Reset the player for the next level.
     """
     
     _move_total: int = PrivateAttr()
     _attack_total: int = PrivateAttr()
     _defense_total: int = PrivateAttr()
+    _range_total: int = PrivateAttr()
     _max_hp: int = PrivateAttr()
+    _skill_available: bool = PrivateAttr(default=True)
     _dices: tuple[int,int,int] = PrivateAttr((0,0,0))
 
     def __init__(self, name: str, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
@@ -57,15 +65,38 @@ class AbcPlayer(AbcEntity):
         self.attack_total = attack_total
         self.defense_total = defense_total
         self.max_hp = max_hp
+        self.range_total = range
 
     @abstractmethod
-    def skill(self) -> IAction | None:
+    def skill(self, player: int) -> ISkillAction | None:
         """
         Give the corresponding skill action of the player, or None if it doesn't have one.
 
+        Args:
+            player (int): The index of the player on the map, given to the action.
+
         Returns:
-            IAction|None: The action of the player or None.
+            ISkillAction|None: The action of the player or None.
         """
+
+    @abstractmethod
+    def endTurn(self) -> None:
+        """
+        Reset the move, attack, defense and range points to their base values.
+        A player whose skill comes back each turn makes it available again.
+        """
+        self.move_total = self.move
+        self.attack_total = self.attack
+        self.defense_total = self.defense
+        self.range_total = self.range
+
+    @abstractmethod
+    def endLvl(self) -> None:
+        """
+        Reset the player for the next level, like at the end of a turn.
+        A player whose skill comes back each level makes it available again.
+        """
+        self.endTurn()
 
 
     @computed_field
@@ -116,6 +147,36 @@ class AbcPlayer(AbcEntity):
         self._defense_total = valeur
         self._notify_change()
     
+    @property
+    def range_total(self) -> int:
+        """
+        The range of this turn, including the base points and extra points (the ranger's skill).
+
+        Returns:
+            int: The range of this turn.
+        """
+        return self._range_total
+
+    @range_total.setter
+    def range_total(self, valeur: int):
+        self._range_total = valeur
+        self._notify_change()
+
+    @computed_field
+    @property
+    def skill_available(self) -> bool:
+        """
+        Whether the skill of the player can still be used.
+
+        Returns:
+            bool: True if the skill can be used, False otherwise.
+        """
+        return self._skill_available
+
+    @skill_available.setter
+    def skill_available(self, valeur: bool):
+        self._skill_available = valeur
+
     @computed_field
     @property
     def max_hp(self) -> int:

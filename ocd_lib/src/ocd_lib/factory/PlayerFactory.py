@@ -54,7 +54,13 @@ class PlayerFactory:
                 f"Each player must contain the '{error.args[0]}' field."
             ) from error
 
-        return player_class(**player_values)
+        player = player_class(**player_values)
+        # A save keeps whether the skill was used (once per level for some players)
+        skill_available = data.get("skill_available", True)
+        if not isinstance(skill_available, bool):
+            raise TypeError("The 'skill_available' field of a player must be a boolean.")
+        player.skill_available = skill_available
+        return player
 
     @classmethod
     def create_default(cls, player_type: str) -> AbcPlayer:

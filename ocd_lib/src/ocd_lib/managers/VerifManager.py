@@ -112,7 +112,9 @@ class VerifManager(BaseModel):
         distance = min(delta_x, delta_y) * 3 + abs(delta_x - delta_y) * 2
 
         # --- 2. Contrôle du dépassement de la portée maximale ---
-        if distance > entity1.range:
+        # A player can have extra range this turn (the ranger's skill)
+        available_range = entity1.range_total if isinstance(entity1, AbcPlayer) else entity1.range
+        if distance > available_range:
             return False
 
         # --- 3. Vérification de l'absence d'obstacles sur le trajet ---

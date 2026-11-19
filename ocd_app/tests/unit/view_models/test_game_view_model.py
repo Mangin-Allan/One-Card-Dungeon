@@ -5,9 +5,13 @@ import ocd_app.views.EndGameView as end_game_module
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.GameViewModel import GameViewModel
+from ocd_app.view_models.RerollPlayerViewModel import RerollPlayerViewModel
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.models.board.Grid import Grid
@@ -172,13 +176,22 @@ def test_move_player_during_state_player_invalid_move_returns_false() -> None:
     assert not vm.move_player(99, 99)
 
 
+def full_assignment(vm: GameViewModel) -> DiceAssignmentViewModel:
+    """The dice 0, 1 and 2 given to the move, the attack and the defense."""
+    assignment = vm.new_dice_assignment()
+    assignment.assign(0, DiceSlot.MOVE)
+    assignment.assign(1, DiceSlot.ATTACK)
+    assignment.assign(2, DiceSlot.DEFENSE)
+    return assignment
+
+
 def test_button_dedicated_methods() -> None:
     gm = build_game_manager()
 
     # RollDice phase
     gm.set_state(StateRollDice)
     vm = GameViewModel(gm)
-    assert not vm.assign_dice()
+    assert not vm.assign_dice(full_assignment(vm))
     assert not vm.end_turn()
 
     def transition_assign():
@@ -196,12 +209,12 @@ def test_button_dedicated_methods() -> None:
         gm.set_state(StatePlayer)
 
     gm.on_next = transition_player
-    assert vm.assign_dice()
+    assert vm.assign_dice(full_assignment(vm))
     assert isinstance(gm.executed[-1], AssignDiceAction)
 
     # StatePlayer phase (End Turn)
     assert not vm.roll_dice()
-    assert not vm.assign_dice()
+    assert not vm.assign_dice(full_assignment(vm))
 
     def transition_monster():
         gm.set_state(StateMonster)
@@ -219,7 +232,8 @@ def test_buttons_return_false_when_next_does_not_change_the_state() -> None:
     assert not GameViewModel(gm).roll_dice()
 
     gm.set_state(StateAssignDice)
-    assert not GameViewModel(gm).assign_dice()
+    vm = GameViewModel(gm)
+    assert not vm.assign_dice(full_assignment(vm))
 
     gm.set_state(StatePlayer)
     assert not GameViewModel(gm).end_turn()
@@ -389,8 +403,7 @@ def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch)
     gm = build_game_manager()
     gm.set_state(StateWin)
     navigation = Mock()
-    replay_view = Mock()
-    vm = GameViewModel(gm, Mock(), navigation_manager=navigation, replay_view=replay_view)
+    vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
     end_game_view = Mock()
     monkeypatch.setattr(end_game_module, "EndGameView", end_game_view)
 
@@ -399,7 +412,7 @@ def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch)
     open_end("screen", "manager")
 
     end_game_view.assert_called_once_with(
-        "screen", "manager", won=True, level=vm.level, replay_view=replay_view
+        "screen", "manager", won=True, level=vm.level
     )
 
 
@@ -509,3 +522,68 @@ def test_a_monster_in_range_is_not_in_the_attack_zone_without_enough_attack() ->
 
     assert not vm.on_grid_click(2, 2)
     assert gm.map.monsters[0].hp == 5
+
+
+# --- skills -------------------------------------------------------------------
+
+
+def build_skill_scene(character: str, hp: int = 6) -> tuple[FakeGameManagerService, GameViewModel, Mock]:
+    """A player of the given character, with the dice (1, 2, 3) rolled and to assign."""
+    current_map = build_sample_map()
+    player = PlayerFactory.create_default(character)
+    player.hp = hp
+    player.dices = (1, 2, 3)
+    current_map.players[0] = player
+    gm = build_game_manager(current_map)
+    gm.set_state(StateAssignDice)
+    audio = Mock()
+    return gm, GameViewModel(gm, audio), audio
+
+
+def test_the_player_view_model_matches_the_character() -> None:
+    _, vm, _ = build_skill_scene("Witch")
+
+    assert type(vm.player_view_model) is RerollPlayerViewModel
+
+
+def test_use_skill_rolls_the_dice_again_with_the_dice_sound(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ocd_lib.actions.player_actions.WitchAction.randint", lambda a, b: 6)
+    _, vm, audio = build_skill_scene("Witch")
+    assert vm.can_use_skill
+
+    assert vm.use_skill()
+
+    assert vm.player_dice == (6, 6, 6)
+    audio.play.assert_called_once_with(SoundEffect.DICE)
+    assert not vm.can_use_skill
+
+
+def test_the_skill_is_only_used_before_the_dice_are_assigned() -> None:
+    gm, vm, audio = build_skill_scene("Witch")
+    gm.set_state(StatePlayer)
+
+    assert not vm.can_use_skill
+    assert not vm.use_skill()
+    audio.play.assert_not_called()
+
+
+def test_assign_dice_executes_the_actions_of_the_assignment() -> None:
+    gm, vm, _ = build_skill_scene("Ranger")
+    gm.on_next = lambda: gm.set_state(StatePlayer)
+    assignment = vm.new_dice_assignment()
+    assignment.assign(0, DiceSlot.RANGE)
+    assignment.assign(1, DiceSlot.ATTACK)
+    assignment.assign(2, DiceSlot.DEFENSE)
+
+    assert vm.assign_dice(assignment)
+
+    assert [type(action) for action in gm.executed] == [RangerAction, AssignDiceAction]
+    player = gm.map.players[0]
+    assert vm.player_stats[3] == player.range + 1  # the range card shows the range of the turn
+
+
+def test_assign_dice_refuses_an_incomplete_assignment() -> None:
+    gm, vm, _ = build_skill_scene("PlayerBase")
+
+    assert not vm.assign_dice(vm.new_dice_assignment())
+    assert gm.executed == []

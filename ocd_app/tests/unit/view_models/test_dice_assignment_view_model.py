@@ -1,8 +1,7 @@
 import pytest
-from ocd_app.view_models.DiceAssignmentViewModel import (
-    DiceAssignmentViewModel,
-    DiceSlot,
-)
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.DiceSlot import DiceSlot
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 
 
 def test_new_dice_are_not_assigned() -> None:
@@ -66,3 +65,25 @@ def test_unassign_frees_the_slot() -> None:
     vm.unassign(0)
     assert vm.slot_of(0) is None
     assert vm.die_in(DiceSlot.MOVE) is None
+
+
+def test_the_player_has_no_range_slot() -> None:
+    assert DiceAssignmentViewModel((1, 2, 3)).available_slots == (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
+
+
+def test_a_die_can_not_go_to_the_range() -> None:
+    with pytest.raises(ValueError):
+        DiceAssignmentViewModel((1, 2, 3)).assign(0, DiceSlot.RANGE)
+
+
+def test_the_actions_assign_the_dice_to_the_stats() -> None:
+    vm = DiceAssignmentViewModel((1, 2, 3))
+    vm.assign(2, DiceSlot.MOVE)
+    vm.assign(0, DiceSlot.ATTACK)
+    vm.assign(1, DiceSlot.DEFENSE)
+
+    (action,) = vm.actions(player=1)
+
+    assert isinstance(action, AssignDiceAction)
+    assert (action.player, action.move_dice_index, action.attack_dice_index, action.defense_dice_index) == (1, 2, 0, 1)
+

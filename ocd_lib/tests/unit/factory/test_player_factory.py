@@ -59,3 +59,13 @@ def test_create_names_the_missing_field():
 
     with pytest.raises(TypeError, match="defense_total"):
         PlayerFactory.create(data)
+
+
+def test_create_keeps_whether_the_skill_was_used():
+    assert PlayerFactory.create(player_data()).skill_available
+    assert not PlayerFactory.create({**player_data(), "skill_available": False}).skill_available
+
+
+def test_create_rejects_a_skill_available_that_is_not_a_boolean():
+    with pytest.raises(TypeError):
+        PlayerFactory.create({**player_data(), "skill_available": "yes"})

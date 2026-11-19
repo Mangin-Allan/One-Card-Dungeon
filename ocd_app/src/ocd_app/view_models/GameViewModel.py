@@ -4,11 +4,13 @@ from ctypes import ArgumentError
 from dataclasses import dataclass
 from pathlib import Path
 
-from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
-from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.PlayerViewModel import PlayerViewModel
+from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
@@ -51,6 +53,7 @@ class GameViewModel:
         monster (Monster): The monster shown in the monster panel.
         player (AbcPlayer): The player played on this screen.
         player_index (int): The index of this player in the map.
+        player_view_model (PlayerViewModel): What the character of the player changes (skill, dice assignment).
         audio (AudioManager): The sounds played by the actions.
 
     Methods:
@@ -76,6 +79,10 @@ class GameViewModel:
             Save the game.
         roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
             The actions of the turn, in their order.
+        can_use_skill (property) -> bool, use_skill(self) -> bool:
+            Roll the dice again with the skill of the player, before they are assigned.
+        new_dice_assignment(self) -> DiceAssignmentViewModel:
+            Start the assignment of the rolled dice, the one of the character of the player.
         move_player, attack_monster, on_grid_click:
             The actions on the grid during the turn of the player: a click on the player
             hides or shows the zones, a click on an attackable monster attacks it.
@@ -86,7 +93,6 @@ class GameViewModel:
         game_manager: IGameManagerService,
         audio: AudioManager | None = None,
         navigation_manager: NavigationManager | None = None,
-        replay_view: ViewFactory | None = None,
     ) -> None:
         """
         Prepare the state of the screen from the current map of the game.
@@ -95,14 +101,12 @@ class GameViewModel:
             game_manager (IGameManagerService): The game.
             audio (AudioManager | None): The sounds of the game (the shared manager if not given).
             navigation_manager (NavigationManager | None): Used to open the end of game popup (None in some tests).
-            replay_view (ViewFactory | None): The screen opened by "replay" at the end of the game.
 
         Raises:
             ValueError: If the game has no current map, or the map has no monster or no player.
         """
         self.game_manager = game_manager
         self.navigation_manager = navigation_manager
-        self.replay_view = replay_view
         self.audio = AudioManager.instance() if audio is None else audio
         game_map = game_manager.board().current_map
         level = game_manager.board().current_map_index
@@ -119,6 +123,7 @@ class GameViewModel:
         self.monster = self.current_map.monsters[0]
         self.player = self.current_map.players[0]
         self.player_index = 0
+        self.player_view_model: PlayerViewModel = PlayerViewModelFactory.create(game_manager, self.player_index)
         self.zones_hidden = False
 
     @property
@@ -143,7 +148,7 @@ class GameViewModel:
             self.player.move_total,
             self.player.attack_total,
             self.player.defense_total,
-            self.player.range,
+            self.player.range_total,
         )
 
     @property
@@ -203,10 +208,8 @@ class GameViewModel:
             return
         from ocd_app.views.EndGameView import EndGameView
 
-        level, replay_view = self.level, self.replay_view
-        self.navigation_manager.goto(
-            lambda screen, manager: EndGameView(screen, manager, won=True, level=level, replay_view=replay_view)
-        )
+        level = self.level
+        self.navigation_manager.goto(lambda screen, manager: EndGameView(screen, manager, won=True, level=level))
 
     @property
     def player_hp(self) -> tuple[int, int]:
@@ -287,20 +290,47 @@ class GameViewModel:
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
 
-    def assign_dice(self, indices: tuple[int, int, int] = (0, 1, 2)) -> bool:
+    @property
+    def can_use_skill(self) -> bool:
+        """Whether the dice can be rolled again now with the skill of the player, before they are assigned."""
+        return self.is_state_active(StateAssignDice) and self.player_view_model.can_reroll
+
+    def use_skill(self) -> bool:
         """
-        Assign player dice if currently in StateAssignDice.
+        Roll the dice again with the skill of the player, before they are assigned.
+
+        Returns:
+            bool: True if the dice were rolled again.
+        """
+        if not self.can_use_skill or not self.player_view_model.reroll():
+            return False
+        self.audio.play(SoundEffect.DICE)
+        return True
+
+    def new_dice_assignment(self) -> DiceAssignmentViewModel:
+        """
+        Start the assignment of the rolled dice, the one of the character of the player.
+
+        Returns:
+            DiceAssignmentViewModel: No die is assigned yet.
+        """
+        return self.player_view_model.new_dice_assignment()
+
+    def assign_dice(self, assignment: DiceAssignmentViewModel) -> bool:
+        """
+        Give the dice to the stats if currently in StateAssignDice: execute the actions of the assignment.
 
         Args:
-            indices (tuple[int, int, int]): The index of the die given to move, attack and defense.
+            assignment (DiceAssignmentViewModel): The dice placed by the player.
 
         Returns:
             bool: True if the game went to the next state.
         """
-        if not self.is_state_active(StateAssignDice):
+        if not self.is_state_active(StateAssignDice) or not assignment.is_complete:
             return False
         previous_state = self.game_manager.state()
-        self.game_manager.execute(AssignDiceAction(self.player_index, *indices))
+        for action in assignment.actions(self.player_index):
+            self.game_manager.execute(action)
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
 

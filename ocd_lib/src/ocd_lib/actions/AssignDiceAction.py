@@ -10,8 +10,8 @@ class AssignDiceAction(IAssignDiceAction):
 
     Attributes:
         player (int): The index of the player whose dice are assigned.
-        move_dice_index (int): The index of the die assigned to movement.
-        attack_dice_index (int): The index of the die assigned to attack.
+        move_dice_index (int | None): The index of the die assigned to movement, None for no die.
+        attack_dice_index (int | None): The index of the die assigned to attack, None for no die.
         defense_dice_index (int): The index of the die assigned to defense.
 
     Methods:
@@ -19,31 +19,28 @@ class AssignDiceAction(IAssignDiceAction):
             Apply the dice assignments to the player on the map.
     """
 
-    def __init__(self, player: int, move_dice_index: int, attack_dice_index: int, defense_dice_index: int):
+    def __init__(self, player: int, move_dice_index: int | None, attack_dice_index: int | None, defense_dice_index: int):
         """
         Create an action that assigns each die to a different player stat.
+        One stat (move or attack) can get no die, when a skill already used it (the ranger's skill).
 
         Args:
             player (int): The index of the player whose dice are assigned.
-            move_dice_index (int): The index of the die assigned to movement.
-            attack_dice_index (int): The index of the die assigned to attack.
+            move_dice_index (int | None): The index of the die assigned to movement, None for no die.
+            attack_dice_index (int | None): The index of the die assigned to attack, None for no die.
             defense_dice_index (int): The index of the die assigned to defense.
 
         Raises:
-            ArgumentError: If an index is outside the range 0 to 2 or if
-                multiple stats use the same die.
+            ArgumentError: If an index is outside the range 0 to 2, if
+                multiple stats use the same die or if more than one stat gets no die.
         """
-        if move_dice_index < 0 or move_dice_index > 2:
-            raise ArgumentError("Index for move should be betwin 0 and 2")
-        
-        if attack_dice_index < 0 or attack_dice_index > 2:
-            raise ArgumentError("Index for attack should be betwin 0 and 2")
-        
-        if defense_dice_index < 0 or defense_dice_index > 2:
-            raise ArgumentError("Index for defense should be betwin 0 and 2")
-        
+        indexes = (move_dice_index, attack_dice_index, defense_dice_index)
+        for index in indexes:
+            if index is not None and (index < 0 or index > 2):
+                raise ArgumentError("Dice indexes should be between 0 and 2")
 
-        if len({move_dice_index,attack_dice_index,defense_dice_index}) != 3:
+        # Two None would also be seen as the same index
+        if len(set(indexes)) != 3:
             raise ArgumentError("Can't have multiple time the same index")
 
         super().__init__()
@@ -61,6 +58,11 @@ class AssignDiceAction(IAssignDiceAction):
         """
         player = map.players[self.player]
 
-        player.move_total = player.move + player.dices[self.move_dice_index]
-        player.attack_total = player.attack + player.dices[self.attack_dice_index]
+        player.move_total = player.move + self._die(player.dices, self.move_dice_index)
+        player.attack_total = player.attack + self._die(player.dices, self.attack_dice_index)
         player.defense_total = player.defense + player.dices[self.defense_dice_index]
+
+    @staticmethod
+    def _die(dices: tuple[int, int, int], index: int | None) -> int:
+        """The value of a die, 0 when the stat gets no die."""
+        return 0 if index is None else dices[index]

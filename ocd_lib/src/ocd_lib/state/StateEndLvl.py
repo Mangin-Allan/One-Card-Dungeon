@@ -13,10 +13,12 @@ class StateEndLvl(AbcState):
         self.rewarded_player: list[int] = []
 
     def _execute(self, board: Board):
-        """Create the map following the current level."""
+        """Reset the players for the next level and create the map following the current level."""
         if board.current_map_index == None:
             raise ValueError("The board's current map is empty durring the StateEndLvl phase")
-        
+
+        for player in board.players:
+            player.endLvl()
         board.createMap(board.current_map_index + 1)
 
     def isValidAction(self, action: IAction) -> bool:
