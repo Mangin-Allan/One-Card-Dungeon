@@ -41,6 +41,8 @@ class GameRoom:
         self.active_player_index: int = 0
         self.rolled_players: set[int] = set()
         self.assigned_players: set[int] = set()
+        self.rewarded_players: set[int] = set()
+
 
     def _init_new_game(self, party: Party) -> None:
         """Initialise une nouvelle partie via GameManager.new_game(map_path, players)."""

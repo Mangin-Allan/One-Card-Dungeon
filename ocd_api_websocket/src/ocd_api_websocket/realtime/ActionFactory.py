@@ -34,9 +34,12 @@ class ActionFactory:
         ),
         "REWARD_HP": lambda player_idx, data: RewardHpAction(player=player_idx),
         "REWARD_STAT": lambda player_idx, data: RewardStatAction(
-            player=player_idx,
-            stat=data["stat"],
-        ),
+                player=player_idx,
+                range=int(data.get("range", 0)),
+                attack=int(data.get("attack", 0)),
+                defense=int(data.get("defense", 0)),
+                move=int(data.get("move", 0)),
+            ),
     }
 
     @classmethod

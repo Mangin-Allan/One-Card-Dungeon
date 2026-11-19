@@ -6,6 +6,7 @@ from ocd_api_websocket.realtime.ActionFactory import ActionFactory
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
@@ -114,10 +115,26 @@ async def game_websocket(websocket: WebSocket, room_id: str, player_index: int):
                                 room.rolled_players.clear()
                                 room.assigned_players.clear()
                                 gm.next()
+                        elif isinstance(gm.state, StateEndLvl):
+                            all_indices = set(range(num_players))
+                            if all_indices.issubset(room.rewarded_players):
+                                room.active_player_index = 0
+                                room.rolled_players.clear()
+                                room.assigned_players.clear()
+                                room.rewarded_players.clear()
+                                gm.next()
                         else:
                             gm.next()
 
-                    # 4. Actions sur le plateau (MOVE, ATTACK, REWARD_*)
+                    # 4. Récompenses de fin de niveau (joueurs vivants et morts)
+                    elif action_type in ("REWARD_HP", "REWARD_STAT"):
+                        if player_index in room.rewarded_players:
+                            continue
+                        action = ActionFactory.build_action(player_index, data)
+                        gm.execute(action)
+                        room.rewarded_players.add(player_index)
+
+                    # 5. Actions sur le plateau (MOVE, ATTACK, REWARD_*)
                     else:
                         if isinstance(gm.state, StatePlayer) and player_index != room.active_player_index:
                             await room.send_to_player(player_index, {

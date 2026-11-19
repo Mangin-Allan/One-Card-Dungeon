@@ -81,41 +81,67 @@ class RemoteGameManagerService(IGameManagerService):
             self._last_save_data = msg["save_data"]
             self._save_event.set()
 
+    def _sync_board_level(self, level: int) -> None:
+        if self._board.current_map_index == level and self._board.current_map is not None:
+            return
+        self._board.createMap(level)
+
     def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
+        if "level" in state_data:
+            self._sync_board_level(int(state_data["level"]))
         state_cls = STATE_CLASS_MAP.get(state_data["current_state"], StateRollDice)
         self._state = state_cls(self._board)
         self._apply_delta(state_data)
         self.dirty = True
 
     def _apply_delta(self, changes: dict[str, Any]) -> None:
+        if "level" in changes:
+            self._sync_board_level(int(changes["level"]))
+
         if "current_state" in changes:
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])
             if state_cls:
                 self._state = state_cls(self._board)
+
         if "active_player_index" in changes:
             self.active_player_index = changes["active_player_index"]
         if "rolled_players" in changes:
             self.rolled_players = list(changes["rolled_players"])
         if "assigned_players" in changes:
             self.assigned_players = list(changes["assigned_players"])
-
+        
         current_map = self._board.current_map
+        if "removed_monsters" in changes:
+                    for idx_str in sorted(changes["removed_monsters"], key=int, reverse=True):
+                        idx = int(idx_str)
+                        if 0 <= idx < len(current_map.monsters):
+                            current_map.monsters.pop(idx)
         if not current_map:
             return
         self.dirty = True
 
         # Mise à jour incrémentale des joueurs
         for idx_str, fields in changes.get("players", {}).items():
-            player = current_map.players[int(idx_str)]
-            for k, v in fields.items():
-                if k == "dices":
-                    v = tuple(v)
-                if hasattr(player, k):
-                    setattr(player, k, v)
+            idx = int(idx_str)
+            if idx < len(current_map.players):
+                player = current_map.players[idx]
+                for k, v in fields.items():
+                    if k == "dices":
+                        v = tuple(v)
+                    if hasattr(player, k):
+                        setattr(player, k, v)
 
-        # Mise à jour incrémentale des monstres
+        # Mise à jour incrémentale des monstres (sans IndexError)
         for idx_str, fields in changes.get("monsters", {}).items():
-            monster = current_map.monsters[int(idx_str)]
+            idx = int(idx_str)
+            if idx >= len(current_map.monsters):
+                if current_map.monsters:
+                    import copy
+                    while len(current_map.monsters) <= idx:
+                        current_map.monsters.append(copy.deepcopy(current_map.monsters[0]))
+                else:
+                    continue
+            monster = current_map.monsters[idx]
             for k, v in fields.items():
                 if hasattr(monster, k):
                     setattr(monster, k, v)
@@ -148,7 +174,13 @@ class RemoteGameManagerService(IGameManagerService):
         elif isinstance(action, RewardHpAction):
             self.bridge.send({"action": "REWARD_HP"})
         elif isinstance(action, RewardStatAction):
-            self.bridge.send({"action": "REWARD_STAT", "stat": action.stat})
+            self.bridge.send({
+                "action": "REWARD_STAT",
+                "range": action.range,
+                "attack": action.attack,
+                "defense": action.defense,
+                "move": action.move,
+            })
 
     def board(self) -> Board:
         return self._board

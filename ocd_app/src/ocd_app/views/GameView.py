@@ -102,6 +102,9 @@ class GameView(AbcView):
         # Last mouse position on the canvas: pygame.mouse gives window pixels, wrong once stretched.
         self._mouse_pos: tuple[int, int] = (-1, -1)
         self.view_model = GameViewModel(game_manager, navigation_manager=navigation_manager)
+        if hasattr(game_manager, "player_index"):
+            self.view_model.player_index = game_manager.player_index
+            self.view_model.player = self.view_model.current_map.players[game_manager.player_index]
         self.theme: Theme = navigation_manager.theme
         self._monster_image = pygame.transform.scale(
             self._get_asset(self.view_model.monster_name.lower()), (48, 48)
@@ -133,6 +136,7 @@ class GameView(AbcView):
             self.changed,
         )
         self._layout()
+        self._last_rolled_dice: tuple[int, ...] = tuple(self.view_model.player_dice)
         super().__init__(screen, navigation_manager)
 
     def _layout(self) -> None:
@@ -185,7 +189,7 @@ class GameView(AbcView):
 
     def update(self, dt_ms: int) -> None:
         """
-        Advance the dice roll animation and redraw when dice faces change.
+        Advance the dice roll animation and redraw when dice faces or network state change.
 
         Args:
             dt_ms (int): The time since the last frame, in milliseconds.
@@ -193,13 +197,75 @@ class GameView(AbcView):
         # 1. Réagit aux mises à jour reçues du serveur en multijoueur
         gm = self.view_model.game_manager
         if hasattr(gm, "consume_dirty") and gm.consume_dirty():
-            if self.view_model.is_state_active(StateAssignDice) and self._dice_animation is None and self._dice_assignment is None:
-                self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
-                self._dice_assignment = DiceAssignmentViewModel(self.view_model.player_dice)
+            new_level = gm.board().current_map_index
+            if new_level is not None and new_level != self.view_model.level:
+                self.view_model.level = new_level
+                self.view_model.current_map = gm.board().current_map
+                if self.view_model.current_map.monsters:
+                    self.view_model.monster = self.view_model.current_map.monsters[0]
+                    self._monster_image = pygame.transform.scale(
+                        self._get_asset(self.view_model.monster_name.lower()), (48, 48)
+                    )
+                self.view_model.player = self.view_model.current_map.players[self.view_model.player_index]
+                self.changed.clear()
+                self.map = MapSurface(
+                    self.view_model.current_map,
+                    self.view_model.level,
+                    self.changed,
+                )
+                self._cached_display_map = None
+                self._cached_map_rect = None
+
+            # Démarre l'animation de lancer dès que les nouvelles valeurs des dés arrivent du serveur
+            current_dice = tuple(self.view_model.player_dice)
+            if current_dice != self._last_rolled_dice:
+                self._last_rolled_dice = current_dice
+                if any(d > 0 for d in current_dice):
+                    self._dice_animation = DiceRollAnimation(current_dice)
+                    self._dice_assignment = DiceAssignmentViewModel(current_dice)
+
             self._sync_action_buttons()
-            # Force _get_display_map() à appeler self.map.draw_changed()
             self.changed.extend(self.map.draw_changed())
             self.refresh()
+
+            # Ouverture réactive des popups de fin de niveau / victoire / défaite en multijoueur
+            if self.view_model.is_won:
+                self.draw()
+                self.view_model.open_victory()
+                return
+            if self.view_model.is_end_level:
+                self.draw()
+                current_hp, max_hp = self.view_model.player_hp
+                end_lvl_vm = EndLvlViewModel(
+                    current_hp=current_hp,
+                    max_hp=max_hp,
+                    base_stats=self.view_model.player_base_stats,
+                    on_heal=self.view_model.heal_player,
+                    on_upgrade_stat=self.view_model.upgrade_player_stat,
+                )
+                self.navigation_manager.goto(
+                    lambda screen, manager: EndLevelView(
+                        screen=screen,
+                        navigation_manager=manager,
+                        view_model=end_lvl_vm,
+                        return_view=lambda s, m: GameView(
+                            s, m, self.view_model.game_manager, replay_view=self._replay_view
+                        ),
+                    )
+                )
+                return
+            if self.view_model.is_game_over:
+                self.draw()
+                self.navigation_manager.goto(
+                    lambda screen, manager: EndGameView(
+                        screen,
+                        manager,
+                        won=False,
+                        level=self.view_model.level,
+                        replay_view=self._replay_view,
+                    )
+                )
+                return
 
         # 2. Animation des dés existante
         if self._dice_animation is None:
@@ -502,7 +568,7 @@ class GameView(AbcView):
                 phase == "ASSIGN"
                 and self.view_model.is_state_active(StateRollDice)
                 and self.view_model.player_index in getattr(self.view_model.game_manager, "rolled_players", [])
-                and False  # en ASSIGN, le joueur peut déjà assigner ses dés immédiatement !
+                
             ):
                 self._waiting_button.label = f"WAITING {partner_name}"
                 self._waiting_button.enabled = True
@@ -541,8 +607,8 @@ class GameView(AbcView):
             button.update_hover(self._mouse_pos)
 
         # Pendant le tour d'action du partenaire, affiche "WAITING <PARTNER>"
-        if self.view_model.is_state_active(StatePlayer) and not self.view_model.is_my_action_turn:
-            self._waiting_button.label = f"WAITING {partner_name}"
+        if self.view_model.is_state_active(StatePlayer) and not self.view_model.is_my_action_turn():
+            self._waiting_button.label = f"{partner_name} TURN"
             self._waiting_button.enabled = True
         
     def _new_dice_assignment(self) -> DiceAssignmentViewModel:
@@ -819,6 +885,9 @@ class GameView(AbcView):
     _get_tile_at = get_tile_at
 
     def _is_dice_tray_visible(self) -> bool:
+        phase = self.view_model.my_dice_phase
+        if phase is not None:
+            return phase in {"ROLL", "ASSIGN"}
         return self.view_model.is_state_active(StateRollDice) or self.view_model.is_state_active(StateAssignDice)
 
     def _find_die_at(self, pos: tuple[int, int]) -> int | None:
