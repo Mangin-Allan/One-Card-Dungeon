@@ -3,6 +3,9 @@
 Copy it with the view, replace TemplateView, and list the events of the screen.
 """
 
+from pathlib import Path
+
+from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.RedrawCheck import (
     UpdateSpy,
     click,
@@ -15,6 +18,8 @@ from ocd_app.services.RedrawCheck import (
 from ocd_app.views.HomeView import HomeView
 from pygame import K_ESCAPE, Surface
 from TemplateView import TemplateView
+
+ASSETS_DIRECTORY = Path(__file__).resolve().parents[2] / "assets"
 
 
 def test_template_view_pushes_only_what_changes(screen: Surface) -> None:
@@ -51,6 +56,7 @@ def test_template_view_disables_minus_at_the_minimum(screen: Surface) -> None:
 
 
 def test_escape_goes_back_to_the_home_view(screen: Surface) -> None:
+    AssetManager.instance(str(ASSETS_DIRECTORY))  # the home view loads its images
     view = make_view(screen, TemplateView)
 
     with UpdateSpy(screen):

@@ -1,4 +1,5 @@
 from ocd_lib.actions.interfaces.IAssignDiceAction import IAssignDiceAction
+from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateAssignDice import StateAssignDice
@@ -8,6 +9,11 @@ from utils.create_map import sample_board
 
 class MockAssignDiceAction(IAssignDiceAction):
     def execute(self, map: Map):
+        return
+
+
+class MockSkillAction(ISkillAction):
+    def execute(self, map: Map) -> None:
         return
 
 
@@ -46,3 +52,9 @@ def test_after_action_execution_ignores_other_actions():
     state.after_action_execution(board, MockIAction())
 
     assert state.isValidAction(MockAssignDiceAction())
+
+
+def test_accepts_a_skill_action_before_the_dice_are_assigned():
+    state = StateAssignDice(sample_board())
+
+    assert state.isValidAction(MockSkillAction(0))

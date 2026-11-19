@@ -1,3 +1,4 @@
+from ocd_lib.actions.player_actions.WitchAction import WitchAction
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 
 
@@ -19,8 +20,12 @@ class Witch(AbcPlayer):
         max_hp (int): The maximum health point of the player.
 
     Methods:
-        skill(self) -> IAction:
+        skill(self, player: int) -> WitchAction:
             Give the action corresponding to the skill of the witch.
+        endTurn(self) -> None:
+            Reset the points of the turn to their base values.
+        endLvl(self) -> None:
+            Reset the player for the next level.
     """
     def __init__(self, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
         """
@@ -42,11 +47,23 @@ class Witch(AbcPlayer):
 
         super().__init__(name="Witch", hp=hp, max_hp=max_hp, move=move, attack=attack, defense=defense, range=range, posx=posx, posy=posy, move_total=move_total, attack_total=attack_total, defense_total=defense_total)
 
-    def skill(self):
+    def skill(self, player: int) -> WitchAction:
         """
         Give the action corresponding to the skill of the witch.
-        
+
+        Args:
+            player (int): The index of the witch on the map.
+
         Returns:
-            IAction: The action corresponding to the skill of the witch.
+            WitchAction: The action corresponding to the skill of the witch.
         """
-        return
+        return WitchAction(player)
+
+    def endTurn(self) -> None:
+        """Reset the points of the turn to their base values."""
+        super().endTurn()
+
+    def endLvl(self) -> None:
+        """Reset the player for the next level: the skill can be used again."""
+        super().endLvl()
+        self.skill_available = True

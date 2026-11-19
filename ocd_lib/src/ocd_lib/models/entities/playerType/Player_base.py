@@ -19,8 +19,12 @@ class PlayerBase(AbcPlayer):
         max_hp (int): The maximum health point of the player.
 
     Methods:
-        skill(self) -> None:
+        skill(self, player: int) -> None:
             This player has no skill.
+        endTurn(self) -> None:
+            Reset the points of the turn to their base values.
+        endLvl(self) -> None:
+            Reset the player for the next level.
     """
     def __init__(self, hp: int, max_hp: int, move: int, attack: int, defense: int, range: int, posx: int, posy: int, move_total: int, attack_total: int, defense_total: int):
         """
@@ -42,11 +46,22 @@ class PlayerBase(AbcPlayer):
 
         super().__init__(name="PlayerBase", hp=hp, move=move, max_hp=max_hp, attack=attack, defense=defense, range=range, posx=posx, posy=posy, move_total=move_total, attack_total=attack_total, defense_total=defense_total)
 
-    def skill(self):
+    def skill(self, player: int) -> None:
         """
         This player has no skill.
+
+        Args:
+            player (int): The index of the player on the map.
 
         Returns:
             None: This player has no skill.
         """
         return
+
+    def endTurn(self) -> None:
+        """Reset the points of the turn to their base values."""
+        super().endTurn()
+
+    def endLvl(self) -> None:
+        """Reset the player for the next level."""
+        super().endLvl()

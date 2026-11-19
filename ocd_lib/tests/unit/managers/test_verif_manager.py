@@ -187,3 +187,13 @@ def test_is_valid_movement_rejects_position_outside_map(
     entity = game_map.monsters[0]
 
     assert verif_manager.is_valid_movement(entity, *position, game_map) is False
+
+def test_is_in_range_uses_the_range_of_the_turn_of_a_player(verif_manager: VerifManager):
+    game_map = create_map()
+    player = PlayerBase(6, 6, 1, 1, 1, 2, 0, 0, 1, 1, 1)
+    target = create_entity(2, 0)  # 4 away: out of the base range 2
+    assert verif_manager.is_in_range(player, target, game_map) is False
+
+    player.range_total = 4  # the ranger's skill
+
+    assert verif_manager.is_in_range(player, target, game_map) is True

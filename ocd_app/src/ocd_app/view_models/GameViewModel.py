@@ -4,13 +4,14 @@ from ctypes import ArgumentError
 from dataclasses import dataclass
 from pathlib import Path
 
-from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
@@ -18,6 +19,7 @@ from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
+from ocd_lib.models.entities.playerType.Barbarian import Barbarian
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
@@ -76,6 +78,10 @@ class GameViewModel:
             Save the game.
         roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
             The actions of the turn, in their order.
+        has_reroll_skill, can_use_skill, can_use_range_skill (property) -> bool:
+            Whether the player has a skill rolling the dice again, and which skill can be used now.
+        use_skill(self) -> bool:
+            Roll the dice again with the skill of the player (witch, barbarian).
         move_player, attack_monster, on_grid_click:
             The actions on the grid during the turn of the player: a click on the player
             hides or shows the zones, a click on an attackable monster attacks it.
@@ -86,7 +92,6 @@ class GameViewModel:
         game_manager: IGameManagerService,
         audio: AudioManager | None = None,
         navigation_manager: NavigationManager | None = None,
-        replay_view: ViewFactory | None = None,
     ) -> None:
         """
         Prepare the state of the screen from the current map of the game.
@@ -95,14 +100,12 @@ class GameViewModel:
             game_manager (IGameManagerService): The game.
             audio (AudioManager | None): The sounds of the game (the shared manager if not given).
             navigation_manager (NavigationManager | None): Used to open the end of game popup (None in some tests).
-            replay_view (ViewFactory | None): The screen opened by "replay" at the end of the game.
 
         Raises:
             ValueError: If the game has no current map, or the map has no monster or no player.
         """
         self.game_manager = game_manager
         self.navigation_manager = navigation_manager
-        self.replay_view = replay_view
         self.audio = AudioManager.instance() if audio is None else audio
         game_map = game_manager.board().current_map
         level = game_manager.board().current_map_index
@@ -143,7 +146,7 @@ class GameViewModel:
             self.player.move_total,
             self.player.attack_total,
             self.player.defense_total,
-            self.player.range,
+            self.player.range_total,
         )
 
     @property
@@ -203,10 +206,8 @@ class GameViewModel:
             return
         from ocd_app.views.EndGameView import EndGameView
 
-        level, replay_view = self.level, self.replay_view
-        self.navigation_manager.goto(
-            lambda screen, manager: EndGameView(screen, manager, won=True, level=level, replay_view=replay_view)
-        )
+        level = self.level
+        self.navigation_manager.goto(lambda screen, manager: EndGameView(screen, manager, won=True, level=level))
 
     @property
     def player_hp(self) -> tuple[int, int]:
@@ -287,20 +288,70 @@ class GameViewModel:
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
 
-    def assign_dice(self, indices: tuple[int, int, int] = (0, 1, 2)) -> bool:
+    @property
+    def has_reroll_skill(self) -> bool:
+        """Whether the skill of the player rolls the dice again (witch, barbarian)."""
+        skill = self.player.skill(self.player_index)
+        return skill is not None and not isinstance(skill, RangerAction)
+
+    @property
+    def can_use_skill(self) -> bool:
+        """Whether the dice can be rolled again now with the skill: before they are assigned,
+        once (per turn or level), and at exactly 1 HP for the barbarian."""
+        return (
+            self.is_state_active(StateAssignDice)
+            and self.has_reroll_skill
+            and self.player.skill_available
+            and (not isinstance(self.player, Barbarian) or self.player.hp == 1)
+        )
+
+    @property
+    def can_use_range_skill(self) -> bool:
+        """Whether a die can go to the range instead of the move now (the ranger's skill, once per level)."""
+        return (
+            self.is_state_active(StateAssignDice)
+            and isinstance(self.player.skill(self.player_index), RangerAction)
+            and self.player.skill_available
+        )
+
+    def use_skill(self) -> bool:
+        """
+        Roll the dice again with the skill of the player, before they are assigned.
+
+        Returns:
+            bool: True if the dice were rolled again.
+        """
+        skill = self.player.skill(self.player_index)
+        if not self.can_use_skill or skill is None:
+            return False
+        try:
+            self.game_manager.execute(skill)
+        except IActionError:
+            return False
+        self.audio.play(SoundEffect.DICE)
+        return True
+
+    def assign_dice(self, indices: tuple[int | None, int, int] = (0, 1, 2), range_die: int | None = None) -> bool:
         """
         Assign player dice if currently in StateAssignDice.
 
         Args:
-            indices (tuple[int, int, int]): The index of the die given to move, attack and defense.
+            indices (tuple[int | None, int, int]): The index of the die given to move, attack and defense.
+                The move is None when its die goes to the range.
+            range_die (int | None): The die given to the range with the ranger's skill, None without it.
 
         Returns:
             bool: True if the game went to the next state.
         """
         if not self.is_state_active(StateAssignDice):
             return False
+        if range_die is not None and not self.can_use_range_skill:
+            return False
+        assignment = AssignDiceAction(self.player_index, *indices)
         previous_state = self.game_manager.state()
-        self.game_manager.execute(AssignDiceAction(self.player_index, *indices))
+        if range_die is not None:
+            self.game_manager.execute(RangerAction(self.player_index, range_die))
+        self.game_manager.execute(assignment)
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
 

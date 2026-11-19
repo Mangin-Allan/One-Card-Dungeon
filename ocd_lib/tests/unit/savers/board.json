@@ -103,6 +103,7 @@
       "move_total": 2,
       "attack_total": 1,
       "defense_total": 1,
+      "skill_available": true,
       "max_hp": 6,
       "dices": [
         0,
@@ -122,6 +123,7 @@
       "move_total": 2,
       "attack_total": 1,
       "defense_total": 1,
+      "skill_available": true,
       "max_hp": 6,
       "dices": [
         0,

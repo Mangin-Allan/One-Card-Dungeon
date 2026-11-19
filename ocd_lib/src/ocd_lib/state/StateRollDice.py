@@ -14,8 +14,9 @@ class StateRollDice(AbcState):
         self.players_rolled_dice: list[int] = []
 
     def _execute(self, board: Board):
-        """Reset every player's dice before new rolls are made."""
+        """Start a new turn: reset the points of every player and their dice before new rolls are made."""
         for player in board.players:
+            player.endTurn()
             player.dices = (0,0,0)
     
     def isValidAction(self, action: IAction) -> bool:

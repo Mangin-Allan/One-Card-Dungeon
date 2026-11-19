@@ -100,3 +100,20 @@ def test_assign_dice_counts_the_stats_won_as_a_reward():
 
     assert player.attack == old_attack + 2
     assert player.attack_total == old_attack + 2 + 4
+
+
+def test_a_stat_can_get_no_die():
+    map = sample_map()
+    player = map.players[0]
+    player.dices = (4, 5, 6)
+
+    AssignDiceAction(0, None, 1, 2).execute(map)
+
+    assert player.move_total == player.move
+    assert player.attack_total == player.attack + 5
+    assert player.defense_total == player.defense + 6
+
+
+def test_only_one_stat_can_get_no_die():
+    with pytest.raises(ArgumentError):
+        AssignDiceAction(0, None, None, 2)

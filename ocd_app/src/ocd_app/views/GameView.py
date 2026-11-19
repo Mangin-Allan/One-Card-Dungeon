@@ -7,7 +7,7 @@ from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.SettingsButton import SettingsButton
 from ocd_app.managers.AssetManager import AssetManager
-from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Config import Config
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.Themes import Theme
@@ -39,6 +39,8 @@ class GameView(AbcView):
 
     A turn goes through its states with one action button: roll the dice, drag each die
     to a stat (move, attack, defense), play on the grid, then let the monster play.
+    Before the dice are assigned, the skill button rolls them again (witch, barbarian),
+    and a ranger can drop a die on the range instead of the move.
     The gear opens the pause menu, only before the dice are rolled.
 
     Attributes:
@@ -52,6 +54,7 @@ class GameView(AbcView):
         changed (list[pygame.Rect]): The regions of the map changed by the entities.
         action_buttons (dict[type[AbcState], Button]): The action button of each state.
         settings_button (SettingsButton): Opens the pause menu.
+        skill_button (Button): Rolls the dice again with the skill of the player.
 
     Methods:
         update(self, dt_ms: int) -> None:
@@ -75,6 +78,8 @@ class GameView(AbcView):
     PLAYER_PANEL_HEIGHT = 152
     DICE_SIZE = 44
     ACTION_BUTTON_SIZE = (240, 48)
+    SKILL_BUTTON_WIDTH = 56
+    CARD_SLOTS = (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE, DiceSlot.RANGE)  # the slot of each card
     SETTINGS_BUTTON_SIZE = 32
     VEIL_ALPHA = 90  # opacity of the veils over the tiles (move zone, monsters in range)
     VEIL_BORDER_ALPHA = 200
@@ -85,7 +90,6 @@ class GameView(AbcView):
         screen: Surface,
         navigation_manager: NavigationManager,
         game_manager: IGameManagerService,
-        replay_view: ViewFactory | None = None,
     ) -> None:
         """
         Create the screen: load the images, build the map surface and the buttons, then draw it.
@@ -94,15 +98,11 @@ class GameView(AbcView):
             screen (Surface): The surface on which the view is displayed.
             navigation_manager (NavigationManager): The manager used to change view.
             game_manager (IGameManagerService): The game played.
-            replay_view (ViewFactory | None): The screen opened by "replay" at the end of the game.
         """
         self.screen = screen
-        self._replay_view = replay_view
         # Last mouse position on the canvas: pygame.mouse gives window pixels, wrong once stretched.
         self._mouse_pos: tuple[int, int] = (-1, -1)
-        self.view_model = GameViewModel(
-            game_manager, navigation_manager=navigation_manager, replay_view=replay_view
-        )
+        self.view_model = GameViewModel(game_manager, navigation_manager=navigation_manager)
         self.theme: Theme = navigation_manager.theme
         self._monster_image = pygame.transform.scale(
             self._get_asset(self.view_model.monster_name.lower()), (48, 48)
@@ -140,6 +140,7 @@ class GameView(AbcView):
         """Place what depends on the size of the screen: the buttons, the background and the map."""
         self.action_buttons = self._create_action_buttons()
         self.settings_button = self._create_settings_button()
+        self.skill_button = Button(self._get_skill_button_rect(), self.theme, "Skill", self._on_skill)
         self._sync_action_buttons()
         self._background = Surface(self.screen.get_size())
         self._background.fill(self.theme.CHARBON)
@@ -180,6 +181,7 @@ class GameView(AbcView):
             self.refresh_rects([
                 *tray_rects,
                 self.action_buttons[StateAssignDice].rect,
+                self.skill_button.rect,
             ])
         elif changed_dice:
             self.refresh_rects([tray_rects[i] for i in changed_dice])
@@ -197,6 +199,8 @@ class GameView(AbcView):
         for button in self.action_buttons.values():
             if button.enabled:
                 button.draw(self.screen)
+        if self._is_skill_button_visible():
+            self.skill_button.draw(self.screen)
         self.settings_button.draw(self.screen)
         self._draw_dragged_die()
 
@@ -270,14 +274,15 @@ class GameView(AbcView):
         )
 
     def _get_slot_rects(self) -> dict[DiceSlot, pygame.Rect]:
-        """Return the drop rectangles for Move, Attack, and Defense inside the player cards."""
+        """Return the drop rectangles inside the player cards: Move, Attack, Defense, and Range for the ranger's skill."""
         panel_rect = self._get_player_panel_rect()
-        slots = (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
+        slots = self._slot_order()
         slot_rects: dict[DiceSlot, pygame.Rect] = {}
         cards_start_x = panel_rect.left + 8
         card_bottom = panel_rect.bottom - 8
 
-        for index, slot in enumerate(slots):
+        for slot in slots:
+            index = self.CARD_SLOTS.index(slot)  # each slot stays on its card
             card_left = cards_start_x + index * (self.CARD_WIDTH + self.CARD_GAP)
             slot_rects[slot] = pygame.Rect(
                 card_left + (self.CARD_WIDTH - self.DICE_SIZE) // 2,
@@ -291,7 +296,7 @@ class GameView(AbcView):
         """Return the screen rectangles of the 3 dice aligned horizontally on the right."""
         tray_panel = self._get_dice_tray_panel_rect()
         count = len(self.view_model.player_dice)
-        gap = 16
+        gap = 8  # tight enough to leave room for the skill button on the right
         total_width = count * self.DICE_SIZE + max(0, count - 1) * gap
         start_x = tray_panel.centerx - total_width // 2
         y = tray_panel.top + 24
@@ -304,6 +309,22 @@ class GameView(AbcView):
             )
             for index in range(count)
         ]
+
+    def _get_skill_button_rect(self) -> pygame.Rect:
+        """Return the skill button, on the right of the dice in the tray."""
+        tray_panel = self._get_dice_tray_panel_rect()
+        return pygame.Rect(
+            tray_panel.right - self.SKILL_BUTTON_WIDTH - 8,
+            tray_panel.top + 24,
+            self.SKILL_BUTTON_WIDTH,
+            self.DICE_SIZE,
+        )
+
+    def _slot_order(self) -> tuple[DiceSlot, ...]:
+        """The slots of the cards, in the order of the cards: the range only with the ranger's skill."""
+        if self._dice_assignment is None:
+            return (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
+        return self._dice_assignment.available_slots
 
     def _die_rect_at(self, center: tuple[int, int]) -> pygame.Rect:
         """
@@ -360,7 +381,7 @@ class GameView(AbcView):
         is_assign_state = self.view_model.is_state_active(StateAssignDice)
 
         if is_assign_state and self._dice_assignment is None:
-            self._dice_assignment = DiceAssignmentViewModel(self.view_model.player_dice)
+            self._dice_assignment = self._new_dice_assignment()
         elif not is_assign_state:
             self._dice_assignment = None
             self._dragged_die = None
@@ -378,10 +399,36 @@ class GameView(AbcView):
             if button.enabled:
                 button.update_hover(self._mouse_pos)
 
+        self.skill_button.enabled = self.view_model.can_use_skill and self._dice_animation is None
+        self.skill_button.update_hover(self._mouse_pos)
+
+    def _new_dice_assignment(self) -> DiceAssignmentViewModel:
+        """Start the assignment of the dice just rolled, with the range slot if the ranger can use their skill."""
+        return DiceAssignmentViewModel(
+            self.view_model.player_dice, range_slot=self.view_model.can_use_range_skill
+        )
+
+    def _is_skill_button_visible(self) -> bool:
+        """The skill button is shown before the dice are assigned, for a player who can roll them again."""
+        return self.view_model.is_state_active(StateAssignDice) and self.view_model.has_reroll_skill
+
+    def _on_skill(self) -> None:
+        """Roll the dice again with the skill: the dice go back to the tray and roll."""
+        if self.view_model.use_skill():
+            self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
+            self._dice_assignment = self._new_dice_assignment()
+            self._dragged_die = None
+            self._sync_action_buttons()
+            self.refresh_rects([
+                self._get_player_panel_rect(),
+                self._get_dice_tray_panel_rect(),
+                self.action_buttons[StateAssignDice].rect,
+            ])
+
     def _on_roll_dice(self) -> None:
         if self.view_model.roll_dice():
             self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
-            self._dice_assignment = DiceAssignmentViewModel(self.view_model.player_dice)
+            self._dice_assignment = self._new_dice_assignment()
             self._sync_action_buttons()
             self.refresh_rects([
                 self._get_player_panel_rect(),
@@ -395,13 +442,10 @@ class GameView(AbcView):
         if not self.view_model.can_save:
             return
         game_manager = self.view_model.game_manager
-        replay_view = self._replay_view
         pause_menu = PauseMenuViewModel(
             self.navigation_manager,
             on_save=lambda: self.view_model.save_game(Path(Config.SAVED_GAME_FOLDER)),
-            resume_view=lambda screen, manager: GameView(
-                screen, manager, game_manager, replay_view=replay_view
-            ),
+            resume_view=lambda screen, manager: GameView(screen, manager, game_manager),
         )
         self.navigation_manager.goto(
             lambda screen, manager: PauseMenuView(screen, manager, pause_menu)
@@ -411,7 +455,7 @@ class GameView(AbcView):
         """Give the dice to the stats once the three are placed."""
         if self._dice_assignment is None or not self._dice_assignment.is_complete:
             return
-        if self.view_model.assign_dice(self._dice_assignment.to_indices()):
+        if self.view_model.assign_dice(self._dice_assignment.to_indices(), self._dice_assignment.range_die):
             self._dice_assignment = None
             self._dragged_die = None
             self._sync_action_buttons()
@@ -453,9 +497,7 @@ class GameView(AbcView):
                         screen=screen,
                         navigation_manager=manager,
                         view_model=end_lvl_vm,
-                        return_view=lambda s, m: GameView(
-                            s, m, self.view_model.game_manager, replay_view=self._replay_view
-                        ),
+                        return_view=lambda s, m: GameView(s, m, self.view_model.game_manager),
                     )
                 )
 
@@ -479,7 +521,6 @@ class GameView(AbcView):
                         manager,
                         won=False,
                         level=self.view_model.level,
-                        replay_view=self._replay_view,
                     )
                 )
 
@@ -569,7 +610,7 @@ class GameView(AbcView):
         )
 
         slot_rects = self._get_slot_rects()
-        slot_order = (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
+        slot_order = self._slot_order()
         cards_start_x = panel_rect.left + 8
         cards_top = panel_rect.top + 30
         card_height = panel_rect.bottom - 8 - cards_top
@@ -602,8 +643,8 @@ class GameView(AbcView):
                 base_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 32)),
             )
 
-            if self._dice_assignment is not None and index < len(slot_order):
-                slot = slot_order[index]
+            slot = self.CARD_SLOTS[index]
+            if self._dice_assignment is not None and slot in slot_order:
                 slot_rect = slot_rects[slot]
                 pygame.draw.rect(
                     self.screen, self.theme.GRIS_BORD, slot_rect, width=2, border_radius=4
@@ -739,7 +780,7 @@ class GameView(AbcView):
                 return
             changed_rects = [
                 button.rect
-                for button in (*self.action_buttons.values(), self.settings_button)
+                for button in (*self.action_buttons.values(), self.settings_button, self.skill_button)
                 if button.enabled and button.update_hover(event.pos)
             ]
             if changed_rects:
@@ -755,7 +796,7 @@ class GameView(AbcView):
                     self.refresh_rects([self._die_rect_at(self._drag_pos)])
                     return
 
-            for button in (*self.action_buttons.values(), self.settings_button):
+            for button in (*self.action_buttons.values(), self.settings_button, self.skill_button):
                 if button.enabled and button.click(event.pos):
                     return
             self._handle_grid_click(event.pos)

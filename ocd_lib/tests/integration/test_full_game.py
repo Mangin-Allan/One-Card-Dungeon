@@ -156,7 +156,7 @@ def test_three_levels_with_several_rolls_per_level_and_rewards_in_between():
     assert isinstance(game.state, StateEndLvl)  # the monster is dead
     game.execute(RewardStatAction(0, attack=2))
     assert player.attack == 3  # the reward changes the base stat only
-    assert player.attack_total == 3
+    assert player.attack_total == 1  # the totals were reset to the base stats at the end of the level
 
     # ---- level 2, turn 1 ----
     game.next()

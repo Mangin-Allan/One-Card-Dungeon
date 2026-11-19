@@ -66,7 +66,7 @@ class DiceTray:
         area: Rect,
         theme: Theme,
         on_roll: Callable[[], tuple[int, int, int]],
-        on_validate: Callable[[tuple[int, int, int]], None],
+        on_validate: Callable[[tuple[int | None, int, int]], None],
     ) -> None:
         """
         Spawn blank dice at the top of the area, the slots in the middle, the Roll dice button at the bottom.
@@ -76,7 +76,7 @@ class DiceTray:
             theme (Theme): The colors to draw with.
             on_roll (Callable[[], tuple[int, int, int]]): Called when Roll dice is clicked: rolls the
                 dice (RollDiceAction) and returns their values (player.dices).
-            on_validate (Callable[[tuple[int, int, int]], None]): Called with the (move, attack, defense)
+            on_validate (Callable[[tuple[int | None, int, int]], None]): Called with the (move, attack, defense)
                 die indices when the player validates, ready for AssignDiceAction.
         """
         self.theme: Theme = theme
@@ -89,7 +89,7 @@ class DiceTray:
         self.slot_rects: dict[DiceSlot, Rect] = {}
         x: int
         slot: DiceSlot
-        for x, slot in zip(columns, DiceSlot, strict=True):
+        for x, slot in zip(columns, (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE), strict=True):
             rect: Rect = Rect(0, 0, Die.SIZE + self.SLOT_PADDING, Die.SIZE + self.SLOT_PADDING)
             rect.center = (x, area.top + area.height // 2)
             self.slot_rects[slot] = rect

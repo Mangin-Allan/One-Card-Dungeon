@@ -389,8 +389,7 @@ def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch)
     gm = build_game_manager()
     gm.set_state(StateWin)
     navigation = Mock()
-    replay_view = Mock()
-    vm = GameViewModel(gm, Mock(), navigation_manager=navigation, replay_view=replay_view)
+    vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
     end_game_view = Mock()
     monkeypatch.setattr(end_game_module, "EndGameView", end_game_view)
 
@@ -399,7 +398,7 @@ def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch)
     open_end("screen", "manager")
 
     end_game_view.assert_called_once_with(
-        "screen", "manager", won=True, level=vm.level, replay_view=replay_view
+        "screen", "manager", won=True, level=vm.level
     )
 
 
@@ -509,3 +508,78 @@ def test_a_monster_in_range_is_not_in_the_attack_zone_without_enough_attack() ->
 
     assert not vm.on_grid_click(2, 2)
     assert gm.map.monsters[0].hp == 5
+
+
+# --- skills -------------------------------------------------------------------
+
+
+def build_skill_scene(character: str, hp: int = 6) -> tuple[FakeGameManagerService, GameViewModel, Mock]:
+    """A player of the given character, with the dice (1, 2, 3) rolled and to assign."""
+    current_map = build_sample_map()
+    player = PlayerFactory.create_default(character)
+    player.hp = hp
+    player.dices = (1, 2, 3)
+    current_map.players[0] = player
+    gm = build_game_manager(current_map)
+    gm.set_state(StateAssignDice)
+    audio = Mock()
+    return gm, GameViewModel(gm, audio), audio
+
+
+def test_the_witch_rolls_her_dice_again_once_per_level(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ocd_lib.actions.player_actions.WitchAction.randint", lambda a, b: 6)
+    _, vm, audio = build_skill_scene("Witch")
+    assert vm.has_reroll_skill and vm.can_use_skill
+
+    assert vm.use_skill()
+
+    assert vm.player_dice == (6, 6, 6)
+    audio.play.assert_called_once_with(SoundEffect.DICE)
+    assert not vm.can_use_skill
+    assert not vm.use_skill()
+
+
+def test_the_barbarian_rolls_his_dice_again_only_at_one_hp() -> None:
+    _, healthy, _ = build_skill_scene("Barbarian", hp=2)
+    _, wounded, _ = build_skill_scene("Barbarian", hp=1)
+
+    assert healthy.has_reroll_skill and not healthy.can_use_skill
+    assert not healthy.use_skill()
+    assert wounded.can_use_skill
+
+
+def test_the_skill_is_only_used_before_the_dice_are_assigned() -> None:
+    gm, vm, _ = build_skill_scene("Witch")
+    gm.set_state(StatePlayer)
+
+    assert not vm.can_use_skill
+    assert not vm.use_skill()
+
+
+@pytest.mark.parametrize("character", ["PlayerBase", "Paladin", "Ranger"])
+def test_the_other_players_have_no_reroll_skill(character: str) -> None:
+    _, vm, _ = build_skill_scene(character)
+
+    assert not vm.has_reroll_skill
+    assert not vm.can_use_skill
+
+
+def test_the_ranger_puts_a_die_on_the_range_instead_of_the_move() -> None:
+    gm, vm, _ = build_skill_scene("Ranger")
+    gm.on_next = lambda: gm.set_state(StatePlayer)
+    assert vm.can_use_range_skill
+
+    assert vm.assign_dice((None, 1, 2), range_die=0)
+
+    player = gm.map.players[0]
+    assert (player.move_total, player.attack_total, player.defense_total) == (player.move, player.attack + 2, player.defense + 3)
+    assert vm.player_stats[3] == player.range + 1  # the range card shows the range of the turn
+    assert not player.skill_available
+
+
+def test_only_the_ranger_can_put_a_die_on_the_range() -> None:
+    gm, vm, _ = build_skill_scene("Witch")
+
+    assert not vm.can_use_range_skill
+    assert not vm.assign_dice((None, 1, 2), range_die=0)
+    assert gm.executed == []
