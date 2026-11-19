@@ -39,7 +39,7 @@ class HomeView(AbcView):
             Handle the hover and the clicks of the menu, Escape closes the game.
     """
 
-    PROFILE_GAP: int = 64  # between the centers of the two profile icons
+    PROFILE_GAP: int = 80  # between the centers of the two profile icons
     NAME_LENGTH: int = 8  # characters of a pseudo shown under its icon
 
     def __init__(self, screen: Surface, navigation_manager : NavigationManager) -> None:
@@ -58,6 +58,7 @@ class HomeView(AbcView):
         self._title_font: Font
         self._body_font: Font
         self._small_font: Font
+        self._name_font: Font
         self._buttons: list[Button] = []
         self.theme: Theme = navigation_manager.theme
 
@@ -72,6 +73,7 @@ class HomeView(AbcView):
         self._title_font = self.theme.get_font(self.theme.GRID * 5)
         self._body_font = self.theme.get_font(self.theme.GRID * 2)
         self._small_font = self.theme.get_font(self.theme.GRID)
+        self._name_font = self.theme.get_font(self.theme.GRID * 2)
 
     def _draw_text(
         self, text: str, font: Font, color: tuple[int, int, int], position: tuple[int, int]
@@ -85,7 +87,7 @@ class HomeView(AbcView):
             color (tuple[int, int, int]): The color.
             position (tuple[int, int]): The top left corner of the text.
         """
-        self.screen.blit(font.render(text, True, color), position)
+        self.screen.blit(font.render(text, False, color), position)
 
     def _draw_blood_splatter(self, button_rect: Rect) -> None:
         """Draw fixed pixel-like blood drops around the hovered quit button."""
@@ -143,17 +145,15 @@ class HomeView(AbcView):
         """Draw the whole menu from the state: frame, profile, title, buttons and footer."""
         self._create_fonts()
         width, height = self.screen.get_size()
-        self.screen.fill(self.theme.CHARBON)
+        self._draw_decor()
 
         margin = 0
-        panel_rect = Rect(margin, margin, width - margin * 2, height - margin * 2)
-        PixelFrame(panel_rect, self.theme).draw(self.screen)
 
         self._draw_profiles(width, margin)
 
         title_lines = ("ONE CARD", "DUNGEON")
         for line_index, title_line in enumerate(title_lines):
-            title_surface = self._title_font.render(title_line, True, self.theme.OS_CLAIR)
+            title_surface = self._title_font.render(title_line, False, self.theme.OS_CLAIR)
             title_rect = title_surface.get_rect(
                 center=(width // 2, margin + 92 + line_index * self.theme.GRID * 5)
             )
@@ -191,16 +191,16 @@ class HomeView(AbcView):
                 self.theme.CUIVRE_CLAIR if hovered else self.theme.CUIVRE
             )
             PixelFrame(rect, self.theme, fill, border, decorative_corners=False).draw(self.screen)
-            label_surface = self._body_font.render(label, True, self.theme.OS_CLAIR)
+            label_surface = self._body_font.render(label, False, self.theme.OS_CLAIR)
             self.screen.blit(label_surface, label_surface.get_rect(center=rect.center))
             if hovered and item in {HomeMenuItem.NEW_GAME, HomeMenuItem.LOAD_GAME}:
                 self._draw_hover_swords(rect)
             if is_quit and hovered:
                 self._draw_blood_splatter(rect)
 
-        self._draw_text("© ONE CARD DUNGEON", self._small_font, self.theme.GRIS_TEXTE, (margin + 30, footer_y))
+        self._draw_text("© ONE CARD DUNGEON", self._body_font, self.theme.GRIS_TEXTE, (margin + 30, footer_y))
         if self.view_model.message:
-            message = self._small_font.render(self.view_model.message, True, self.theme.CUIVRE_TEXTE)
+            message = self._small_font.render(self.view_model.message, False, self.theme.CUIVRE_TEXTE)
             self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
         if self._popup is not None:
             self._popup.draw(self.screen)
@@ -222,7 +222,7 @@ class HomeView(AbcView):
             pygame.draw.circle(self.screen, border, (x, y), self._profile_radius, 1)
             pygame.draw.circle(self.screen, self.theme.OS_CLAIR, (x, y - 6), 5)
             pygame.draw.ellipse(self.screen, self.theme.OS_CLAIR, Rect(x - 10, y + 1, 20, 12))
-            name = self._small_font.render(pseudo[: self.NAME_LENGTH], True, self.theme.GRIS_TEXTE)
+            name = self._name_font.render(pseudo[: self.NAME_LENGTH], False, self.theme.GRIS_TEXTE)
             self.screen.blit(name, name.get_rect(midtop=(x, y + self._profile_radius + 4)))
 
     @property

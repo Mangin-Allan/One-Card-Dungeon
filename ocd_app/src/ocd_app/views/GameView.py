@@ -546,7 +546,7 @@ class GameView(AbcView):
                 icon, icon.get_rect(midtop=(card_rect.centerx, card_rect.top + 6))
             )
             monster_value = stat_font.render(
-                str(stat.value), True, self.theme.OS_CLAIR
+                str(stat.value), False, self.theme.OS_CLAIR
             )
             self.screen.blit(
                 monster_value,
@@ -562,7 +562,7 @@ class GameView(AbcView):
         small_font = self.theme.get_font(self.theme.GRID * 2)
         stat_font = self.theme.get_font(self.theme.GRID * 3)
 
-        player_title = title_font.render("PLAYER", True, self.theme.CUIVRE_TEXTE)
+        player_title = title_font.render("PLAYER", False, self.theme.CUIVRE_TEXTE)
         self.screen.blit(
             player_title,
             player_title.get_rect(midtop=(panel_rect.centerx, panel_rect.top + 8)),
@@ -596,7 +596,7 @@ class GameView(AbcView):
                 icon, icon.get_rect(midtop=(card_rect.centerx, card_rect.top + 4))
             )
 
-            base_surface = small_font.render(str(base_val), True, self.theme.GRIS_TEXTE)
+            base_surface = small_font.render(str(base_val), False, self.theme.GRIS_TEXTE)
             self.screen.blit(
                 base_surface,
                 base_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 32)),
@@ -614,7 +614,7 @@ class GameView(AbcView):
                     self.screen.blit(self._render_die_surface(die_value), slot_rect)
             else:
                 total_surface = stat_font.render(
-                    str(total_stats[index]), True, self.theme.OS_CLAIR
+                    str(total_stats[index]), False, self.theme.OS_CLAIR
                 )
                 self.screen.blit(
                     total_surface,
@@ -629,7 +629,7 @@ class GameView(AbcView):
         pygame.draw.rect(self.screen, self.theme.FER_NOIR, tray_panel)
 
         title = self.theme.get_font(self.theme.GRID * 2).render(
-            "DICE", True, self.theme.GRIS_TEXTE
+            "DICE", False, self.theme.GRIS_TEXTE
         )
         self.screen.blit(title, title.get_rect(midtop=(tray_panel.centerx, tray_panel.top + 6)))
 

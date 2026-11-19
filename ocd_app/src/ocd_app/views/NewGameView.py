@@ -57,7 +57,7 @@ class NewGameView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
             player_count (int): Number of players of the game (1 or 2).
         """
-        self.view_model = NewGameViewModel(player_count)
+        self.view_model = NewGameViewModel(player_count, navigation_manager)
         self.theme: Theme = navigation_manager.theme
         self.buttons: list[Button] = []
         self.difficulty_buttons: dict[Difficulty, Button] = {}
@@ -70,6 +70,7 @@ class NewGameView(AbcView):
         self._add_character_buttons()
         self._add_difficulty_buttons(screen.get_width())
         self.start_button = self._add_start_button(screen.get_size())
+        self._add_back_button()
         super().__init__(screen, navigation_manager)
 
     def handle_event(self, event: Event) -> None:
@@ -126,7 +127,7 @@ class NewGameView(AbcView):
     def draw(self) -> None:
         """Render the texts, then the buttons in their current state."""
         theme = self.theme
-        self.screen.fill(theme.CHARBON)
+        self._draw_decor()
         self._draw_text("New Game", theme.GRID * 5, theme.CUIVRE_TEXTE,
                         midtop=(self.screen.get_width() // 2, self.TITLE_Y))
 
@@ -181,6 +182,13 @@ class NewGameView(AbcView):
             self.difficulty_buttons[difficulty] = button
             self.buttons.append(button)
             self._dirty_on_click[button] = self._difficulty_dirty_rects
+
+    def _add_back_button(self) -> None:
+        """Add the "<" button in the top left corner, which goes back to the main menu."""
+        button = Button(Rect(self.MARGIN, self.TITLE_Y, 56, 48), self.theme, "<", self.view_model.back)
+        self.buttons.append(button)
+        # Back leaves the screen: nothing to redraw here.
+        self._dirty_on_click[button] = lambda: []
 
     def _add_start_button(self, screen_size: tuple[int, int]) -> Button:
         """Add the Start button, centered at the bottom of the screen, and return it."""
@@ -250,7 +258,7 @@ class NewGameView(AbcView):
             color (Color): The color of the text.
             **anchor (tuple[int, int]): One Rect attribute placing the text, e.g. midtop=(x, y).
         """
-        surface = self.theme.get_font(size).render(text, True, color)
+        surface = self.theme.get_font(size).render(text, False, color)
         self.screen.blit(surface, surface.get_rect(**anchor))
 
     def _draw_character_row(self, player: int, character: str) -> None:

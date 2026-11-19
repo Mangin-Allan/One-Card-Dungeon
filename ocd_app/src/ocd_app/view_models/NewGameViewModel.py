@@ -1,11 +1,17 @@
 """State and rules of the New Game screen, independent from pygame."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
+
+if TYPE_CHECKING:
+    from ocd_app.managers.NavigationManager import NavigationManager
 
 
 class Difficulty(Enum):
@@ -44,6 +50,7 @@ class NewGameViewModel:
         character_indices (list[int]): The index in CHARACTERS chosen by each player.
         difficulty (Difficulty): The chosen difficulty.
         custom_file (Path | None): The map file chosen for the personalized difficulty.
+        navigation_manager (NavigationManager | None): Used to go back to the menu (None in some tests).
 
     Methods:
         cycle_character(self, player: int, step: int) -> None:
@@ -54,17 +61,20 @@ class NewGameViewModel:
             Remember the map file of the personalized difficulty.
         build_config(self) -> NewGameConfig:
             Get the validated choices.
+        back(self) -> None:
+            Go back to the main menu.
     """
 
     CHARACTERS = ("PlayerBase", "Barbarian", "Paladin", "Ranger", "Witch")
     MAX_PLAYERS = 2
 
-    def __init__(self, player_count: int = 1) -> None:
+    def __init__(self, player_count: int = 1, navigation_manager: NavigationManager | None = None) -> None:
         """
         Create the view model: every player starts with the first character, on the easy difficulty.
 
         Args:
             player_count (int): The number of players of the game (1 solo, 2 co-op).
+            navigation_manager (NavigationManager | None): Used to go back to the menu.
 
         Raises:
             ValueError: If the number of players is not between 1 and MAX_PLAYERS.
@@ -75,6 +85,7 @@ class NewGameViewModel:
         self.character_indices = [0] * player_count
         self.difficulty = Difficulty.EASY
         self.custom_file: Path | None = None
+        self.navigation_manager = navigation_manager
 
     @property
     def characters(self) -> tuple[str, ...]:
@@ -120,6 +131,15 @@ class NewGameViewModel:
             path (Path): The map file.
         """
         self.custom_file = path
+
+    def back(self) -> None:
+        """Go back to the main menu, without keeping the choices."""
+        if self.navigation_manager is None:
+            return
+        # Imported here: the home screen opens this screen.
+        from ocd_app.views.HomeView import HomeView
+
+        self.navigation_manager.goto(HomeView)
 
     def build_config(self) -> NewGameConfig:
         """

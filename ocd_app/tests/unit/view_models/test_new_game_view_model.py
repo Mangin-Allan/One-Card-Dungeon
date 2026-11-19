@@ -1,7 +1,9 @@
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameViewModel
+from ocd_app.views.HomeView import HomeView
 
 
 def test_default_is_valid_solo_easy() -> None:
@@ -38,3 +40,15 @@ def test_coop_each_player_picks_a_character() -> None:
 def test_invalid_player_count(count: int) -> None:
     with pytest.raises(ValueError):
         NewGameViewModel(player_count=count)
+
+
+def test_back_goes_to_the_main_menu() -> None:
+    navigation = MagicMock()
+
+    NewGameViewModel(navigation_manager=navigation).back()
+
+    navigation.goto.assert_called_once_with(HomeView)
+
+
+def test_back_without_navigation_does_nothing() -> None:
+    NewGameViewModel().back()  # no error

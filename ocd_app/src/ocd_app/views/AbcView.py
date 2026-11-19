@@ -10,6 +10,8 @@ import pygame
 from pygame import Rect, Surface
 from pygame.event import Event
 
+from ocd_app.components.PixelFrame import PixelFrame
+
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager
 
@@ -37,6 +39,8 @@ class AbcView(ABC):
             Move the animations forward (nothing by default).
         resize(self, screen: Surface) -> bool:
             Adapt the view to a screen of another shape (nothing by default).
+        _draw_decor(self) -> None:
+            Draw the background shared by the full screen views: the frame and its corner decorations.
         handle_event(self, event: Event) -> None:
             Handle a Pygame event.
         draw(self) -> None:
@@ -61,7 +65,7 @@ class AbcView(ABC):
         use refresh_rects, which redraws and pushes only the changed regions.
         """
         self.draw()
-        pygame.display.update(self.screen.get_rect())
+        pygame.display.update(self.screen.get_rect())  # pyright: ignore[reportUnknownMemberType]
 
     def refresh_rects(self, rects: Iterable[RectLike]) -> None:
         """Redraw the view and push only the changed regions to the display.
@@ -80,7 +84,7 @@ class AbcView(ABC):
         if not dirty:
             return
         self.draw()
-        pygame.display.update(dirty)
+        pygame.display.update(dirty)  # pyright: ignore[reportUnknownMemberType]
 
     def _merge_rects(self, rects: Iterable[RectLike]) -> list[Rect]:
         """Clip the regions to the screen, drop the empty ones and merge the overlapping ones."""
@@ -121,6 +125,13 @@ class AbcView(ABC):
             bool: True if the view adapted itself, False to be created again.
         """
         return False
+
+    def _draw_decor(self) -> None:
+        """Draw the background shared by the full screen views: the charcoal fill, then the frame
+        of the whole screen with its decorations in each corner."""
+        theme = self.navigation_manager.theme
+        self.screen.fill(theme.CHARBON)
+        PixelFrame(self.screen.get_rect(), theme).draw(self.screen)
 
     @abstractmethod
     def handle_event(self, event: Event) -> None:

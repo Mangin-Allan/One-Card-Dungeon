@@ -148,9 +148,7 @@ class LoadGameView(AbcView):
 
     def draw(self) -> None:
         """Draw the whole screen from the state: title, rows, scrollbar, and the popup if open."""
-        theme = self.theme
-        self.screen.fill(theme.CHARBON)
-        self._draw_pixel_frame(self.screen.get_rect(), theme.FER_NOIR, theme.GRIS_BORD)
+        self._draw_decor()
         self.screen.blit(self._title, self._title_rect)
         self.back_button.draw(self.screen)
 
@@ -334,7 +332,7 @@ class LoadGameView(AbcView):
             self.navigation_manager.goto(HomeView)
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
-        return self.theme.get_font(size).render(text, True, color)
+        return self.theme.get_font(size).render(text, False, color)
 
     def _truncate(self, text: str, size: int, max_width: int) -> str:
         """
