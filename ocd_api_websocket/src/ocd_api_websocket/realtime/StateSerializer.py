@@ -17,12 +17,15 @@ class StateSerializer:
         board = gm.board
         current_map = board.current_map
 
+        raw_rolled: set[int] = getattr(room, "rolled_players", set())
+        raw_assigned: set[int] = getattr(room, "assigned_players", set())
+
         snapshot: dict[str, Any] = {
             "current_state": type(gm.state).__name__,
             "level": getattr(board, "current_map_index", 0),
             "active_player_index": getattr(room, "active_player_index", 0),
-            "rolled_players": sorted(getattr(room, "rolled_players", set())),
-            "assigned_players": sorted(getattr(room, "assigned_players", set())),
+            "rolled_players": sorted(raw_rolled),
+            "assigned_players": sorted(raw_assigned),
             "players": {
                 str(idx): {
                     "index": idx,

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request, status
+from ocd_api_websocket.realtime.GameRoom import GameRoom
 from ocd_api_websocket.realtime.lobby_manager import (
     DifficultyMode,
     LaunchMode,
@@ -84,7 +85,7 @@ async def get_room(room_id: str, request: Request):
     return _build_room_response(room, request)
 
 
-def _build_room_response(room, request: Request) -> RoomResponse:
+def _build_room_response(room: GameRoom, request: Request) -> RoomResponse:
     host = request.url.netloc or "localhost:8000"
     ws_scheme = "wss" if request.url.scheme == "https" else "ws"
 

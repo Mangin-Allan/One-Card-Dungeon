@@ -33,13 +33,13 @@ class Party:
     """Représente l'équipe et sa configuration collaborative avant le lancement."""
     party_id: str
     leader: str
-    members: list[str] = field(default_factory=list)
+    members: list[str] = field(default_factory=list[str])
     launch_mode: LaunchMode = LaunchMode.NEW_GAME
     in_setup: bool = False
     # Configuration pour "newGame"
     difficulty: DifficultyMode = DifficultyMode.EASY
     custom_map_data: dict[str, Any] | None = None
-    selected_classes: dict[str, str | None] = field(default_factory=dict)
+    selected_classes: dict[str, str | None] = field(default_factory=dict[str, str| None])
     # Configuration pour "load"
     save_id: str | None = None
     save_data: dict[str, Any] | None = None
@@ -299,7 +299,7 @@ class LobbyManager:
     # 4. OUTILS DE DIFFUSION
     # ---------------------------------------------------------
     async def broadcast_party(self, party: Party) -> None:
-        payload = {"type": "PARTY_UPDATED", "party": party.to_dict()}
+        payload: dict[str, Any] = {"type": "PARTY_UPDATED", "party": party.to_dict()}
         for member in party.members:
             await self.notify_player(member, payload)
 
