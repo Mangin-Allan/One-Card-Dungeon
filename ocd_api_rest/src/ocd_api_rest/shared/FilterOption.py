@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class FilterCondition(BaseModel):
+    """One equality condition applied to a model field.
+
+    Attributes:
+        field: Name of a field authorized by the concrete repository.
+        value: Value used for the equality comparison. Integer fields are
+            converted by the concrete repository before the SQL query is built.
+    """
+
+    field: str
+    value: str
+
+
+class FilterGroup(BaseModel):
+    """A logical group combining conditions or nested groups.
+
+    Attributes:
+        operator: Logical operator used between every child of the group.
+        conditions: Conditions or nested groups to combine. It must not be empty.
+    """
+
+    operator: Literal["AND", "OR"]
+    conditions: list[FilterCondition | FilterGroup] = Field(min_length=1)
+
+
+class FilterOption(BaseModel):
+    """Filtering, logical grouping, ordering and pagination options.
+
+    A group can contain conditions or other groups, which allows expressions
+    such as ``(player1 = 1 OR player2 = 1) AND name = "save"``.
+
+    Attributes:
+        filters: Optional condition or logical group. ``None`` means no filter.
+        order: Ordered mapping of field names to ``"ASC"`` or ``"DEC"``.
+            The insertion order defines the SQL ordering priority.
+        page: One-based page number. It must be greater than or equal to 1.
+        count: Maximum number of items on the page. It must be greater than
+            or equal to 1.
+    """
+
+    filters: FilterCondition | FilterGroup | None = None
+    order: dict[str, Literal["ASC", "DEC"]] = Field(default_factory=dict)
+    page: int = Field(ge=1)
+    count: int = Field(ge=1)
