@@ -22,7 +22,7 @@ packages = ["src/ocd_app"]
 "assets" = "ocd_app/assets"
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "templates"]
+testpaths = ["tests"]
 pythonpath = ["src", "tests"]
 
 [tool.pyright]
