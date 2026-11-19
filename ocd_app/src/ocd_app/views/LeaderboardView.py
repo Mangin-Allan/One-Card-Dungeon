@@ -87,8 +87,7 @@ class LeaderboardView(AbcView):
     def draw(self) -> None:
         """Draw the whole screen from the state: background, title, back button, then the table."""
         theme = self.theme
-        self.screen.fill(theme.CHARBON)
-        PixelFrame(self.screen.get_rect(), theme).draw(self.screen)
+        self._draw_decor()
         self.screen.blit(self._title, self._title_rect)
         self.back_button.draw(self.screen)
 
@@ -100,4 +99,4 @@ class LeaderboardView(AbcView):
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
         """Render a text with the pixel font of the theme."""
-        return self.theme.get_font(size).render(text, True, color)
+        return self.theme.get_font(size).render(text, False, color)

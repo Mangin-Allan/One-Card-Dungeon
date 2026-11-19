@@ -132,4 +132,4 @@ class ProfilePopup:
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
         """Render a text with the pixel font of the theme."""
-        return self.theme.get_font(size).render(text, True, color)
+        return self.theme.get_font(size).render(text, False, color)

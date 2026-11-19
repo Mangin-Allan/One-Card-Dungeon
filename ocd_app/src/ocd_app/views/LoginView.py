@@ -165,8 +165,7 @@ class LoginView(AbcView):
         """Draw the whole screen from the state only."""
         theme = self.theme
         width = self.screen.get_width()
-        self.screen.fill(theme.CHARBON)
-        PixelFrame(self.screen.get_rect(), theme).draw(self.screen)
+        self._draw_decor()
 
         title = self._render(self.view_model.mode.value, theme.GRID * 5, theme.CUIVRE_TEXTE)
         self.screen.blit(title, title.get_rect(midtop=(width // 2, self.TITLE_Y)))
@@ -194,4 +193,4 @@ class LoginView(AbcView):
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
         """Render a text with the pixel font of the theme."""
-        return self.theme.get_font(size).render(text, True, color)
+        return self.theme.get_font(size).render(text, False, color)

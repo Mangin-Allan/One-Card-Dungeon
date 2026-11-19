@@ -122,5 +122,5 @@ class Button:
 
         pygame.draw.rect(surface, background, self.rect)
         pygame.draw.rect(surface, self.theme.GRIS_BORD, self.rect, width=2)
-        text = self.theme.get_font(self.theme.GRID * 2).render(self.label, True, text_color)
+        text = self.theme.get_font(self.theme.GRID * 2).render(self.label, False, text_color)
         surface.blit(text, text.get_rect(center=self.rect.center))
