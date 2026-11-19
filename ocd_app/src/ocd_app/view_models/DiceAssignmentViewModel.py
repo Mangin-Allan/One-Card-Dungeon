@@ -1,25 +1,18 @@
 """The assignment of the rolled dice to the player's stats, independent from pygame."""
 
-from enum import Enum
-
-
-class DiceSlot(Enum):
-    """The stats a die can be assigned to. The value is the name of the icon asset."""
-
-    MOVE = "move"
-    ATTACK = "attack"
-    DEFENSE = "defense"
-    RANGE = "range"  # only for the ranger's skill, instead of the move
+from ocd_app.view_models.DiceSlot import DiceSlot
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.interfaces.IAction import IAction
 
 
 class DiceAssignmentViewModel:
     """
-    Which die is in which slot. It knows nothing about pygame.
+    Which die is in which slot, for a player without a dice skill. It knows nothing about pygame.
+    A player with a dice skill gets a subclass (see DiceAssignmentRangerViewModel).
 
     Attributes:
         dices (tuple[int, int, int]): The values of the 3 rolled dice (player.dices).
         slots (dict[DiceSlot, int]): The index of the die put in each filled slot.
-        range_slot (bool): Whether a die can go to the range instead of the move (the ranger's skill).
 
     Methods:
         available_slots (property) -> tuple[DiceSlot, ...]:
@@ -32,61 +25,55 @@ class DiceAssignmentViewModel:
             The slot of a die.
         die_in(self, slot: DiceSlot) -> int | None:
             The die in a slot.
-        is_complete(self) -> bool:
-            If the attack, the defense and the move (or the range) have a die.
-        to_indices(self) -> tuple[int | None, int, int]:
-            The indices expected by AssignDiceAction.
-        range_die (property) -> int | None:
-            The die put on the range, None if the move got it.
+        is_complete (property) -> bool:
+            If every needed slot has a die.
+        to_indices(self) -> tuple[int, int, int]:
+            The (move, attack, defense) die indices.
+        actions(self, player: int) -> list[IAction]:
+            The actions giving the dice to the stats, in their order.
     """
 
-    def __init__(self, dices: tuple[int, int, int], range_slot: bool = False) -> None:
+    def __init__(self, dices: tuple[int, int, int]) -> None:
         """
         Create the view model: no die is assigned yet.
 
         Args:
             dices (tuple[int, int, int]): The values of the 3 rolled dice.
-            range_slot (bool): Whether a die can go to the range instead of the move.
         """
         self.dices: tuple[int, int, int] = dices
         self.slots: dict[DiceSlot, int] = {}
-        self.range_slot = range_slot
 
     @property
     def available_slots(self) -> tuple[DiceSlot, ...]:
-        """The slots a die can be put in: the range only with the ranger's skill,
-        and no move while a die is on the range (it replaces the move)."""
-        return self._available_slots_without(None)
+        """The slots a die can be put in: the move, the attack and the defense."""
+        return self._available_slots_for(None)
 
-    def _available_slots_without(self, die: int | None) -> tuple[DiceSlot, ...]:
-        """The available slots, as if the given die was back in the tray (None: as they are)."""
-        if not self.range_slot:
-            return (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
-        range_die = self.slots.get(DiceSlot.RANGE)
-        if range_die is not None and range_die != die:
-            return (DiceSlot.ATTACK, DiceSlot.DEFENSE, DiceSlot.RANGE)
-        return (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE, DiceSlot.RANGE)
+    def _available_slots_for(self, die: int | None) -> tuple[DiceSlot, ...]:
+        """
+        The slots the given die can be put in (None: any die).
+
+        Args:
+            die (int | None): The die about to be moved.
+
+        Returns:
+            tuple[DiceSlot, ...]: The available slots, in the order of the cards.
+        """
+        return (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
 
     def assign(self, die: int, slot: DiceSlot) -> None:
         """
         Put a die in a slot. If the slot holds another die, that die takes the
         previous slot of the moved die (or goes back to the tray if it had none).
-        A die put on the range sends the die of the move back to the tray.
 
         Args:
             die (int): The index of the die, between 0 and 2.
             slot (DiceSlot): The slot where the die is dropped.
 
         Raises:
-            ValueError: If the slot is not available (the range without the ranger's skill,
-                the move while a die is on the range).
+            ValueError: If the slot is not available.
         """
-        if slot not in self._available_slots_without(die):
+        if slot not in self._available_slots_for(die):
             raise ValueError(f"No die can go to {slot.value}.")
-        if slot is DiceSlot.RANGE:
-            move_die = self.die_in(DiceSlot.MOVE)
-            if move_die is not None and move_die != die:
-                self.unassign(move_die)
         previous: DiceSlot | None = self.slot_of(die)
         other: int | None = self.die_in(slot)
         self.unassign(die)
@@ -129,25 +116,33 @@ class DiceAssignmentViewModel:
     def is_complete(self) -> bool:
         """
         Returns:
-            bool: True if the attack, the defense and the move (or the range) have a die:
-            the 3 dice are placed and the attack and the defense have one.
+            bool: True if the move, the attack and the defense have a die.
         """
-        return len(self.slots) == 3 and DiceSlot.ATTACK in self.slots and DiceSlot.DEFENSE in self.slots
+        return all(slot in self.slots for slot in (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE))
 
-    def to_indices(self) -> tuple[int | None, int, int]:
+    def to_indices(self) -> tuple[int, int, int]:
         """
         Returns:
-            tuple[int | None, int, int]: The (move, attack, defense) die indices, ready for AssignDiceAction.
-            The move is None when its die went to the range.
+            tuple[int, int, int]: The (move, attack, defense) die indices, ready for AssignDiceAction.
 
         Raises:
-            ValueError: If the assignment is not complete.
+            ValueError: If a slot is still empty.
         """
         if not self.is_complete:
             raise ValueError("Every slot needs a die.")
-        return (self.slots.get(DiceSlot.MOVE), self.slots[DiceSlot.ATTACK], self.slots[DiceSlot.DEFENSE])
+        return (self.slots[DiceSlot.MOVE], self.slots[DiceSlot.ATTACK], self.slots[DiceSlot.DEFENSE])
 
-    @property
-    def range_die(self) -> int | None:
-        """The die put on the range (the ranger's skill), None if the move got it."""
-        return self.slots.get(DiceSlot.RANGE)
+    def actions(self, player: int) -> list[IAction]:
+        """
+        The actions giving the dice to the stats, to execute in their order.
+
+        Args:
+            player (int): The index of the player on the map.
+
+        Returns:
+            list[IAction]: The assignment of the dice.
+
+        Raises:
+            ValueError: If a slot is still empty.
+        """
+        return [AssignDiceAction(player, *self.to_indices())]

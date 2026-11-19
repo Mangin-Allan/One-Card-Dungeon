@@ -1,8 +1,7 @@
 import pytest
-from ocd_app.view_models.DiceAssignmentViewModel import (
-    DiceAssignmentViewModel,
-    DiceSlot,
-)
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.DiceSlot import DiceSlot
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 
 
 def test_new_dice_are_not_assigned() -> None:
@@ -68,68 +67,23 @@ def test_unassign_frees_the_slot() -> None:
     assert vm.die_in(DiceSlot.MOVE) is None
 
 
-# --- the range slot of the ranger's skill -----------------------------------
+def test_the_player_has_no_range_slot() -> None:
+    assert DiceAssignmentViewModel((1, 2, 3)).available_slots == (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
 
 
-def test_the_range_slot_is_only_there_with_the_ranger_skill() -> None:
-    assert DiceSlot.RANGE not in DiceAssignmentViewModel((1, 2, 3)).available_slots
-    assert DiceSlot.RANGE in DiceAssignmentViewModel((1, 2, 3), range_slot=True).available_slots
-
-
-def test_a_die_can_not_go_to_the_range_without_the_skill() -> None:
+def test_a_die_can_not_go_to_the_range() -> None:
     with pytest.raises(ValueError):
         DiceAssignmentViewModel((1, 2, 3)).assign(0, DiceSlot.RANGE)
 
 
-def test_a_die_on_the_range_replaces_the_move() -> None:
-    vm = DiceAssignmentViewModel((1, 2, 3), range_slot=True)
-    vm.assign(0, DiceSlot.RANGE)
-    vm.assign(1, DiceSlot.ATTACK)
-    vm.assign(2, DiceSlot.DEFENSE)
+def test_the_actions_assign_the_dice_to_the_stats() -> None:
+    vm = DiceAssignmentViewModel((1, 2, 3))
+    vm.assign(2, DiceSlot.MOVE)
+    vm.assign(0, DiceSlot.ATTACK)
+    vm.assign(1, DiceSlot.DEFENSE)
 
-    assert vm.is_complete
-    assert vm.to_indices() == (None, 1, 2)
-    assert vm.range_die == 0
+    (action,) = vm.actions(player=1)
 
+    assert isinstance(action, AssignDiceAction)
+    assert (action.player, action.move_dice_index, action.attack_dice_index, action.defense_dice_index) == (1, 2, 0, 1)
 
-def test_the_defense_still_needs_a_die_with_the_range() -> None:
-    vm = DiceAssignmentViewModel((1, 2, 3), range_slot=True)
-    vm.assign(0, DiceSlot.RANGE)
-    vm.assign(1, DiceSlot.ATTACK)
-
-    assert not vm.is_complete
-
-
-def test_a_die_on_the_range_hides_the_move_slot() -> None:
-    vm = DiceAssignmentViewModel((1, 2, 3), range_slot=True)
-
-    vm.assign(0, DiceSlot.RANGE)
-
-    assert DiceSlot.MOVE not in vm.available_slots
-
-
-def test_the_move_slot_comes_back_when_the_range_die_leaves() -> None:
-    vm = DiceAssignmentViewModel((1, 2, 3), range_slot=True)
-    vm.assign(0, DiceSlot.RANGE)
-
-    vm.unassign(0)
-
-    assert DiceSlot.MOVE in vm.available_slots
-
-
-def test_a_die_on_the_range_sends_the_move_die_back_to_the_tray() -> None:
-    vm = DiceAssignmentViewModel((1, 2, 3), range_slot=True)
-    vm.assign(0, DiceSlot.MOVE)
-
-    vm.assign(1, DiceSlot.RANGE)
-
-    assert vm.slot_of(0) is None
-    assert vm.die_in(DiceSlot.MOVE) is None
-
-
-def test_a_die_can_not_go_to_the_hidden_move_slot() -> None:
-    vm = DiceAssignmentViewModel((1, 2, 3), range_slot=True)
-    vm.assign(0, DiceSlot.RANGE)
-
-    with pytest.raises(ValueError):
-        vm.assign(1, DiceSlot.MOVE)

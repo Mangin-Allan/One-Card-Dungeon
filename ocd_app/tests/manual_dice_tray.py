@@ -30,7 +30,7 @@ def main() -> None:
         # In the game: RollDiceAction(player).execute(map), then return map.players[player].dices.
         return (randint(1, 6), randint(1, 6), randint(1, 6))
 
-    def validate(indices: tuple[int | None, int, int]) -> None:
+    def validate(indices: tuple[int, int, int]) -> None:
         print("dices", tray.view_model.dices, "-> (move, attack, defense)", indices)
 
     def new_tray() -> DiceTray:

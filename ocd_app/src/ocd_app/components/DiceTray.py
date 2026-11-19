@@ -8,11 +8,9 @@ from ocd_app.components.Button import Button
 from ocd_app.components.Die import Die
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.Themes import Theme
-from ocd_app.view_models.DiceAssignmentViewModel import (
-    DiceAssignmentViewModel,
-    DiceSlot,
-)
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
+from ocd_app.view_models.DiceSlot import DiceSlot
 from pygame import Rect, Surface
 
 
@@ -66,7 +64,7 @@ class DiceTray:
         area: Rect,
         theme: Theme,
         on_roll: Callable[[], tuple[int, int, int]],
-        on_validate: Callable[[tuple[int | None, int, int]], None],
+        on_validate: Callable[[tuple[int, int, int]], None],
     ) -> None:
         """
         Spawn blank dice at the top of the area, the slots in the middle, the Roll dice button at the bottom.
@@ -76,7 +74,7 @@ class DiceTray:
             theme (Theme): The colors to draw with.
             on_roll (Callable[[], tuple[int, int, int]]): Called when Roll dice is clicked: rolls the
                 dice (RollDiceAction) and returns their values (player.dices).
-            on_validate (Callable[[tuple[int | None, int, int]], None]): Called with the (move, attack, defense)
+            on_validate (Callable[[tuple[int, int, int]], None]): Called with the (move, attack, defense)
                 die indices when the player validates, ready for AssignDiceAction.
         """
         self.theme: Theme = theme

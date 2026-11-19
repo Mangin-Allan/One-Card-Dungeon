@@ -8,10 +8,11 @@ from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
-from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.PlayerViewModel import PlayerViewModel
+from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
-from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
@@ -19,7 +20,6 @@ from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
-from ocd_lib.models.entities.playerType.Barbarian import Barbarian
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
@@ -53,6 +53,7 @@ class GameViewModel:
         monster (Monster): The monster shown in the monster panel.
         player (AbcPlayer): The player played on this screen.
         player_index (int): The index of this player in the map.
+        player_view_model (PlayerViewModel): What the character of the player changes (skill, dice assignment).
         audio (AudioManager): The sounds played by the actions.
 
     Methods:
@@ -78,10 +79,10 @@ class GameViewModel:
             Save the game.
         roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
             The actions of the turn, in their order.
-        has_reroll_skill, can_use_skill, can_use_range_skill (property) -> bool:
-            Whether the player has a skill rolling the dice again, and which skill can be used now.
-        use_skill(self) -> bool:
-            Roll the dice again with the skill of the player (witch, barbarian).
+        can_use_skill (property) -> bool, use_skill(self) -> bool:
+            Roll the dice again with the skill of the player, before they are assigned.
+        new_dice_assignment(self) -> DiceAssignmentViewModel:
+            Start the assignment of the rolled dice, the one of the character of the player.
         move_player, attack_monster, on_grid_click:
             The actions on the grid during the turn of the player: a click on the player
             hides or shows the zones, a click on an attackable monster attacks it.
@@ -122,6 +123,7 @@ class GameViewModel:
         self.monster = self.current_map.monsters[0]
         self.player = self.current_map.players[0]
         self.player_index = 0
+        self.player_view_model: PlayerViewModel = PlayerViewModelFactory.create(game_manager, self.player_index)
         self.zones_hidden = False
 
     @property
@@ -289,30 +291,9 @@ class GameViewModel:
         return self.game_manager.state() is not previous_state
 
     @property
-    def has_reroll_skill(self) -> bool:
-        """Whether the skill of the player rolls the dice again (witch, barbarian)."""
-        skill = self.player.skill(self.player_index)
-        return skill is not None and not isinstance(skill, RangerAction)
-
-    @property
     def can_use_skill(self) -> bool:
-        """Whether the dice can be rolled again now with the skill: before they are assigned,
-        once (per turn or level), and at exactly 1 HP for the barbarian."""
-        return (
-            self.is_state_active(StateAssignDice)
-            and self.has_reroll_skill
-            and self.player.skill_available
-            and (not isinstance(self.player, Barbarian) or self.player.hp == 1)
-        )
-
-    @property
-    def can_use_range_skill(self) -> bool:
-        """Whether a die can go to the range instead of the move now (the ranger's skill, once per level)."""
-        return (
-            self.is_state_active(StateAssignDice)
-            and isinstance(self.player.skill(self.player_index), RangerAction)
-            and self.player.skill_available
-        )
+        """Whether the dice can be rolled again now with the skill of the player, before they are assigned."""
+        return self.is_state_active(StateAssignDice) and self.player_view_model.can_reroll
 
     def use_skill(self) -> bool:
         """
@@ -321,37 +302,35 @@ class GameViewModel:
         Returns:
             bool: True if the dice were rolled again.
         """
-        skill = self.player.skill(self.player_index)
-        if not self.can_use_skill or skill is None:
-            return False
-        try:
-            self.game_manager.execute(skill)
-        except IActionError:
+        if not self.can_use_skill or not self.player_view_model.reroll():
             return False
         self.audio.play(SoundEffect.DICE)
         return True
 
-    def assign_dice(self, indices: tuple[int | None, int, int] = (0, 1, 2), range_die: int | None = None) -> bool:
+    def new_dice_assignment(self) -> DiceAssignmentViewModel:
         """
-        Assign player dice if currently in StateAssignDice.
+        Start the assignment of the rolled dice, the one of the character of the player.
+
+        Returns:
+            DiceAssignmentViewModel: No die is assigned yet.
+        """
+        return self.player_view_model.new_dice_assignment()
+
+    def assign_dice(self, assignment: DiceAssignmentViewModel) -> bool:
+        """
+        Give the dice to the stats if currently in StateAssignDice: execute the actions of the assignment.
 
         Args:
-            indices (tuple[int | None, int, int]): The index of the die given to move, attack and defense.
-                The move is None when its die goes to the range.
-            range_die (int | None): The die given to the range with the ranger's skill, None without it.
+            assignment (DiceAssignmentViewModel): The dice placed by the player.
 
         Returns:
             bool: True if the game went to the next state.
         """
-        if not self.is_state_active(StateAssignDice):
+        if not self.is_state_active(StateAssignDice) or not assignment.is_complete:
             return False
-        if range_die is not None and not self.can_use_range_skill:
-            return False
-        assignment = AssignDiceAction(self.player_index, *indices)
         previous_state = self.game_manager.state()
-        if range_die is not None:
-            self.game_manager.execute(RangerAction(self.player_index, range_die))
-        self.game_manager.execute(assignment)
+        for action in assignment.actions(self.player_index):
+            self.game_manager.execute(action)
         self.game_manager.next()
         return self.game_manager.state() is not previous_state
 
