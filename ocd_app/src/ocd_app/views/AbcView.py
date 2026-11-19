@@ -64,7 +64,7 @@ class AbcView(ABC):
         use refresh_rects, which redraws and pushes only the changed regions.
         """
         self.draw()
-        pygame.display.update(self.screen.get_rect())  # pyright: ignore[reportUnknownMemberType]
+        pygame.display.update(self.screen.get_rect())
 
     def refresh_rects(self, rects: Iterable[RectLike]) -> None:
         """Redraw the view and push only the changed regions to the display.
@@ -83,7 +83,7 @@ class AbcView(ABC):
         if not dirty:
             return
         self.draw()
-        pygame.display.update(dirty)  # pyright: ignore[reportUnknownMemberType]
+        pygame.display.update(dirty)
 
     def _merge_rects(self, rects: Iterable[RectLike]) -> list[Rect]:
         """Clip the regions to the screen, drop the empty ones and merge the overlapping ones."""
