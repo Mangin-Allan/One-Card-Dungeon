@@ -6,10 +6,8 @@ from typing import Any, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
 from ocd_api_rest.entitys.SaveEntity import Save
 from ocd_api_rest.repositorys.SaveRepository import SaveRepository
-
 
 T = TypeVar("T")
 

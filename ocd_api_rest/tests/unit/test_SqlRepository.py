@@ -2,15 +2,14 @@
 
 import asyncio
 from collections.abc import Coroutine
-from typing import Any, TypeVar
+from typing import Any, ClassVar, TypeVar
 from unittest.mock import MagicMock
 
 import pytest
-from sqlmodel import SQLModel, Field
-
 from ocd_api_rest.repositorys.SqlRepository import SqlRepository
 from ocd_api_rest.shared.FilterOption import FilterCondition, FilterGroup, FilterOption
 from ocd_api_rest.shared.ResponcePage import ResponcePage
+from sqlmodel import Field, SQLModel
 
 
 class SampleRecord(SQLModel, table=True):
@@ -20,7 +19,7 @@ class SampleRecord(SQLModel, table=True):
 
 
 class SampleRepository(SqlRepository[SampleRecord]):
-    _FIELD_NAMES = {"id", "name"}
+    _FIELD_NAMES: ClassVar = {"id", "name"}
 
     @property
     def model(self) -> type[SampleRecord]:
@@ -72,8 +71,13 @@ def test_get_field_rejects_field_outside_allowlist(
 
 def test_get_field_rejects_allowlisted_but_missing_attribute(
     repository: SampleRepository,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repository._FIELD_NAMES = {"missing_attribute"}
+    monkeypatch.setattr(
+        SampleRepository,
+        "_FIELD_NAMES",
+        {"missing_attribute"},
+    )
 
     with pytest.raises(
         ValueError,

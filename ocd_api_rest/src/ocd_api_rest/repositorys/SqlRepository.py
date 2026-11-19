@@ -4,21 +4,19 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from math import ceil
-from typing import Any, Generic, TypeVar
-
-from sqlalchemy import and_, asc, desc, func, or_
-from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import SQLModel, Session, select
+from typing import Any, ClassVar, Generic, TypeVar
 
 from ocd_api_rest.shared.FilterOption import FilterCondition, FilterGroup, FilterOption
 from ocd_api_rest.shared.ResponcePage import ResponcePage
 from ocd_api_rest.shared.SqlEngine import SqlEngine
-
+from sqlalchemy import and_, asc, desc, func, or_
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import Session, SQLModel, select
 
 ModelT = TypeVar("ModelT", bound=SQLModel)
 
 
-class SqlRepository(Generic[ModelT], ABC):
+class SqlRepository(ABC, Generic[ModelT]):
     """Reusable SQLModel implementation for filtered and paginated collections.
 
     Subclasses must define ``model`` and ``_FIELD_NAMES``. They can override
@@ -33,7 +31,7 @@ class SqlRepository(Generic[ModelT], ABC):
         session (Session): SQLModel session used to execute queries.
     """
 
-    _FIELD_NAMES: set[str]
+    _FIELD_NAMES: ClassVar[set[str]]
     session: Session
 
     def __init__(self, session: Session | None = None) -> None:

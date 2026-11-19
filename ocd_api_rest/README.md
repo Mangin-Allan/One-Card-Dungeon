@@ -31,13 +31,15 @@ interfaces/
   definit les contrats generiques controller, service et repository
 
 shared/
-  contient les options de filtrage, les pages et autre classes communes tel que le moteur SQL
+  contient les options de filtrage, les pages et les moteurs partages
+  (SqlEngine et S3Engine)
 ```
 
 Le chemin normal d'une requete est :
 
 ```text
-FastAPI -> Controller -> Service -> Repository -> Base SQL / SeaweedFS
+FastAPI -> Controller -> Service -> Repository -> SqlEngine / S3Engine
+                                                   -> Base SQL / SeaweedFS
 ```
 
 ## Demarrage local
@@ -139,6 +141,27 @@ elles n'existent pas.
 `BDDLINK` peut pointer vers SQLite, PostgreSQL ou une autre base prise en charge
 par SQLAlchemy. Une URL SQLite peut etre absolue ou relative au dossier depuis
 lequel Uvicorn est lance.
+
+### S3Engine
+
+`S3Engine` est un singleton qui centralise la configuration et le cycle de vie
+de la connexion S3. La connexion est ouverte paresseusement au premier appel
+de `get_client()`, puis le meme client est reutilise par tous les repositories.
+Le bucket est egalement fourni par l'engine avec `get_bucket()`.
+
+Il est aussi possible d'utiliser le context manager pour fermer explicitement
+la connexion partagee :
+
+```python
+with S3Engine() as engine:
+    file_repository = FileRepository(engine=engine)
+    file = await file_repository.get("save.json")
+```
+
+Comme `S3Engine` est un singleton, sa configuration est determinee lors de sa
+premiere instanciation. Les arguments explicites sont prioritaires sur les
+variables d'environnement et un client peut etre injecte dans les tests avec
+`s3_client`.
 
 ## Ressources HTTP
 
@@ -296,7 +319,8 @@ Suivre les couches dans cet ordre :
 
 1. **Entite** : ajouter la structure SQL ou objet metier dans `entitys/`.
 2. **DTO** : definir les donnees publiques d'entree et de sortie dans `dtos/`.
-3. **Repository** : implementer les operations SQL/S3 dans `repositorys/`.
+3. **Repository** : implementer les operations metier SQL/S3 dans `repositorys/`;
+   utiliser `SqlEngine` ou `S3Engine` pour la connexion et sa configuration.
 4. **Service** : ajouter les regles metier dans `services/`.
 5. **Controller** : declarer les routes dans `controllers/`.
 6. **Application** : enregistrer le routeur dans `src/main.py`.

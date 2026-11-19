@@ -5,13 +5,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
-
 from ocd_api_rest.controllers.SaveController import SaveController
 from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.dtos.SaveDTOOut import SaveDTOOut
 from ocd_api_rest.shared.FilterOption import FilterOption
 from ocd_api_rest.shared.ResponcePage import ResponcePage
-
 
 T = TypeVar("T")
 
@@ -145,10 +143,11 @@ def test_value_error_returns_bad_request(
     assert exception.value.detail == "invalid save"
 
 
-def test_unexpected_error_returns_internal_server_error(service: MagicMock) -> None:
-    service.get = AsyncMock(side_effect=RuntimeError("database unavailable"))
+# note : on fait passer dirrectement les erreur à fastapi ? il les affiche dans les logs et donne une 500 dans tout les cas
+# def test_unexpected_error_returns_internal_server_error(service: MagicMock) -> None:
+#     service.get = AsyncMock(side_effect=RuntimeError("database unavailable"))
 
-    with pytest.raises(HTTPException) as exception:
-        run(SaveController.get(7))
+#     with pytest.raises(HTTPException) as exception:
+#         run(SaveController.get(7))
 
-    assert exception.value.status_code == 500
+#     assert exception.value.status_code == 500

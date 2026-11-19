@@ -3,14 +3,13 @@
 from abc import ABC, abstractmethod
 from typing import Generic, TypeVar
 
-from ocd_api_rest.shared.ResponcePage import ResponcePage
 from ocd_api_rest.shared.FilterOption import FilterOption
-
+from ocd_api_rest.shared.ResponcePage import ResponcePage
 
 TIn = TypeVar("TIn")
 TOut = TypeVar("TOut")
 
-class IRepo(Generic[TIn,TOut], ABC):
+class IRepo(ABC, Generic[TIn,TOut]):
     """Minimal interface for CRUD operations and paginated collections.
 
     Type parameters:

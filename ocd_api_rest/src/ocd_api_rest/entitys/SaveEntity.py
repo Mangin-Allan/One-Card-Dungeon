@@ -1,6 +1,6 @@
 """SQL entity representing save metadata."""
 
-from sqlmodel import SQLModel, Field
+from sqlmodel import Field, SQLModel
 
 
 class Save(SQLModel, table=True):

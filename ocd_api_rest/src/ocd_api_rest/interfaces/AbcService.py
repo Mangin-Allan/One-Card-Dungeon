@@ -1,6 +1,7 @@
 """Base contract for application services."""
 
 from typing import Generic, TypeVar
+
 from ocd_api_rest.interfaces.IRepo import IRepo
 
 TIn = TypeVar("TIn")

@@ -4,17 +4,16 @@ This module initializes the application, creates SQL tables at startup, and
 registers the routers that expose the REST resources.
 """
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from fastapi import FastAPI
-
 from ocd_api_rest.controllers.SaveController import SaveController
 from ocd_api_rest.shared.SqlEngine import SqlEngine
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Initialize persistent dependencies for the application's lifetime.
 
     Args:

@@ -3,13 +3,13 @@
 from abc import ABC, abstractmethod
 from typing import Generic, TypeVar
 
-from ocd_api_rest.shared.ResponcePage import ResponcePage
 from ocd_api_rest.shared.FilterOption import FilterOption
+from ocd_api_rest.shared.ResponcePage import ResponcePage
 
 TIn = TypeVar("TIn")
 TOut = TypeVar("TOut")
 
-class AbcController(Generic[TIn,TOut], ABC):
+class AbcController(ABC, Generic[TIn,TOut]):
     """Declares the five REST operations implemented by resources.
 
     Type parameters:

@@ -3,7 +3,6 @@
 from typing import ClassVar, TypeVar
 
 from fastapi import APIRouter, HTTPException
-
 from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.dtos.SaveDTOOut import SaveDTOOut
 from ocd_api_rest.interfaces.AbcController import AbcController
@@ -77,10 +76,11 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             raise
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        except Exception as error:
-            raise HTTPException(
-                status_code=500, detail="Internal server error"
-            ) from error
+        # note : on fait passer dirrectement les erreur à fastapi ? il les affiche dans les logs et donne une 500 dans tout les cas
+        # except Exception as error:
+        #     raise HTTPException(
+        #         status_code=500, detail="Internal server error"
+        #     ) from error
 
     @router.get("/")
     @staticmethod
@@ -109,10 +109,10 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             raise
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        except Exception as error:
-            raise HTTPException(
-                status_code=500, detail="Internal server error"
-            ) from error
+        # except Exception as error:
+        #     raise HTTPException(
+        #         status_code=500, detail="Internal server error"
+        #     ) from error
 
     @router.post("/")
     @staticmethod
@@ -137,10 +137,10 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             raise
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        except Exception as error:
-            raise HTTPException(
-                status_code=500, detail="Internal server error"
-            ) from error
+        # except Exception as error:
+        #     raise HTTPException(
+        #         status_code=500, detail="Internal server error"
+        #     ) from error
 
     @router.put("/{id}")
     @staticmethod
@@ -166,10 +166,10 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             raise
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        except Exception as error:
-            raise HTTPException(
-                status_code=500, detail="Internal server error"
-            ) from error
+        # except Exception as error:
+        #     raise HTTPException(
+        #         status_code=500, detail="Internal server error"
+        #     ) from error
 
     @router.delete("/{id}")
     @staticmethod
@@ -194,7 +194,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             raise
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        except Exception as error:
-            raise HTTPException(
-                status_code=500, detail="Internal server error"
-            ) from error
+        # except Exception as error:
+        #     raise HTTPException(
+        #         status_code=500, detail="Internal server error"
+        #     ) from error

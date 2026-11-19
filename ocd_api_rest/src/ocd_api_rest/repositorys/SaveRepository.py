@@ -1,13 +1,13 @@
 """SQL repository specific to save rows."""
 
-from sqlmodel import select
+from typing import ClassVar
 
 from ocd_api_rest.entitys.SaveEntity import Save
-from ocd_api_rest.interfaces.IRepo import IRepo
 from ocd_api_rest.repositorys.SqlRepository import SqlRepository
+from sqlmodel import select
 
 
-class SaveRepository(SqlRepository[Save], IRepo[Save, Save]):
+class SaveRepository(SqlRepository[Save]):
     """SQL repository for ``Save`` records.
 
     It declares the model and the filterable fields, and converts integer
@@ -17,7 +17,7 @@ class SaveRepository(SqlRepository[Save], IRepo[Save, Save]):
         _FIELD_NAMES (set[str]): SQL fields allowed for filtering and ordering.
     """
 
-    _FIELD_NAMES = {"id", "name", "path", "player1", "player2"}
+    _FIELD_NAMES: ClassVar = {"id", "name", "path", "player1", "player2"}
 
     @property
     def model(self) -> type[Save]:

@@ -16,7 +16,6 @@
                 "3000"
             ],
             "env": {
-                "PYTHONPATH": "${workspaceFolder}/ocd_api_rest/src",
                 "BDDLINK": "sqlite:///ocd_api_rest/database.sqlite3",
                 "SEAWEEDFS3_ENDPOINT_URL": "http://localhost:8333",
                 "SEAWEEDFS3_BUCKET": "one-card-dungeon",

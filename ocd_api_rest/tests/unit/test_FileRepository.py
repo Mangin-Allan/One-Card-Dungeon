@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 from ocd_api_rest.entitys.FileEntity import FileEntity
 from ocd_api_rest.repositorys.FileRepository import FileRepository
 from ocd_api_rest.shared.FilterOption import FilterCondition, FilterOption
-
+from ocd_api_rest.shared.S3Engine import S3Engine
 
 T = TypeVar("T")
 
@@ -47,9 +47,15 @@ def make_s3(files: dict[str, bytes]) -> MagicMock:
     return s3
 
 
+def make_repository(files: dict[str, bytes]) -> tuple[FileRepository, MagicMock]:
+    s3 = make_s3(files)
+    S3Engine._instance = None # pyright: ignore[reportPrivateUsage] <- correct car on est dans les tests
+    engine = S3Engine(bucket_name="saves", s3_client=s3)
+    return FileRepository(engine=engine), s3
+
+
 def test_get_reads_file_from_s3() -> None:
-    s3 = make_s3({"save.txt": b"hello"})
-    repository = FileRepository(bucket_name="saves", s3_client=s3)
+    repository, _s3 = make_repository({"save.txt": b"hello"})
 
     assert run(repository.get("save.txt")) == FileEntity(
         path="save.txt",
@@ -59,8 +65,7 @@ def test_get_reads_file_from_s3() -> None:
 
 def test_create_uploads_file_to_s3() -> None:
     files: dict[str, bytes] = {}
-    s3 = make_s3(files)
-    repository = FileRepository(bucket_name="saves", s3_client=s3)
+    repository, _s3 = make_repository(files)
     file = FileEntity(path="save.txt", data="content")
 
     created = run(repository.create(file))
@@ -70,13 +75,12 @@ def test_create_uploads_file_to_s3() -> None:
 
 
 def test_create_increments_save_name_until_path_is_available() -> None:
-    s3 = make_s3(
+    repository, s3 = make_repository(
         {
             "save1.txt": b"first",
             "save2.txt": b"second",
         }
     )
-    repository = FileRepository(bucket_name="saves", s3_client=s3)
 
     created = run(
         repository.create(FileEntity(path="save.txt", data="third"))
@@ -88,13 +92,12 @@ def test_create_increments_save_name_until_path_is_available() -> None:
 
 
 def test_get_all_filters_and_paginates_files() -> None:
-    s3 = make_s3(
+    repository, _s3 = make_repository(
         {
             "alpha.txt": b"same",
             "beta.txt": b"different",
         }
     )
-    repository = FileRepository(bucket_name="saves", s3_client=s3)
     filters = FilterOption(
         filters=FilterCondition(field="data", value="same"),
         page=1,

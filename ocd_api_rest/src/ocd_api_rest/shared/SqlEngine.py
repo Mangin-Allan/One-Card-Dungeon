@@ -2,11 +2,11 @@
 
 import os
 from typing import ClassVar
-from sqlalchemy import Engine
-from sqlmodel import SQLModel, Session, create_engine
 
-from ocd_api_rest.entitys.PlayerEntity import Player # type: ignore <- Pour la bdd
-from ocd_api_rest.entitys.SaveEntity import Save # type: ignore <- Pour la bdd
+from ocd_api_rest.entitys.PlayerEntity import Player
+from ocd_api_rest.entitys.SaveEntity import Save
+from sqlalchemy import Engine
+from sqlmodel import Session, SQLModel, create_engine
 
 
 class SqlEngine:
@@ -19,6 +19,7 @@ class SqlEngine:
 
     engine: ClassVar[Engine | None] = None
     session: Session | None = None
+    models: ClassVar[tuple[type[SQLModel], ...]] = (Player, Save)
 
     @classmethod
     def initialize_database(cls) -> Engine:
@@ -32,7 +33,7 @@ class SqlEngine:
         """
         link = os.getenv("BDDLINK")
         if link is None:
-            raise EnvironmentError("BDDLINK is not set")
+            raise OSError("BDDLINK is not set")
 
         if cls.engine is None:
             cls.engine = create_engine(link)

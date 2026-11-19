@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import os
 from math import ceil
 from pathlib import PurePosixPath
-from typing import Any, cast
+from typing import Any, ClassVar
 
-import boto3
 from botocore.exceptions import ClientError
-
 from ocd_api_rest.entitys.FileEntity import FileEntity
 from ocd_api_rest.interfaces.IRepo import IRepo
 from ocd_api_rest.shared.FilterOption import (
@@ -18,149 +15,42 @@ from ocd_api_rest.shared.FilterOption import (
     FilterOption,
 )
 from ocd_api_rest.shared.ResponcePage import ResponcePage
+from ocd_api_rest.shared.S3Engine import S3Engine
 
 
 class FileRepository(IRepo[FileEntity, FileEntity]):
-    """SeaweedFS S3-compatible repository for text files.
-
-    Configuration is read from constructor arguments or environment variables:
-    ``SEAWEEDFS3_ENDPOINT_URL``, ``SEAWEEDFS3_BUCKET``,
-    ``SEAWEEDFS3_ACCESS_KEY`` and ``SEAWEEDFS3_SECRET_KEY``.
+    """Repository for textual files stored in an S3-compatible bucket.
 
     Attributes:
-        endpoint_url (str | None): S3-compatible server URL.
-        bucket_name (str | None): Name of the bucket used.
-        access_key (str | None): S3 access identifier.
-        secret_key (str | None): S3 secret key.
-        base_dir (str): Optional prefix applied to bucket keys.
-        s3 (Any | None): Supplied boto3 client or client initialized on first access.
+        engine (S3Engine): Shared engine managing S3 configuration and lifecycle.
+        base_dir (str): Optional business prefix applied to bucket keys.
         _FIELD_NAMES (set[str]): Fields available for file filtering and ordering.
+
+    The repository owns file operations and filtering only. Connection settings,
+    bucket selection, client creation, and client cleanup are delegated to
+    ``S3Engine``.
     """
 
-    _FIELD_NAMES = {"path", "data"}
+    _FIELD_NAMES: ClassVar = {"path", "data"}
 
     def __init__(
         self,
-        endpoint_url: str | None = None,
-        bucket_name: str | None = None,
-        access_key: str | None = None,
-        secret_key: str | None = None,
+        engine: S3Engine | None = None,
         base_dir: str = "",
-        s3_client: Any | None = None,
-        **kwargs: Any,
     ) -> None:
-        """Configures S3 information without opening a connection immediately.
+        """Configures file-key handling without opening an S3 connection.
 
         Args:
-            endpoint_url (str | None): S3 server URL; falls back to the environment.
-            bucket_name (str | None): Bucket name; falls back to the environment.
-            access_key (str | None): Access identifier; falls back to the environment.
-            secret_key (str | None): Secret key; falls back to the environment.
-            base_dir (str): Shared prefix stripped of edge slashes and applied to keys.
-            s3_client (Any | None): Injectable S3 client, mainly for tests.
-            **kwargs (Any): Legacy argument names accepted for compatibility.
-
-        Raises:
-            TypeError: If an additional unknown named argument remains.
+            engine (S3Engine | None): Shared S3 connection manager. When omitted,
+                the process-wide singleton is used.
+            base_dir (str): Business prefix stripped of edge slashes and applied
+                to keys.
 
         Returns:
             None: The repository instance is initialized without a return value.
         """
-        if s3_client is None:
-            s3_client = kwargs.pop("s3", None)
-        if s3_client is None:
-            s3_client = kwargs.pop("client", None)
-
-        endpoint_url = endpoint_url or kwargs.pop("link", None)
-        endpoint_url = endpoint_url or os.getenv("SEAWEEDFS3_ENDPOINT_URL")
-        endpoint_url = endpoint_url or os.getenv("SEAWEEDFS3_LINK")
-
-        bucket_name = bucket_name or kwargs.pop("bucket", None)
-        bucket_name = bucket_name or os.getenv("SEAWEEDFS3_BUCKET")
-        bucket_name = bucket_name or os.getenv("SEAWEEDFS3_BUCKET_NAME")
-
-        access_key = access_key or kwargs.pop("acces_key", None)
-        access_key = access_key or kwargs.pop("access_key", None)
-        access_key = access_key or os.getenv("SEAWEEDFS3_ACCESS_KEY")
-
-        secret_key = secret_key or kwargs.pop("secretkey", None)
-        secret_key = secret_key or kwargs.pop("secret_key", None)
-        secret_key = secret_key or os.getenv("SEAWEEDFS3_SECRET_KEY")
-
-        if kwargs:
-            unexpected = ", ".join(sorted(kwargs))
-            raise TypeError(f"Unexpected FileRepository arguments: {unexpected}")
-
-        self.endpoint_url = endpoint_url
-        self.bucket_name = bucket_name
-        self.access_key = access_key
-        self.secret_key = secret_key
         self.base_dir = base_dir.strip("/")
-        self.s3 = s3_client
-
-    def _ensure_connection(self) -> Any:
-        """Initializes and returns the boto3 client when necessary.
-
-        Returns:
-            Any: Supplied boto3 client or client created from configured values.
-
-        Raises:
-            ValueError: If a required S3 setting is missing.
-        """
-        if self.s3 is not None:
-            return self.s3
-        if not self.endpoint_url:
-            raise ValueError("SEAWEEDFS3_ENDPOINT_URL is required")
-        if not self.bucket_name:
-            raise ValueError("SEAWEEDFS3_BUCKET is required")
-        if not self.access_key:
-            raise ValueError("SEAWEEDFS3_ACCESS_KEY is required")
-        if not self.secret_key:
-            raise ValueError("SEAWEEDFS3_SECRET_KEY is required")
-
-        session = boto3.Session(
-            aws_access_key_id=self.access_key,
-            aws_secret_access_key=self.secret_key,
-        )
-        self.s3 = cast(
-            Any,
-            session.client(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType, reportUnknownArgumentType]
-                "s3",
-                endpoint_url=self.endpoint_url,
-            ),
-        )
-        return self.s3
-
-    def close(self) -> None:
-        """Closes the S3 client when it exposes a ``close`` method.
-
-        Returns:
-            None: The method closes resources without a return value.
-        """
-        if self.s3 is not None:
-            close = getattr(self.s3, "close", None)
-            if close is not None:
-                close()
-
-    def __enter__(self) -> "FileRepository":
-        """Explicitly opens the repository in a context manager.
-
-        Returns:
-            FileRepository: Repository ready for use.
-        """
-        self._ensure_connection()
-        return self
-
-    def __exit__(self, *_args: Any) -> None:
-        """Properly closes resources owned by the context manager.
-
-        Args:
-            *_args (Any): Optional exception information from the context.
-
-        Returns:
-            None: The method closes resources without a return value.
-        """
-        self.close()
+        self.engine = engine or S3Engine()
 
     def _key(self, path: int | str) -> str:
         """Builds the S3 key with the optional base directory.
@@ -186,11 +76,12 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
             FileEntity | None: Entity containing the key and content, or
                 ``None`` if absent.
         """
-        s3 = self._ensure_connection()
+        s3 = self.engine.get_client()
+        bucket = self.engine.get_bucket()
         key = self._key(id)
 
         try:
-            response = s3.get_object(Bucket=self.bucket_name, Key=key)
+            response = s3.get_object(Bucket=bucket, Key=key)
             body = response["Body"].read()
         except KeyError:
             return None
@@ -214,14 +105,15 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         Raises:
             ValueError: If a filter or ordering field is not allowed.
         """
-        s3 = self._ensure_connection()
+        s3 = self.engine.get_client()
+        bucket = self.engine.get_bucket()
         prefix = f"{self.base_dir}/" if self.base_dir else ""
 
         objects: list[dict[str, Any]] = []
         continuation_token: str | None = None
         while True:
             request: dict[str, Any] = {
-                "Bucket": self.bucket_name,
+                "Bucket": bucket,
                 "Prefix": prefix,
             }
             if continuation_token is not None:
@@ -275,11 +167,12 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         Returns:
             FileEntity: Entity containing the key actually used and its content.
         """
-        s3 = self._ensure_connection()
+        s3 = self.engine.get_client()
+        bucket = self.engine.get_bucket()
         real_path = await self.find_available_path(data.path)
         key = self._key(real_path)
         s3.put_object(
-            Bucket=self.bucket_name,
+            Bucket=bucket,
             Key=key,
             Body=data.data.encode("utf-8"),
         )
@@ -322,10 +215,11 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         existing = await self.get(id)
         if existing is None:
             raise ValueError(f"File with path {id} not found")
-        s3 = self._ensure_connection()
+        s3 = self.engine.get_client()
+        bucket = self.engine.get_bucket()
         key = self._key(id)
         s3.put_object(
-            Bucket=self.bucket_name,
+            Bucket=bucket,
             Key=key,
             Body=data.data.encode("utf-8"),
         )
@@ -340,12 +234,13 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         Returns:
             bool: ``True`` if the object was deleted, otherwise ``False``.
         """
-        s3 = self._ensure_connection()
+        s3 = self.engine.get_client()
+        bucket = self.engine.get_bucket()
         key = self._key(id)
         existing = await self.get(key)
         if existing is None:
             return False
-        s3.delete_object(Bucket=self.bucket_name, Key=key)
+        s3.delete_object(Bucket=bucket, Key=key)
         return True
 
     async def find(self, path: str) -> FileEntity | None:
