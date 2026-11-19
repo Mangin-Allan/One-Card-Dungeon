@@ -57,9 +57,9 @@ class GameViewModel:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):
             What the panels of the screen show.
         move_zone (property) -> frozenset[tuple[int, int]]:
-            The tiles the player can move to now (hidden while the attack is selected).
+            The tiles the player can move to now (empty while the zones are hidden).
         attack_zone (property) -> frozenset[tuple[int, int]]:
-            The tiles of the monsters the selected player can attack (in range, enough attack).
+            The tiles of the monsters the player can attack (empty while the zones are hidden).
         is_game_over, is_end_level, is_won (property) -> bool:
             Whether the game or the level is over.
         open_victory(self) -> None:
@@ -78,7 +78,7 @@ class GameViewModel:
             The actions of the turn, in their order.
         move_player, attack_monster, on_grid_click:
             The actions on the grid during the turn of the player: a click on the player
-            selects the attack, then a click on a monster of the attack zone attacks it.
+            hides or shows the zones, a click on an attackable monster attacks it.
     """
 
     def __init__(
@@ -119,7 +119,7 @@ class GameViewModel:
         self.monster = self.current_map.monsters[0]
         self.player = self.current_map.players[0]
         self.player_index = 0
-        self.attack_selected = False
+        self.zones_hidden = False
 
     @property
     def monster_name(self) -> str:
@@ -165,16 +165,16 @@ class GameViewModel:
     @property
     def move_zone(self) -> frozenset[tuple[int, int]]:
         """The tiles the player can move to now: during their turn, within their move points,
-        unless the attack is selected."""
-        if not self.is_state_active(StatePlayer) or self.attack_selected:
+        unless the zones are hidden."""
+        if not self.is_state_active(StatePlayer) or self.zones_hidden:
             return frozenset()
         return frozenset(VerifManager.reachable_tiles(self.player, self.current_map))
 
     @property
     def attack_zone(self) -> frozenset[tuple[int, int]]:
         """The tiles of the monsters the player can attack now (alive, in range and enough attack
-        points for their defense), while the attack is selected."""
-        if not self.is_state_active(StatePlayer) or not self.attack_selected:
+        points for their defense), unless the zones are hidden."""
+        if not self.is_state_active(StatePlayer) or self.zones_hidden:
             return frozenset()
         return self._attackable_monsters()
 
@@ -308,7 +308,6 @@ class GameViewModel:
         """End the player's turn if currently in StatePlayer."""
         if not self.is_state_active(StatePlayer):
             return False
-        self.attack_selected = False
         # The monsters attack as soon as the game enters StateMonster, so during this transition.
         hp_before = self.player.hp
         changed = self.is_state_changed()
@@ -447,9 +446,8 @@ class GameViewModel:
         """
         Handle a grid click during the turn of the player.
 
-        A click on the player selects the attack (the monsters in range are shown),
-        a second one cancels it. While it is selected, a click on a monster of the attack zone
-        (in range, enough attack points) attacks it, and any click ends the selection.
+        A click on the player hides the zones (move and attack), a second one shows them again.
+        A click on an attackable monster (in range, enough attack points) attacks it.
         Otherwise, a click moves the player.
 
         Args:
@@ -457,21 +455,16 @@ class GameViewModel:
             y (int): The row of the clicked tile.
 
         Returns:
-            bool: True if something changed (selection, attack or move).
+            bool: True if something changed (zones shown or hidden, attack or move).
         """
         if not self.is_state_active(StatePlayer):
             return False
-        if self.attack_selected:
-            self.attack_selected = False
-            monster_index = self.get_monster_at(x, y)
-            if monster_index is not None and (x, y) in self._attackable_monsters():
-                self.attack_monster(monster_index)
-            return True
         if (x, y) == (self.player.posx, self.player.posy):
-            self.attack_selected = True
+            self.zones_hidden = not self.zones_hidden
             return True
-        if self.get_monster_at(x, y) is not None:
-            return False
+        monster_index = self.get_monster_at(x, y)
+        if monster_index is not None:
+            return (x, y) in self._attackable_monsters() and self.attack_monster(monster_index)
         return self.move_player(x, y)
 
     execute_move = move_player
