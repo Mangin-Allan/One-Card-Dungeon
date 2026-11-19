@@ -464,7 +464,9 @@ class GameViewModel:
             return True
         monster_index = self.get_monster_at(x, y)
         if monster_index is not None:
-            return (x, y) in self._attackable_monsters() and self.attack_monster(monster_index)
+            if (x, y) not in self._attackable_monsters():
+                return False  # the monster is not in the attack zone: nothing happens
+            return self.attack_monster(monster_index)
         return self.move_player(x, y)
 
     execute_move = move_player
