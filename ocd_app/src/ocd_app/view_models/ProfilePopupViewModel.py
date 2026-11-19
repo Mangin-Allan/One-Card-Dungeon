@@ -4,7 +4,7 @@ from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Session import Session
 
-_INVITE_MESSAGES: dict[str, str] = {
+INVITE_MESSAGES: dict[str, str] = {
     "PLAYER_OFFLINE": "PLAYER IS OFFLINE",
     "INVITE_DECLINED": "INVITE DECLINED",
     "INVITE_TIMEOUT": "NO RESPONSE FROM PLAYER",
@@ -54,7 +54,7 @@ class ProfilePopupViewModel:
         sender = self.session.player or "GUEST"
         if not self.party_service.invite(sender, receiver):
             error_code = getattr(self.party_service, "last_error", "PLAYER_OFFLINE")
-            self.message = _INVITE_MESSAGES.get(error_code, "PLAYER IS OFFLINE")
+            self.message = INVITE_MESSAGES.get(error_code, "PLAYER IS OFFLINE")
             return False
 
         self.message = ""

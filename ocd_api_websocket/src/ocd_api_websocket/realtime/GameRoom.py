@@ -4,10 +4,10 @@ import os
 import tempfile
 from importlib.resources import files
 from typing import Any
-from fastapi import WebSocket
 
-from ocd_api_websocket.realtime.StateSerializer import StateSerializer
+from fastapi import WebSocket, WebSocketDisconnect
 from ocd_api_websocket.realtime.lobby_manager import DifficultyMode, LaunchMode, Party
+from ocd_api_websocket.realtime.StateSerializer import StateSerializer
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.managers.GameManager import GameManager
 
@@ -109,12 +109,11 @@ class GameRoom:
 
     @staticmethod
     def _write_temp_json(data: dict[str, Any]) -> str:
-        tmp = tempfile.NamedTemporaryFile(
+        with tempfile.NamedTemporaryFile(
             mode="w", suffix=".json", delete=False, encoding="utf-8"
-        )
-        json.dump(data, tmp)
-        tmp.close()
-        return tmp.name
+        ) as tmp:
+            json.dump(data, tmp)
+            return tmp.name
 
     @staticmethod
     def _cleanup_temp_file(path: str) -> None:
@@ -133,7 +132,7 @@ class GameRoom:
         for idx, ws in self.sockets.items():
             try:
                 await ws.send_json(payload)
-            except Exception:
+            except (WebSocketDisconnect, RuntimeError, OSError):
                 disconnected.append(idx)
 
         for idx in disconnected:

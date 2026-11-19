@@ -16,11 +16,13 @@ from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameConfig, NewGameViewModel
+from ocd_app.view_models.NewGameViewModel import (
+    Difficulty,
+    NewGameConfig,
+    NewGameViewModel,
+)
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import GameView
-from ocd_lib.loaders.GridLoader import GridLoader
-from ocd_lib.models.board.Board import Board
 from pygame import Rect, Surface
 from pygame.event import Event
 
@@ -156,7 +158,7 @@ class NewGameView(AbcView):
 
         # 2. Synchronise la difficulté partagée ("EASY", "MEDIUM", "HARD", "PERSONALIZED")
         srv_diff = party.get("difficulty")
-        if srv_diff in Difficulty.__members__:
+        if isinstance(srv_diff, str) and srv_diff in Difficulty.__members__:
             target_diff = Difficulty[srv_diff]
             if self.view_model.difficulty != target_diff:
                 self.view_model.difficulty = target_diff
@@ -309,7 +311,7 @@ class NewGameView(AbcView):
             service = IPartyService.instance()
             if hasattr(service, "set_difficulty"):
                 service.set_difficulty(Difficulty.PERSONALIZED.name, custom_map_data=custom_data)
-        except Exception as e:
+        except (OSError, ValueError, TypeError, KeyError) as e:
             self.message = f"INVALID MAP FILE: {e}"
 
     def _start(self) -> None:
@@ -323,7 +325,7 @@ class NewGameView(AbcView):
                 service = IPartyService.instance()
                 if hasattr(service, "launch_game"):
                     service.launch_game()
-            except Exception as e:
+            except (RuntimeError, ValueError, OSError) as e:
                 self.message = str(e)
             return
 
@@ -334,7 +336,7 @@ class NewGameView(AbcView):
         )
         self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
 
-    def _enter_multiplayer_game(self, ready_event: dict) -> None:
+    def _enter_multiplayer_game(self, ready_event: dict[str, str]) -> None:
         from ocd_lib.managers.GameManager import GameManager
 
         config = self.view_model.build_config()
@@ -342,7 +344,7 @@ class NewGameView(AbcView):
         initial_board = GameManager.new_game(str(map_path), self.view_model.build_players()).board
 
         room_id = ready_event["room_id"]
-        my_index = ready_event["player_index"]
+        my_index = int(ready_event["player_index"])
         remote_gm = RemoteGameManagerService(
             room_id=room_id,
             player_index=my_index,

@@ -1,11 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from ocd_api_websocket.realtime.lobby_manager import LobbyManager
+from ocd_api_websocket.realtime.RoomManager import RoomManager
 from ocd_api_websocket.rest.rooms import router as rooms_router
 from ocd_api_websocket.ws.game_ws import router as game_ws_router
 from ocd_api_websocket.ws.lobby_ws import router as lobby_ws_router
-from ocd_api_websocket.realtime.lobby_manager import LobbyManager
-from ocd_api_websocket.realtime.RoomManager import RoomManager
 
 
 def create_app() -> FastAPI:

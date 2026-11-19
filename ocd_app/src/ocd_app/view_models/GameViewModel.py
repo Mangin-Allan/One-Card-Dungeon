@@ -3,10 +3,13 @@
 from ctypes import ArgumentError
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 
+from ocd_app.build.lib.ocd_app.managers.NavigationManager import ViewFactory
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
@@ -122,8 +125,12 @@ class GameViewModel:
             raise ValueError("A game view requires a map with a player.")
 
         self.monster = self.current_map.monsters[0]
-        self.player = self.current_map.players[0]
-        self.player_index = 0
+        self.player_index = game_manager.player_index
+        self.player = (
+            self.current_map.players[self.player_index]
+            if 0 <= self.player_index < len(self.current_map.players)
+            else self.current_map.players[0]
+        )
         self.player_view_model: PlayerViewModel = PlayerViewModelFactory.create(game_manager, self.player_index)
         self.zones_hidden = False
 
@@ -165,8 +172,10 @@ class GameViewModel:
 
     @property
     def is_game_over(self) -> bool:
-        """Return whether the game has reached StateGameOver."""
-        return self.is_state_active(StateGameOver)
+        """Return whether the game has reached StateGameOver or player died."""
+        return self.is_state_active(StateGameOver) or (
+            self.is_state_active(StateMonster) and self.player.hp <= 0
+        )
 
     @property
     def move_zone(self) -> frozenset[tuple[int, int]]:
@@ -212,6 +221,60 @@ class GameViewModel:
         level = self.level
         self.navigation_manager.goto(lambda screen, manager: EndGameView(screen, manager, won=True, level=level))
 
+    def open_game_over(self) -> None:
+        """Open the game over popup over the screen."""
+        if self.navigation_manager is None:
+            return
+        from ocd_app.views.EndGameView import EndGameView
+
+        level, replay_view = self.level, self.replay_view
+        self.navigation_manager.goto(
+            lambda screen, manager: EndGameView(
+                screen, manager, won=False, level=level
+            )
+        )
+
+    def open_end_level(self, return_view: ViewFactory) -> None:
+        """Open the end of level rewards popup."""
+        if self.navigation_manager is None:
+            return
+        from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
+        from ocd_app.views.EndLvlView import EndLevelView
+
+        current_hp, max_hp = self.player_hp
+        end_lvl_vm = EndLvlViewModel(
+            current_hp=current_hp,
+            max_hp=max_hp,
+            base_stats=self.player_base_stats,
+            on_heal=self.heal_player,
+            on_upgrade_stat=self.upgrade_player_stat,
+        )
+        self.navigation_manager.goto(
+            lambda screen, manager: EndLevelView(
+                screen=screen,
+                navigation_manager=manager,
+                view_model=end_lvl_vm,
+                return_view=return_view,
+            )
+        )
+
+    def open_pause_menu(self, resume_view: ViewFactory) -> None:
+        """Open the pause popup."""
+        if self.navigation_manager is None or not self.can_save:
+            return
+        from ocd_app.services.Config import Config
+        from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
+        from ocd_app.views.PauseMenuView import PauseMenuView
+
+        pause_menu = PauseMenuViewModel(
+            self.navigation_manager,
+            on_save=lambda: self.save_game(Path(Config.SAVED_GAME_FOLDER)),
+            resume_view=resume_view,
+        )
+        self.navigation_manager.goto(
+            lambda screen, manager: PauseMenuView(screen, manager, pause_menu)
+        )
+
     @property
     def player_hp(self) -> tuple[int, int]:
         """Return (current_hp, max_hp) of the player."""
@@ -229,7 +292,7 @@ class GameViewModel:
 
     def is_my_action_turn(self) -> bool:
         """True si c'est au joueur local de se déplacer/attaquer (toujours True en solo)."""
-        if not hasattr(self.game_manager, "active_player_index"):
+        if not self.game_manager.is_multiplayer:
             return True
         return self.game_manager.active_player_index == self.player_index
 
@@ -237,7 +300,7 @@ class GameViewModel:
     def my_dice_phase(self) -> str | None:
         """En multijoueur pendant la phase de dés : 'ROLL', 'ASSIGN' ou 'WAITING'."""
         gm = self.game_manager
-        if not hasattr(gm, "rolled_players"):
+        if not gm.is_multiplayer:
             return None
         if not (self.is_state_active(StateRollDice) or self.is_state_active(StateAssignDice)):
             return None
@@ -259,15 +322,86 @@ class GameViewModel:
     @property
     def partner_name(self) -> str:
         """Pseudo ou nom de classe du partenaire."""
-        from ocd_app.services.IPartyService import IPartyService
         p = self.partner
         if p is None:
             return ""
-        members = getattr(IPartyService.instance(), "party", {}).get("members", [])
+        party: dict[str, Any] = getattr(IPartyService.instance(), "party", None) or {}
+        raw_members: Any = party.get("members")
+        members: list[str] = (
+            [str(m) for m in cast(list[Any], raw_members)]
+            if isinstance(raw_members, list)
+            else []
+        )
         partner_idx = 1 - self.player_index
         if 0 <= partner_idx < len(members):
             return members[partner_idx]
-        return getattr(p, "name", type(p).__name__)
+        return str(getattr(p, "name", type(p).__name__))
+
+    @property
+    def can_roll_dice(self) -> bool:
+        """Whether the player can currently roll the dice."""
+        phase = self.my_dice_phase
+        if phase is not None:
+            return phase == "ROLL"
+        return self.is_state_active(StateRollDice) or self.is_state_active(StateMonster)
+
+    @property
+    def is_assign_dice_phase(self) -> bool:
+        """Whether the player is currently in the dice assignment phase."""
+        phase = self.my_dice_phase
+        if phase is not None:
+            return phase == "ASSIGN"
+        return self.is_state_active(StateAssignDice)
+
+    @property
+    def can_end_turn(self) -> bool:
+        """Whether the player can currently end their turn."""
+        return self.is_state_active(StatePlayer) and self.is_my_action_turn()
+
+    @property
+    def waiting_button_state(self) -> tuple[bool, str]:
+        """Return (is_visible, label) for the multiplayer waiting indicator."""
+        partner_name = self.partner_name.upper()
+        phase = self.my_dice_phase
+
+        if phase is not None:
+            if phase == "WAITING" or (
+                phase == "ASSIGN"
+                and self.is_state_active(StateRollDice)
+                and self.player_index in getattr(self.game_manager, "rolled_players", [])
+            ):
+                return True, f"WAITING {partner_name}"
+            if self.is_state_active(StatePlayer) and not self.is_my_action_turn():
+                return True, f"{partner_name} TURN"
+            return False, ""
+
+        if self.is_state_active(StatePlayer) and not self.is_my_action_turn():
+            return True, f"{partner_name} TURN"
+        return False, ""
+
+    def sync_network_state(self) -> tuple[bool, bool]:
+        """
+        Synchronize state from network server in multiplayer if dirty.
+
+        Returns:
+            tuple[bool, bool]: (state_changed, level_changed)
+        """
+        gm = self.game_manager
+        if gm.consume_dirty():
+            return False, False
+
+        level_changed = False
+        new_level = gm.board().current_map_index
+        new_map = gm.board().current_map
+        if new_level is not None and new_map is not None and new_level != self.level:
+            self.level = new_level
+            self.current_map = new_map
+            if self.current_map.monsters:
+                self.monster = self.current_map.monsters[0]
+            if 0 <= self.player_index < len(self.current_map.players):
+                self.player = self.current_map.players[self.player_index]
+            level_changed = True
+        return True, level_changed
 
     @property
     def partner_stats(self) -> tuple[tuple[str, int, str], ...]:
@@ -286,7 +420,7 @@ class GameViewModel:
     def partner_dice(self) -> tuple[int, int, int]:
         """Les 3 dés actuels du partenaire."""
         p = self.partner
-        return tuple(p.dices) if p is not None else (0, 0, 0)
+        return p.dices if p is not None else (0, 0, 0)
 
     def heal_player(self) -> None:
         """Execute the heal reward action in StateEndLvl and advance state."""
@@ -343,7 +477,9 @@ class GameViewModel:
         return path
 
     def roll_dice(self) -> bool:
-        """Roll player dice if currently in StateRollDice."""
+        """Roll player dice if currently in StateMonster (advancing to StateRollDice) or StateRollDice."""
+        if self.is_state_active(StateMonster):
+            self.game_manager.next()
         if not self.is_state_active(StateRollDice):
             return False
         previous_state = self.game_manager.state()
@@ -393,11 +529,9 @@ class GameViewModel:
         previous_state = self.game_manager.state()
         for action in assignment.actions(self.player_index):
             self.game_manager.execute(action)
-        # En solo uniquement, on avance manuellement la state machine ; en multi, le serveur s'en charge
-        if not hasattr(self.game_manager, "assigned_players"):
+        if not self.game_manager.is_multiplayer:
             self.game_manager.next()
             return self.game_manager.state() is not previous_state
-        # En multi, marque localement le joueur comme ayant assigné pour basculer l'UI immédiatement
         if self.player_index not in self.game_manager.assigned_players:
             self.game_manager.assigned_players.append(self.player_index)
         return True

@@ -1,7 +1,6 @@
-import threading
 from typing import Any
-import httpx
 
+import httpx
 from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.WebSocketBridge import WebSocketBridge
 
@@ -66,14 +65,14 @@ class ApiPartyService(IPartyService):
     def select_class(self, player_class: str) -> None:
         self.bridge.send({"type": "SELECT_CLASS", "player_class": player_class})
 
-    def set_difficulty(self, difficulty: str, custom_map_data: dict | None = None) -> None:
+    def set_difficulty(self, difficulty: str, custom_map_data: dict[str, str] | None = None) -> None:
         self.bridge.send({
             "type": "SET_DIFFICULTY",
             "difficulty": difficulty,
             "custom_map_data": custom_map_data,
         })
 
-    def set_launch_mode(self, mode: str, save_id: str | None = None, save_data: dict | None = None) -> None:
+    def set_launch_mode(self, mode: str, save_id: str | None = None, save_data: dict[str, str] | None = None) -> None:
         self.bridge.send({
             "type": "SET_LAUNCH_MODE",
             "launch_mode": mode,

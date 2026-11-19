@@ -1,11 +1,10 @@
 import pygame
-from pygame import Rect, Surface
-from pygame.event import Event
-
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Themes import Color, Theme
+from pygame import Rect, Surface
+from pygame.event import Event
 
 
 class InvitePopup:
@@ -14,7 +13,7 @@ class InvitePopup:
     WIDTH: int = 380
     HEIGHT: int = 190
 
-    def __init__(self, center: tuple[int, int], theme: Theme, invite_data: dict) -> None:
+    def __init__(self, center: tuple[int, int], theme: Theme, invite_data: dict[str, str]) -> None:
         self.theme = theme
         self.invite_id: str = invite_data["invite_id"]
         self.sender: str = invite_data["from"]

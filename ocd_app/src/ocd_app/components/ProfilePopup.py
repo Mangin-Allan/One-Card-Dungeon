@@ -4,7 +4,10 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.view_models.ProfilePopupViewModel import _INVITE_MESSAGES, ProfilePopupViewModel
+from ocd_app.view_models.ProfilePopupViewModel import (
+    INVITE_MESSAGES,
+    ProfilePopupViewModel,
+)
 from pygame import Rect, Surface
 from pygame.event import Event
 
@@ -140,7 +143,7 @@ class ProfilePopup:
         if status == "ERROR":
             service.invite_status = "IDLE"
             error_code = getattr(service, "last_error", "PLAYER_OFFLINE")
-            self.view_model.message = _INVITE_MESSAGES.get(error_code, "PLAYER IS OFFLINE")
+            self.view_model.message = INVITE_MESSAGES.get(error_code, "PLAYER IS OFFLINE")
             return [self.rect]
 
         return []

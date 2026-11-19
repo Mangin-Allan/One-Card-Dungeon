@@ -2,8 +2,8 @@ import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
-from fastapi import WebSocket
 
+from fastapi import WebSocket
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 
 
@@ -135,7 +135,7 @@ class LobbyManager:
 
     def search_online(self, text: str, exclude: str | None = None) -> list[str]:
         return [
-            p for p in self.online_players.keys()
+            p for p in self.online_players
             if text.lower() in p.lower() and p != exclude
         ]
 

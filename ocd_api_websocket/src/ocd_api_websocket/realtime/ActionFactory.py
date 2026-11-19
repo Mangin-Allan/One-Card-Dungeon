@@ -1,5 +1,6 @@
+from collections.abc import Callable
 from ctypes import ArgumentError
-from typing import Any, Callable
+from typing import Any, ClassVar
 
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
@@ -15,7 +16,7 @@ ActionBuilder = Callable[[int, dict[str, Any]], IAction]
 class ActionFactory:
     """Convertit les messages JSON reçus en instances concrètes de IAction (ocd_lib)."""
 
-    _builders: dict[str, ActionBuilder] = {
+    _builders: ClassVar[dict[str, ActionBuilder]] = {
         "ROLL_DICE": lambda player_idx, data: RollDiceAction(player=player_idx),
         "ASSIGN_DICE": lambda player_idx, data: AssignDiceAction(
             player=player_idx,

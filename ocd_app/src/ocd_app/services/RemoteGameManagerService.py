@@ -44,16 +44,16 @@ class RemoteGameManagerService(IGameManagerService):
         ws_base: str = "ws://127.0.0.1:8000",
     ) -> None:
         self._room_id = room_id
-        self.player_index = player_index
+        self._player_index = player_index
         self._board = initial_board
         self._state: AbcState = StateRollDice(self._board)
         self._last_save_data: dict[str, Any] | None = None
         self._save_event = threading.Event()
         self.dirty: bool = False
 
-        self.active_player_index: int = 0
-        self.rolled_players: list[int] = []
-        self.assigned_players: list[int] = []
+        self._active_player_index: int = 0
+        self._rolled_players: list[int] = []
+        self._assigned_players: list[int] = []
 
         self.bridge = WebSocketBridge(
             f"{ws_base}/ws/game/{room_id}/{player_index}",
@@ -61,6 +61,25 @@ class RemoteGameManagerService(IGameManagerService):
         )
         self.bridge.start()
 
+    @property
+    def is_multiplayer(self) -> bool:
+        return True
+
+    @property
+    def player_index(self) -> int:
+        return self._player_index
+
+    @property
+    def active_player_index(self) -> int:
+        return self._active_player_index
+
+    @property
+    def rolled_players(self) -> list[int]:
+        return self._rolled_players
+
+    @property
+    def assigned_players(self) -> list[int]:
+        return self._assigned_players
 
     def consume_dirty(self) -> bool:
         if self.dirty:
@@ -104,20 +123,20 @@ class RemoteGameManagerService(IGameManagerService):
                 self._state = state_cls(self._board)
 
         if "active_player_index" in changes:
-            self.active_player_index = changes["active_player_index"]
+            self._active_player_index = changes["active_player_index"]
         if "rolled_players" in changes:
-            self.rolled_players = list(changes["rolled_players"])
+            self._rolled_players = list(changes["rolled_players"])
         if "assigned_players" in changes:
-            self.assigned_players = list(changes["assigned_players"])
+            self._assigned_players = list(changes["assigned_players"])
         
         current_map = self._board.current_map
-        if "removed_monsters" in changes:
-                    for idx_str in sorted(changes["removed_monsters"], key=int, reverse=True):
-                        idx = int(idx_str)
-                        if 0 <= idx < len(current_map.monsters):
-                            current_map.monsters.pop(idx)
         if not current_map:
             return
+        if "removed_monsters" in changes:
+            for idx_str in sorted(changes["removed_monsters"], key=int, reverse=True):
+                idx = int(idx_str)
+                if 0 <= idx < len(current_map.monsters):
+                    current_map.monsters.pop(idx)
         self.dirty = True
 
         # Mise à jour incrémentale des joueurs

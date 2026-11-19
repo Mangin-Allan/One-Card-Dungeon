@@ -1,5 +1,4 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-
 from ocd_api_websocket.realtime.lobby_manager import LobbyManager
 
 router = APIRouter(tags=["Lobby"])
