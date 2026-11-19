@@ -440,89 +440,72 @@ def build_attack_scene(state_type: type = StatePlayer) -> tuple[FakeGameManagerS
     return gm, GameViewModel(gm)
 
 
-def test_a_click_on_the_player_selects_the_attack() -> None:
+def test_both_zones_are_shown_from_the_start_of_the_turn() -> None:
+    _, vm = build_attack_scene()
+
+    assert not vm.zones_hidden
+    assert vm.attack_zone == {(2, 2)}
+    assert vm.move_zone != frozenset()
+
+
+def test_a_click_on_the_player_hides_both_zones() -> None:
     _, vm = build_attack_scene()
 
     assert vm.on_grid_click(1, 2)
 
-    assert vm.attack_selected
+    assert vm.zones_hidden
+    assert vm.attack_zone == frozenset()
+    assert vm.move_zone == frozenset()
+
+
+def test_a_second_click_on_the_player_shows_the_zones_again() -> None:
+    _, vm = build_attack_scene()
+    vm.on_grid_click(1, 2)
+
+    vm.on_grid_click(1, 2)
+
+    assert not vm.zones_hidden
     assert vm.attack_zone == {(2, 2)}
-    assert vm.move_zone == frozenset()  # the green veil is hidden during the selection
 
 
 def test_only_the_monsters_in_range_are_in_the_attack_zone() -> None:
     gm, vm = build_attack_scene()
     gm.map.players[0].posx, gm.map.players[0].posy = 0, 0  # far from the monster
 
-    vm.on_grid_click(0, 0)
-
-    assert vm.attack_selected
     assert vm.attack_zone == frozenset()
 
 
-def test_without_selection_a_click_on_a_monster_does_not_attack() -> None:
+def test_a_click_on_a_monster_in_the_attack_zone_attacks_it() -> None:
     gm, vm = build_attack_scene()
-
-    assert not vm.on_grid_click(2, 2)
-
-    assert gm.map.monsters[0].hp == 5
-    assert vm.attack_zone == frozenset()
-
-
-def test_a_click_on_a_monster_in_the_attack_zone_attacks_and_ends_the_selection() -> None:
-    gm, vm = build_attack_scene()
-    vm.on_grid_click(1, 2)
 
     assert vm.on_grid_click(2, 2)
 
     assert gm.map.monsters[0].hp == 4
-    assert not vm.attack_selected
 
 
-def test_a_click_elsewhere_cancels_the_selection_without_moving() -> None:
+def test_a_click_on_a_monster_out_of_range_does_not_attack() -> None:
     gm, vm = build_attack_scene()
-    gm.map.players[0].move_total = 4
-    vm.on_grid_click(1, 2)
+    gm.map.players[0].posx, gm.map.players[0].posy = 0, 0
 
-    assert vm.on_grid_click(0, 2)
+    assert not vm.on_grid_click(2, 2)
 
-    assert not vm.attack_selected
-    assert (gm.map.players[0].posx, gm.map.players[0].posy) == (1, 2)
+    assert gm.map.monsters[0].hp == 5
 
 
-def test_a_second_click_on_the_player_cancels_the_selection() -> None:
-    _, vm = build_attack_scene()
-    vm.on_grid_click(1, 2)
-
-    vm.on_grid_click(1, 2)
-
-    assert not vm.attack_selected
-
-
-def test_the_player_can_not_be_selected_before_the_dice_are_assigned() -> None:
+def test_the_zones_are_empty_before_the_dice_are_assigned() -> None:
     _, vm = build_attack_scene(StateAssignDice)
 
     assert not vm.on_grid_click(1, 2)
 
-    assert not vm.attack_selected
-
-
-def test_the_end_of_the_turn_ends_the_selection() -> None:
-    gm, vm = build_attack_scene()
-    vm.on_grid_click(1, 2)
-    gm.on_next = lambda: gm.set_state(StateRollDice)
-
-    vm.end_turn()
-
-    assert not vm.attack_selected
+    assert not vm.zones_hidden
+    assert vm.attack_zone == frozenset()
 
 
 def test_a_monster_in_range_is_not_in_the_attack_zone_without_enough_attack() -> None:
     gm, vm = build_attack_scene()
     gm.map.monsters[0].defense = 4  # the player has 3 attack points
-    vm.on_grid_click(1, 2)
 
     assert vm.attack_zone == frozenset()
 
-    assert vm.on_grid_click(2, 2)  # the click only ends the selection
+    assert not vm.on_grid_click(2, 2)
     assert gm.map.monsters[0].hp == 5
