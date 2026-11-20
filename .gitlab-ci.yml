@@ -103,6 +103,15 @@ cache:
     - if: '$CI_COMMIT_BRANCH'
       when: manual
 
+.api-job:
+  image: python:3.11
+  extends: .python-job
+  before_script:
+    - pip install -r ocd_api_rest/requirements.txt
+
+
+# ---------- lint ----------
+
 ocb-lib_fast_lint:
   extends: 
     - .python-job
@@ -124,6 +133,20 @@ ocd_app_fast_lint:
     - ruff check ocd_app/
     - pyright --warnings -p ocd_app/pyproject.toml
   allow_failure: false
+
+ocd_api_rest_fast_lint:
+  extends:
+    - .api-job
+    - .lint-rules
+  stage: lint
+  script:
+    - pip install ruff pyright pytest httpx2
+    - ruff check ocd_api_rest/
+    - pyright --warnings -p ocd_api_rest/pyproject.toml
+  allow_failure: false
+
+
+# ---------- tests ----------
 
 ocb-lib_run_tests:
   extends: .python-job
@@ -160,6 +183,27 @@ ocd_app_run_tests:
     - job: ocd_app_fast_lint
       artifacts: false
 
+
+ocd_api_rest_run_tests:
+  extends: .api-job
+  stage: test
+  script:
+    - pip install pytest pytest-cov httpx2
+    - cd ocd_api_rest/
+    - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_api_rest/coverage.xml
+    paths:
+      - ocd_api_rest/coverage.xml
+    expire_in: 30 days
+  needs:
+    - job: ocd_api_rest_fast_lint
+      artifacts: false
+
+# ---------- build ----------
 build_wheels:
   extends: .python-job
   stage: build
@@ -189,19 +233,35 @@ build_wheels:
     - if: '$CI_COMMIT_BRANCH'
       when: on_success
 
-publish_wheels:
-  image: python:3.11
-  stage: push
+build_api:
+  extends: .api-job
+  stage: build
+  needs: []
+  variables:
+    API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
   script:
-    - pip install twine
-    - TWINE_PASSWORD=${CI_JOB_TOKEN} TWINE_USERNAME=gitlab-ci-token python -m twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi dist/*.whl
+    - mkdir -p docs
+    - cd ocd_api_rest/src
+    - python -c "import json; from ocd_api_rest.main import app; json.dump(app.openapi(), open('../../docs/openapi.json', 'w'), indent=2)"
+  artifacts:
+    paths:
+      - docs/openapi.json
+    expire_in: 30 days
   needs:
-    - job: build_wheels
-      artifacts: true
+    - job: ocd_api_rest_run_tests
+
+build-documentation:
+  stage: build
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"' 
+    - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: build_api
+      artifacts: true
+  when: on_success
+
+# ---------- sonarqube ----------
 
 sonarqube-check:
   image:
@@ -242,6 +302,72 @@ sonarqube-vulnerability-report:
       sast: gl-sast-sonar-report.json
 
 
+# ---------- publish/push ----------
+publish_wheels:
+  image: python:3.11
+  stage: push
+  script:
+    - pip install twine
+    - TWINE_PASSWORD=${CI_JOB_TOKEN} TWINE_USERNAME=gitlab-ci-token python -m twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi dist/*.whl
+  needs:
+    - job: build_wheels
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"' 
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+
+
+push-api-rest:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+  needs:
+    - job: build_api
+  when: manual
+
+push-documentation:
+  stage: push
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+  needs:
+    - job: build-documentation
+    - job: build_api
+      artifacts: true
+  when: on_success
+
+
+# ---------- deploy ----------
+deploy-api-rest:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-api-rest
+      artifacts: false
+  variables:
+    CONTAINER_ENV_VAR_DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-db:5432/${POSTGRES_DB}"
+
+deploy-doc:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-documentation
+      artifacts: false
+  when: on_success
+
+
+
+
+# ---------- deploy one time ----------
 deploy-db:
   needs: []
   when: manual
@@ -264,110 +390,7 @@ deploy-adminer:
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
 
-.api-job:
-  image: python:3.11
-  before_script:
-    - python -m venv .venv
-    - source .venv/bin/activate
-    - pip install --upgrade pip
-    - pip install -r ocd_api_rest/requirements.txt
 
-ocd_api_rest_fast_lint:
-  extends:
-    - .api-job
-    - .lint-rules
-  stage: lint
-  script:
-    - pip install ruff pyright pytest httpx2
-    - ruff check ocd_api_rest/
-    - pyright --warnings -p ocd_api_rest/pyproject.toml
-  allow_failure: false
-
-ocd_api_rest_run_tests:
-  extends: .api-job
-  stage: test
-  script:
-    - pip install pytest pytest-cov httpx2
-    - cd ocd_api_rest/
-    - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
-  artifacts:
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: ocd_api_rest/coverage.xml
-    paths:
-      - ocd_api_rest/coverage.xml
-    expire_in: 30 days
-  needs:
-    - job: ocd_api_rest_fast_lint
-      artifacts: false
-
-build_api:
-  extends: .api-job
-  stage: build
-  needs: []
-  variables:
-    API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
-  script:
-    - mkdir -p docs
-    - cd ocd_api_rest/
-    - python -c "import json; from main import app; json.dump(app.openapi(), open('../docs/openapi.json', 'w'), indent=2)"
-  artifacts:
-    paths:
-      - docs/openapi.json
-    expire_in: 30 days
-
-push-api-rest:
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-  needs: []
-  when: manual
-
-build-documentation:
-  stage: build
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-  needs:
-    - job: build_api
-      artifacts: true
-  when: on_success
-
-push-documentation:
-  stage: push
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-  needs:
-    - job: build-documentation
-    - job: build_api
-      artifacts: true
-  when: on_success
-
-deploy-api-rest:
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-  needs:
-    - job: push-api-rest
-      artifacts: false
-  variables:
-    CONTAINER_ENV_VAR_DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-db:5432/${POSTGRES_DB}"
-
-deploy-doc:
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-  needs:
-    - job: push-documentation
-      artifacts: false
-  when: on_success
 
 push-storage:
   rules:
