@@ -23,6 +23,7 @@ from ocd_lib.state.StateRollDice import StateRollDice
 from pygame import Surface
 from pygame.event import Event
 
+NETWORK_STATE_UPDATED: int = pygame.event.custom_type()
 
 class GameView(AbcView):
     """
@@ -126,7 +127,14 @@ class GameView(AbcView):
         )
         self._layout()
         self._last_rolled_dice: tuple[int, ...] = tuple(self.view_model.player_dice)
+        game_manager.set_on_state_updated(self._post_network_update)
         super().__init__(screen, navigation_manager)
+
+    @staticmethod
+    def _post_network_update() -> None:
+        """Post a thread-safe Pygame event when a multiplayer state update arrives."""
+        if pygame.get_init():
+            pygame.event.post(pygame.event.Event(NETWORK_STATE_UPDATED))
 
     def _layout(self) -> None:
         """Place what depends on the size of the screen: the buttons, the background and the map."""
@@ -183,53 +191,7 @@ class GameView(AbcView):
         Args:
             dt_ms (int): The time since the last frame, in milliseconds.
         """
-        # 1. Réagit aux mises à jour reçues du serveur en multijoueur
-        changed, level_changed = self.view_model.sync_network_state()
-        if changed:
-            if level_changed:
-                self._monster_image = pygame.transform.scale(
-                    self._get_asset(self.view_model.monster_name.lower()), (48, 48)
-                )
-                self.changed.clear()
-                self.map = MapSurface(
-                    self.view_model.current_map,
-                    self.view_model.level,
-                    self.changed,
-                )
-                self._cached_display_map = None
-                self._cached_map_rect = None
-
-            # Démarre l'animation de lancer dès que les nouvelles valeurs des dés arrivent du serveur
-            current_dice = tuple(self.view_model.player_dice)
-            if current_dice != self._last_rolled_dice:
-                self._last_rolled_dice = current_dice
-                if any(d > 0 for d in current_dice):
-                    self._dice_animation = DiceRollAnimation(current_dice)
-                    self._dice_assignment = self._new_dice_assignment()
-
-            self._sync_action_buttons()
-            self.changed.extend(self.map.draw_changed())
-            self.refresh()
-
-            # Ouverture réactive des popups de fin de niveau / victoire / défaite en multijoueur
-            if self.view_model.is_won:
-                self.draw()
-                self.view_model.open_victory()
-                return
-            if self.view_model.is_end_level:
-                self.draw()
-                self.view_model.open_end_level(
-                    return_view=lambda s, m: GameView(
-                        s, m, self.view_model.game_manager
-                    )
-                )
-                return
-            if self.view_model.is_game_over:
-                self.draw()
-                self.view_model.open_game_over()
-                return
-
-        # 2. Animation des dés existante
+        # Animation des dés existante
         if self._dice_animation is None:
             return
         changed_dice = self._dice_animation.advance(dt_ms)
@@ -872,6 +834,53 @@ class GameView(AbcView):
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateAssignDice].rect,
             ])
+
+        if event.type == NETWORK_STATE_UPDATED:
+            self._on_network_state_updated()
+            return
+
+    def _on_network_state_updated(self) -> None:
+        """React to a state snapshot/delta pushed by the multiplayer server."""
+        changed, level_changed = self.view_model.sync_network_state()
+        if not changed:
+            return
+
+        if level_changed:
+            self._monster_image = pygame.transform.scale(
+                self._get_asset(self.view_model.monster_name.lower()), (48, 48)
+            )
+            self.changed.clear()
+            self.map = MapSurface(
+                self.view_model.current_map,
+                self.view_model.level,
+                self.changed,
+            )
+            self._cached_display_map = None
+            self._cached_map_rect = None
+
+        current_dice = tuple(self.view_model.player_dice)
+        if current_dice != self._last_rolled_dice:
+            self._last_rolled_dice = current_dice
+            if any(d > 0 for d in current_dice):
+                self._dice_animation = DiceRollAnimation(current_dice)
+                self._dice_assignment = self._new_dice_assignment()
+
+        self._sync_action_buttons()
+        self.changed.extend(self.map.draw_changed())
+        self.refresh()
+
+        if self.view_model.is_won:
+            self.draw()
+            self.view_model.open_victory()
+        elif self.view_model.is_end_level:
+            self.draw()
+            self.view_model.open_end_level(
+                return_view=lambda s, m: GameView(s, m, self.view_model.game_manager)
+            )
+        elif self.view_model.is_game_over:
+            self.draw()
+            self.view_model.open_game_over()
+        
 
     def _handle_grid_click(self, pos: tuple[int, int]) -> bool:
         """

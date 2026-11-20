@@ -1,6 +1,7 @@
 """What the views need from a game, so they can be tested without the real game manager."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from pathlib import Path
 
 from ocd_lib.interfaces.IAction import IAction
@@ -91,3 +92,7 @@ class IGameManagerService(ABC):
     def consume_dirty(self) -> bool:
         """Return True once if remote state changed since last check."""
         return False
+
+    def set_on_state_updated(self, callback: Callable[[], None] | None) -> None:
+        """Enregistre un callback déclenché lorsqu'une mise à jour réseau est reçue."""
+        return

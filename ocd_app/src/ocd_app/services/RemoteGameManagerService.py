@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import json
 import threading
 from pathlib import Path
@@ -31,8 +32,6 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
     "StateWin": StateWin,
     "StateGameOver": StateGameOver,
 }
-
-
 class RemoteGameManagerService(IGameManagerService):
     """Implémentation réseau de IGameManagerService synchronisée par deltas WebSocket."""
 
@@ -60,6 +59,7 @@ class RemoteGameManagerService(IGameManagerService):
             on_message=self._on_server_message,
         )
         self.bridge.start()
+        self._on_state_updated: Callable[[], None] | None = None
 
     @property
     def is_multiplayer(self) -> bool:
@@ -87,6 +87,13 @@ class RemoteGameManagerService(IGameManagerService):
             return True
         return False
 
+    def set_on_state_updated(self, callback: Callable[[], None] | None) -> None:
+        self._on_state_updated = callback
+
+    def _notify_state_updated(self) -> None:
+        if self._on_state_updated is not None:
+            self._on_state_updated()
+
     def _on_server_message(self, msg: dict[str, Any]) -> None:
         msg_type = msg.get("type")
 
@@ -112,6 +119,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._state = state_cls(self._board)
         self._apply_delta(state_data)
         self.dirty = True
+        self._notify_state_updated()
 
     def _apply_delta(self, changes: dict[str, Any]) -> None:
         if "level" in changes:
@@ -164,6 +172,9 @@ class RemoteGameManagerService(IGameManagerService):
             for k, v in fields.items():
                 if hasattr(monster, k):
                     setattr(monster, k, v)
+
+        self._notify_state_updated()
+
 
     # --- Implémentation de IGameManagerService ---
     def next(self) -> None:

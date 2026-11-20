@@ -30,14 +30,18 @@ class WebSocketBridge:
         self._loop.run_until_complete(self._listen())
 
     async def _listen(self) -> None:
-        async with websockets.connect(self.uri, proxy=None) as ws:
-            self._ws = ws
-            self._ready.set()
-            async for raw in ws:
-                msg = json.loads(raw)
-                self.incoming.put(msg)
-                if self.on_message:
-                    self.on_message(msg)
+        try:
+            async with websockets.connect(self.uri, proxy=None) as ws:
+                self._ws = ws
+                self._ready.set()
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    self.incoming.put(msg)
+                    if self.on_message:
+                        self.on_message(msg)
+        except OSError:
+            # Serveur hors ligne ou inaccessible
+            return
 
     def send(self, payload: dict[str, Any]) -> None:
         if self._loop and self._ws:
