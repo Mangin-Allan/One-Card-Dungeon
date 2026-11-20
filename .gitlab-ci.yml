@@ -115,6 +115,7 @@ cache:
 
 .lint-rules:
   before_script:
+    - !reference [.python-job, before_script]
     - pip install ruff pyright
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
