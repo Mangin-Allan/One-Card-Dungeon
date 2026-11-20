@@ -1,8 +1,10 @@
 """Shared setup of the app tests."""
 
 import pytest
+from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.FakeAuthService import FakeAuthService
 from ocd_app.services.IAuthService import IAuthService
+from ocd_app.services.ISaveService import ISaveService
 
 
 @pytest.fixture(autouse=True)
@@ -11,3 +13,11 @@ def logged_player(monkeypatch: pytest.MonkeyPatch) -> None:
     auth = FakeAuthService()
     auth.session.player = "testplayer"
     monkeypatch.setattr(IAuthService, "_instance", auth)
+
+
+@pytest.fixture(autouse=True)
+def save_service(monkeypatch: pytest.MonkeyPatch) -> FakeSaveService:
+    """The saves are kept in memory instead of the API."""
+    service = FakeSaveService()
+    monkeypatch.setattr(ISaveService, "_instance", service)
+    return service

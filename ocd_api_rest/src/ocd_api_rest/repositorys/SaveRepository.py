@@ -17,7 +17,7 @@ class SaveRepository(SqlRepository[Save]):
         _FIELD_NAMES (set[str]): SQL fields allowed for filtering and ordering.
     """
 
-    _FIELD_NAMES: ClassVar = {"id", "name", "path", "player1", "player2"}
+    _FIELD_NAMES: ClassVar = {"id", "name", "path", "player1", "player2", "saved_at"}
 
     @property
     def model(self) -> type[Save]:
@@ -99,6 +99,7 @@ class SaveRepository(SqlRepository[Save]):
         save.path = data.path
         save.player1 = data.player1
         save.player2 = data.player2
+        save.saved_at = data.saved_at
         self.session.commit()
         self.session.refresh(save)
         return save

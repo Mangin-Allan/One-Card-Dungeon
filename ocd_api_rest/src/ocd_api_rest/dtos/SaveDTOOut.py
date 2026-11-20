@@ -1,5 +1,7 @@
 """Output DTO used to represent a save in API responses."""
 
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -15,6 +17,7 @@ class SaveDTOOut(BaseModel):
         player1 (int | None): Optional identifier of the first player.
         player2 (int | None): Optional identifier of the second player.
         data (str | None): Textual save content, or ``None`` in a collection.
+        saved_at (datetime): Time of the last write of the save.
     """
 
     id: int
@@ -22,3 +25,4 @@ class SaveDTOOut(BaseModel):
     player1: int | None
     player2: int | None
     data: str | None
+    saved_at: datetime

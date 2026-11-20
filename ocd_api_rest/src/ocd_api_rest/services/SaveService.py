@@ -1,5 +1,7 @@
 """Application service linking SQL saves to file storage."""
 
+from datetime import UTC, datetime
+
 from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.dtos.SaveDTOOut import SaveDTOOut
 from ocd_api_rest.entitys.FileEntity import FileEntity
@@ -118,6 +120,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             name=save.name,
             player1=save.player1,
             player2=save.player2,
+            saved_at=save.saved_at,
             data=file.data
         )
 
@@ -152,6 +155,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
                     name=save.name,
                     player1=save.player1,
                     player2=save.player2,
+            saved_at=save.saved_at,
                     data=None
                 )
             )
@@ -198,6 +202,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             name=save.name,
             player1=save.player1,
             player2=save.player2,
+            saved_at=save.saved_at,
             data=None
         )
         
@@ -246,6 +251,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         save.name = data.name
         save.player1 = data.player1
         save.player2 = data.player2
+        save.saved_at = datetime.now(UTC)
         save = await self._saveRepository.update(id,save)
 
         if save.id is None:
@@ -256,6 +262,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             name=save.name,
             player1=save.player1,
             player2=save.player2,
+            saved_at=save.saved_at,
             data=None
         )
         

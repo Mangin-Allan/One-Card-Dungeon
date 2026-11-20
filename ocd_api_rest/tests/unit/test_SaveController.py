@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Coroutine
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 from unittest.mock import AsyncMock, MagicMock
 
@@ -8,10 +9,13 @@ from fastapi import HTTPException
 from ocd_api_rest.controllers.SaveController import SaveController
 from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.dtos.SaveDTOOut import SaveDTOOut
-from ocd_api_rest.shared.FilterOption import FilterOption
+from ocd_api_rest.shared.FilterOption import FilterCondition, FilterGroup, FilterOption
 from ocd_api_rest.shared.ResponcePage import ResponcePage
 
 T = TypeVar("T")
+
+# The player of the token in every test.
+ME = 1
 
 
 def run(coro: Coroutine[Any, Any, T]) -> T:
@@ -27,18 +31,23 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 @pytest.fixture
 def save_input() -> SaveDTOIn:
-    return SaveDTOIn(name="Boss", player1=1, player2=2, data='{"level": 3}')
+    return SaveDTOIn(name="Boss", player1=99, player2=2, data='{"level": 3}')
+
+
+def make_output(player1: int | None = ME, player2: int | None = 2) -> SaveDTOOut:
+    return SaveDTOOut(
+        id=7,
+        name="Boss",
+        player1=player1,
+        player2=player2,
+        data='{"level": 3}',
+        saved_at=datetime(2026, 11, 20, tzinfo=UTC),
+    )
 
 
 @pytest.fixture
 def save_output() -> SaveDTOOut:
-    return SaveDTOOut(
-        id=7,
-        name="Boss",
-        player1=1,
-        player2=2,
-        data='{"level": 3}',
-    )
+    return make_output()
 
 
 def test_get_delegates_to_service(
@@ -46,49 +55,98 @@ def test_get_delegates_to_service(
 ) -> None:
     service.get = AsyncMock(return_value=save_output)
 
-    assert run(SaveController.get(7)) == save_output
+    assert run(SaveController.get(7, ME)) == save_output
 
     service.get.assert_awaited_once_with(7)
 
 
-def test_get_all_delegates_to_service(service: MagicMock) -> None:
-    filters = FilterOption(page=1, count=10)
+def test_player2_can_read_the_save(service: MagicMock) -> None:
+    save = make_output(player1=5, player2=ME)
+    service.get = AsyncMock(return_value=save)
+
+    assert run(SaveController.get(7, ME)) == save
+
+
+def test_get_all_only_lists_the_saves_of_the_player(service: MagicMock) -> None:
     page: ResponcePage[Any] = ResponcePage(page=1, total_page=1, data=[])
     service.getAll = AsyncMock(return_value=page)
 
-    assert run(SaveController.getAll(filters)) == page
+    assert run(SaveController.getAll(ME, FilterOption(page=2, count=5))) == page
 
-    service.getAll.assert_awaited_once_with(filters)
+    sent: FilterOption = service.getAll.await_args.args[0]
+    assert sent.page == 2
+    assert sent.count == 5
+    assert sent.filters == FilterGroup(
+        operator="OR",
+        conditions=[
+            FilterCondition(field="player1", value="1"),
+            FilterCondition(field="player2", value="1"),
+        ],
+    )
 
 
-def test_create_delegates_to_service(
+def test_get_all_keeps_the_client_filters(service: MagicMock) -> None:
+    service.getAll = AsyncMock(
+        return_value=ResponcePage[SaveDTOOut](page=1, total_page=0, data=[])
+    )
+    by_name = FilterCondition(field="name", value="Boss")
+
+    run(SaveController.getAll(ME, FilterOption(filters=by_name)))
+
+    sent: FilterOption = service.getAll.await_args.args[0]
+    assert isinstance(sent.filters, FilterGroup)
+    assert sent.filters.operator == "AND"
+    assert sent.filters.conditions[1] == by_name
+
+
+def test_get_all_without_filters_uses_defaults(service: MagicMock) -> None:
+    service.getAll = AsyncMock(
+        return_value=ResponcePage[SaveDTOOut](page=1, total_page=0, data=[])
+    )
+
+    run(SaveController.getAll(ME))
+
+    sent: FilterOption = service.getAll.await_args.args[0]
+    assert sent.page == 1
+    assert isinstance(sent.filters, FilterGroup)
+
+
+def test_create_forces_player1_to_the_player_of_the_token(
     service: MagicMock,
     save_input: SaveDTOIn,
     save_output: SaveDTOOut,
 ) -> None:
     service.create = AsyncMock(return_value=save_output)
 
-    assert run(SaveController.create(save_input)) == save_output
+    assert run(SaveController.create(save_input, ME)) == save_output
 
-    service.create.assert_awaited_once_with(save_input)
+    sent: SaveDTOIn = service.create.await_args.args[0]
+    assert sent.player1 == ME
+    assert sent.player2 == 2
 
 
-def test_update_delegates_to_service(
+def test_update_forces_player1_to_the_player_of_the_token(
     service: MagicMock,
     save_input: SaveDTOIn,
     save_output: SaveDTOOut,
 ) -> None:
+    service.get = AsyncMock(return_value=save_output)
     service.update = AsyncMock(return_value=save_output)
 
-    assert run(SaveController.update(7, save_input)) == save_output
+    assert run(SaveController.update(7, save_input, ME)) == save_output
 
-    service.update.assert_awaited_once_with(7, save_input)
+    sent_id, sent = service.update.await_args.args
+    assert sent_id == 7
+    assert sent.player1 == ME
 
 
-def test_delete_delegates_to_service(service: MagicMock) -> None:
+def test_delete_delegates_to_service(
+    service: MagicMock, save_output: SaveDTOOut
+) -> None:
+    service.get = AsyncMock(return_value=save_output)
     service.delete = AsyncMock(return_value=True)
 
-    assert run(SaveController.delete(7)) is True
+    assert run(SaveController.delete(7, ME)) is True
 
     service.delete.assert_awaited_once_with(7)
 
@@ -96,21 +154,41 @@ def test_delete_delegates_to_service(service: MagicMock) -> None:
 @pytest.mark.parametrize(
     ("method", "args"),
     [
-        ("get", (7,)),
-        ("getAll", (FilterOption(page=1, count=10),)),
-        ("create", (SaveDTOIn(name="Boss", player1=1, player2=2, data="data"),)),
-        (
-            "update",
-            (7, SaveDTOIn(name="Boss", player1=1, player2=2, data="data")),
-        ),
-        ("delete", (7,)),
+        ("get", (7, ME)),
+        ("update", (7, SaveDTOIn(name="Boss", data="data"), ME)),
+        ("delete", (7, ME)),
+    ],
+)
+def test_the_save_of_other_players_returns_not_found(
+    service: MagicMock, method: str, args: tuple[object, ...]
+) -> None:
+    service.get = AsyncMock(return_value=make_output(player1=5, player2=6))
+    service.update = AsyncMock()
+    service.delete = AsyncMock()
+
+    with pytest.raises(HTTPException) as exception:
+        run(getattr(SaveController, method)(*args))
+
+    assert exception.value.status_code == 404
+    service.update.assert_not_awaited()
+    service.delete.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("get", (7, ME)),
+        ("getAll", (ME, FilterOption(page=1, count=10))),
+        ("create", (SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
+        ("update", (7, SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
+        ("delete", (7, ME)),
     ],
 )
 def test_none_result_returns_not_found(
     service: MagicMock, method: str, args: tuple[object, ...]
 ) -> None:
-    service_method = AsyncMock(return_value=None)
-    setattr(service, method, service_method)
+    for name in ("get", "getAll", "create", "update", "delete"):
+        setattr(service, name, AsyncMock(return_value=None))
 
     with pytest.raises(HTTPException) as exception:
         run(getattr(SaveController, method)(*args))
@@ -121,19 +199,17 @@ def test_none_result_returns_not_found(
 @pytest.mark.parametrize(
     ("method", "args"),
     [
-        ("get", (7,)),
-        ("getAll", (FilterOption(page=1, count=10),)),
-        ("create", (SaveDTOIn(name="Boss", player1=1, player2=2, data="data"),)),
-        (
-            "update",
-            (7, SaveDTOIn(name="Boss", player1=1, player2=2, data="data")),
-        ),
-        ("delete", (7,)),
+        ("get", (7, ME)),
+        ("getAll", (ME, FilterOption(page=1, count=10))),
+        ("create", (SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
+        ("update", (7, SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
+        ("delete", (7, ME)),
     ],
 )
 def test_value_error_returns_bad_request(
     service: MagicMock, method: str, args: tuple[object, ...]
 ) -> None:
+    service.get = AsyncMock(return_value=make_output())
     setattr(service, method, AsyncMock(side_effect=ValueError("invalid save")))
 
     with pytest.raises(HTTPException) as exception:
@@ -141,13 +217,3 @@ def test_value_error_returns_bad_request(
 
     assert exception.value.status_code == 400
     assert exception.value.detail == "invalid save"
-
-
-# note : on fait passer dirrectement les erreur à fastapi ? il les affiche dans les logs et donne une 500 dans tout les cas
-# def test_unexpected_error_returns_internal_server_error(service: MagicMock) -> None:
-#     service.get = AsyncMock(side_effect=RuntimeError("database unavailable"))
-
-#     with pytest.raises(HTTPException) as exception:
-#         run(SaveController.get(7))
-
-#     assert exception.value.status_code == 500

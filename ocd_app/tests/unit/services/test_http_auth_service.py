@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, ClassVar
 
 import pytest
+from ocd_app.services.ApiClient import ApiClient
 from ocd_app.services.AuthResult import AuthResult
 from ocd_app.services.HttpAuthService import HttpAuthService
 
@@ -60,7 +61,7 @@ def api_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 
 
 def test_a_login_opens_the_session_with_the_token(api_url: str) -> None:
-    auth = HttpAuthService(api_url)
+    auth = HttpAuthService(ApiClient(api_url))
 
     assert auth.login("alice", "secret") is AuthResult.OK
     assert auth.session.player == "alice"
@@ -68,7 +69,7 @@ def test_a_login_opens_the_session_with_the_token(api_url: str) -> None:
 
 
 def test_a_wrong_password_is_refused(api_url: str) -> None:
-    auth = HttpAuthService(api_url)
+    auth = HttpAuthService(ApiClient(api_url))
 
     assert auth.login("alice", "nope") is AuthResult.WRONG_CREDENTIALS
     assert auth.session.player is None
@@ -76,7 +77,7 @@ def test_a_wrong_password_is_refused(api_url: str) -> None:
 
 
 def test_a_registration_logs_the_player_in(api_url: str) -> None:
-    auth = HttpAuthService(api_url)
+    auth = HttpAuthService(ApiClient(api_url))
 
     assert auth.register("bob", "pw") is AuthResult.OK
     assert auth.session.player == "bob"
@@ -84,16 +85,16 @@ def test_a_registration_logs_the_player_in(api_url: str) -> None:
 
 
 def test_a_taken_pseudo_can_not_be_registered(api_url: str) -> None:
-    assert HttpAuthService(api_url).register("alice", "other") is AuthResult.PSEUDO_TAKEN
+    assert HttpAuthService(ApiClient(api_url)).register("alice", "other") is AuthResult.PSEUDO_TAKEN
 
 
 def test_a_pseudo_with_an_underscore_is_refused(api_url: str) -> None:
-    assert HttpAuthService(api_url).register("jean_pierre", "pw") is AuthResult.INVALID_PSEUDO
+    assert HttpAuthService(ApiClient(api_url)).register("jean_pierre", "pw") is AuthResult.INVALID_PSEUDO
 
 
 def test_an_api_that_does_not_answer_is_reported() -> None:
     # Port 9 (discard) has no API on this computer.
-    auth = HttpAuthService("http://127.0.0.1:9")
+    auth = HttpAuthService(ApiClient("http://127.0.0.1:9"))
 
     assert auth.login("alice", "secret") is AuthResult.SERVER_UNREACHABLE
     assert auth.register("alice", "secret") is AuthResult.SERVER_UNREACHABLE

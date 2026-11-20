@@ -60,6 +60,20 @@ class UserAuthService:
 
         return PlayerDTOOut(id=player.id, username=player.username)
 
+    async def get_by_username(self, username: str) -> PlayerDTOOut | None:
+        """Finds a player by username.
+
+        Args:
+            username (str): Unique player name.
+
+        Returns:
+            PlayerDTOOut | None: The player, or ``None`` if no account has this name.
+        """
+        player = await self._repository.get_by_username(username)
+        if player is None or player.id is None:
+            return None
+        return PlayerDTOOut(id=player.id, username=player.username)
+
     async def getToken(self, username: str, password: str) -> str | None:
         """Checks credentials and returns an access token.
 

@@ -1,5 +1,5 @@
+import json
 from collections.abc import Callable
-from pathlib import Path
 from unittest.mock import MagicMock
 
 from ocd_app.services.IGameManagerService import IGameManagerService
@@ -20,7 +20,7 @@ class FakeGameManagerService(IGameManagerService):
         map (Map): The map of the game, typed without None to be used directly in the tests.
         executed (list[IAction]): Every action given to execute, in order.
         next_calls (int): How many times next was called.
-        saved_paths (list[Path]): Every path given to save, in order. Nothing is written.
+        serialise_calls (int): How many times serialise was called.
         on_next (Callable[[], None] | None): Called by next, to simulate a state change.
     """
 
@@ -32,7 +32,7 @@ class FakeGameManagerService(IGameManagerService):
         self._state: AbcState = state_type(self._board)
         self.executed: list[IAction] = []
         self.next_calls = 0
-        self.saved_paths: list[Path] = []
+        self.serialise_calls = 0
         self._game_id = game_id
         self.on_next: Callable[[], None] | None = None
 
@@ -59,8 +59,9 @@ class FakeGameManagerService(IGameManagerService):
     def state(self) -> AbcState:
         return self._state
 
-    def save(self, path: Path) -> None:
-        self.saved_paths.append(path)
+    def serialise(self) -> str:
+        self.serialise_calls += 1
+        return json.dumps({"game": self._game_id})
 
     def game_id(self) -> str:
         return self._game_id

@@ -84,7 +84,7 @@ def test_get_returns_save_with_file_data(
     result = run(service.get(7))
 
     assert result is not None
-    assert result.model_dump() == {
+    assert result.model_dump(exclude={"saved_at"}) == {
         "id": 7,
         "name": "Boss",
         "player1": 1,
@@ -142,7 +142,7 @@ def test_get_all_maps_saves_without_loading_files(
 
     result = run(service.getAll(filters))
 
-    assert result.model_dump() == {
+    assert result.model_dump(exclude={"data": {"__all__": {"saved_at"}}}) == {
         "page": 1,
         "total_page": 1,
         "data": [
@@ -199,7 +199,7 @@ def test_create_persists_save_then_file_then_save_path(
 
     result = run(service.create(save_input))
 
-    assert result.model_dump() == {
+    assert result.model_dump(exclude={"saved_at"}) == {
         "id": 7,
         "name": "Boss",
         "player1": 1,
