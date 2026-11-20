@@ -9,7 +9,7 @@ JSON des sauvegardes dans un stockage S3-compatible.
 Le code utilise une separation en couches :
 
 ```text
-src/main.py
+src/ocd_api_rest/main.py
   lance FastAPI et enregistre les routes
 
 controllers/
@@ -92,7 +92,7 @@ Puis lancer le serveur :
 cd ocd_api_rest
 source ../.venv/bin/activate
 export PYTHONPATH="$PWD/src"
-python -m uvicorn main:app \
+python -m uvicorn ocd_api_rest.main:app \
   --reload --host 0.0.0.0 --port 3000
 ```
 
@@ -387,7 +387,7 @@ Suivre les couches dans cet ordre :
    utiliser `SqlEngine` ou `S3Engine` pour la connexion et sa configuration.
 4. **Service** : ajouter les regles metier dans `services/`.
 5. **Controller** : declarer les routes dans `controllers/`.
-6. **Application** : enregistrer le routeur dans `src/main.py`.
+6. **Application** : enregistrer le routeur dans `src/ocd_api_rest/main.py`.
 
 ### Ajouter un repository SQL
 
@@ -467,7 +467,7 @@ class ExampleController(AbcController[ExampleIn, ExampleOut]):
     # Ajouter getAll, create, update et delete avec les memes conventions.
 ```
 
-Puis enregistrer le routeur dans `src/main.py` :
+Puis enregistrer le routeur dans `src/ocd_api_rest/main.py` :
 
 ```python
 app.include_router(ExampleController.router, prefix="/examples")
@@ -488,6 +488,6 @@ Depuis `ocd_api_rest` :
 ```bash
 source ../.venv/bin/activate
 export PYTHONPATH="$PWD/src"
-python -m uvicorn main:app --reload --port 3000
+python -m uvicorn ocd_api_rest.main:app --reload --port 3000
 python -m pytest
 ```
