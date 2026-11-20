@@ -1,6 +1,5 @@
 from ctypes import ArgumentError
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 from ocd_api_websocket.realtime.ActionFactory import ActionFactory
@@ -10,7 +9,6 @@ from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
-from ocd_lib.interfaces.IAction import IAction
 
 
 class TestActionFactory:
@@ -99,17 +97,6 @@ class TestActionFactory:
         assert action.attack == 1
         assert action.defense == 0
         assert action.move == 0
-
-    # --- Extensibilité (register) --------------------------------------------
-
-    def test_register_custom_action(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(ActionFactory, "_builders", dict(ActionFactory._builders))
-        mock_action = MagicMock(spec=IAction)
-
-        ActionFactory.register("CUSTOM_SKILL", lambda idx, data: mock_action)
-        result = ActionFactory.build_action(0, {"action": "CUSTOM_SKILL"})
-
-        assert result is mock_action
 
     # --- Cas d'erreur --------------------------------------------------------
 

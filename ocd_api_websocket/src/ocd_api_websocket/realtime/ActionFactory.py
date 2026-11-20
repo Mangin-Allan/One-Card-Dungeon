@@ -12,7 +12,6 @@ from ocd_lib.interfaces.IAction import IAction
 
 ActionBuilder = Callable[[int, dict[str, Any]], IAction]
 
-
 class ActionFactory:
     """
     Factory responsible for translating JSON action payloads received over WebSocket
@@ -57,18 +56,6 @@ class ActionFactory:
                 move=int(data.get("move", 0)),
             ),
     }
-
-    @classmethod
-    def register(cls, action_name: str, builder: ActionBuilder) -> None:
-        """
-        Register a new action builder dynamically without modifying the class (Open/Closed Principle).
-
-        Args:
-            action_name (str): The unique identifier expected in the `"action"` JSON field.
-            builder (ActionBuilder): A callable `(player_index, payload) -> IAction` that
-                instantiates the corresponding domain action.
-        """
-        cls._builders[action_name] = builder
 
     @classmethod
     def build_action(cls, player_index: int, payload: dict[str, Any]) -> IAction:

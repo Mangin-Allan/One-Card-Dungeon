@@ -1,6 +1,6 @@
-from collections.abc import Callable
 import json
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
