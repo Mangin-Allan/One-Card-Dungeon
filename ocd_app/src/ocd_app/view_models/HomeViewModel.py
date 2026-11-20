@@ -98,25 +98,54 @@ class HomeViewModel:
             return (player,)
         return (player, self.session.partner)
 
+    @property
+    def is_guest_in_party(self) -> bool:
+        """True si le joueur est dans un groupe mais n'en est pas le chef."""
+        if not self.session.player or not self.session.partner:
+            return False
+        from ocd_app.services.IPartyService import IPartyService
+        party = getattr(IPartyService.instance(), "party", {})
+        leader = party.get("leader")
+        return bool(leader and leader != self.session.player)
+
     def activate_profile(self) -> HomeAction:
         """Ask to open the profile popup (search a player, create a party)."""
         return HomeAction.PROFILE
 
     def new_game(self) -> HomeAction:
-        """Navigate directly to the New Game screen."""
+        """Navigate to the New Game screen (solo or 2-player co-op)."""
+        if self.is_guest_in_party:
+            self.message = "ONLY PARTY LEADER CAN START A GAME"
+            return HomeAction.NONE
+
+        if self.session.player and self.session.partner:
+            from ocd_app.services.IPartyService import IPartyService
+            service = IPartyService.instance()
+            if hasattr(service, "set_launch_mode"):
+                service.set_launch_mode("newGame")
+
         if self.navigation_manager is not None:
             from ocd_app.views.NewGameView import NewGameView
-
-            self.navigation_manager.goto(NewGameView)
+            count = 2 if self.session.partner else 1
+            self.navigation_manager.goto(lambda screen, mgr: NewGameView(screen, mgr, player_count=count))
         return HomeAction.NEW_GAME
 
     def load_game(self) -> HomeAction:
         """Request the Load Game screen."""
-        if self.navigation_manager != None:
+        if self.is_guest_in_party:
+            self.message = "ONLY PARTY LEADER CAN LOAD A GAME"
+            return HomeAction.NONE
+
+        if self.session.player and self.session.partner:
+            from ocd_app.services.IPartyService import IPartyService
+            service = IPartyService.instance()
+            if hasattr(service, "set_launch_mode"):
+                service.set_launch_mode("load")
+
+        if self.navigation_manager is not None:
             from ocd_app.views.LoadGameView import LoadGameView
             self.navigation_manager.goto(LoadGameView)
-            
-        return self._show_placeholder(HomeMenuItem.LOAD_GAME)
+        return HomeAction.NONE
 
     def leaderboard(self) -> HomeAction:
         """Navigate to the Leaderboard screen."""

@@ -1,5 +1,6 @@
 """The New Game screen: character, difficulty and map file selection."""
 
+import json
 from collections.abc import Callable
 from functools import partial
 from importlib.resources import files
@@ -10,9 +11,16 @@ from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
 from ocd_app.services.GameId import new_game_id
+from ocd_app.services.IAuthService import IAuthService
+from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
+from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameViewModel
+from ocd_app.view_models.NewGameViewModel import (
+    Difficulty,
+    NewGameConfig,
+    NewGameViewModel,
+)
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import GameView
 from pygame import Rect, Surface
@@ -23,16 +31,9 @@ class NewGameView(AbcView):
     """
     Let the players choose their characters and the difficulty, then start a game.
 
-    Attributes:
-        MARGIN (int): Space between the window border and the content, in pixels.
-        TITLE_Y, CHARACTER_SECTION_Y, FIRST_ROW_Y, ROW_GAP (int): Vertical layout.
-        ARROW_SIZE (int): Side of the "<" and ">" buttons.
-        ARROWS_LEFT_X (int): X of the "<" buttons (the ">" ones are on the right border).
-        view_model (NewGameViewModel): The choices made on the screen.
-        theme (Theme): The graphic charter, shared through the navigation manager.
-        buttons (list[Button]): Every button of the screen, in drawing order.
-        difficulty_buttons (dict[Difficulty, Button]): The difficulty buttons, by difficulty.
-        start_button (Button): The button starting the game.
+    In solo mode (player_count=1), it launches a local LibGameManagerService.
+    In co-op mode (player_count=2), choices are synchronized in real time via IPartyService
+    and only the party leader can start the game on the server.
     """
 
     MARGIN = 32
@@ -62,7 +63,6 @@ class NewGameView(AbcView):
         self.buttons: list[Button] = []
         self.difficulty_buttons: dict[Difficulty, Button] = {}
         self._dialog_open = False
-        # For each button, the regions its click changes (redrawn after the click).
         self._dirty_on_click: dict[Button, Callable[[], list[Rect]]] = {}
         self.message = ""
         self._right_arrows_x = screen.get_width() - self.MARGIN - self.ARROW_SIZE
@@ -71,25 +71,55 @@ class NewGameView(AbcView):
         self._add_difficulty_buttons(screen.get_width())
         self.start_button = self._add_start_button(screen.get_size())
         self._add_back_button()
+
+        # En multijoueur, envoie la classe par défaut dès l'arrivée sur l'écran
+        if self._is_multiplayer():
+            service = IPartyService.instance()
+            if hasattr(service, "select_class"):
+                my_class = self.view_model.characters[self._my_slot_index()]
+                service.select_class(my_class)
+
         super().__init__(screen, navigation_manager)
 
+    # --- multiplayer helpers -------------------------------------------------
+
+    def _is_multiplayer(self) -> bool:
+        return self.view_model.player_count > 1
+
+    def _my_slot_index(self) -> int:
+        if not self._is_multiplayer():
+            return 0
+        me = IAuthService.instance().session.player
+        members = getattr(IPartyService.instance(), "party", {}).get("members", [])
+        return members.index(me) if me in members else 0
+
+    def _is_leader(self) -> bool:
+        if not self._is_multiplayer():
+            return True
+        me = IAuthService.instance().session.player
+        leader = getattr(IPartyService.instance(), "party", {}).get("leader")
+        return leader == me
+
+    def _player_label(self, player: int) -> str:
+        if not self._is_multiplayer():
+            return f"Player {player + 1}"
+        members = getattr(IPartyService.instance(), "party", {}).get("members", [])
+        if 0 <= player < len(members):
+            return members[player]
+        return f"Player {player + 1}"
+
+    # --- events & update -----------------------------------------------------
+
     def handle_event(self, event: Event) -> None:
-        """
-        Forward a left click to the buttons, and redraw only the regions the click changed.
-
-        A mouse move only redraws the buttons whose hover state changed.
-
-        When the file dialog is closed, keep the chosen file. Clicks are ignored while it is open.
-
-        Args:
-            event (Event): The Pygame event to process.
-        """
         if event.type == FILE_DIALOG_CLOSED:
             self._dialog_open = False
-            if event.path is not None:  # cancelling keeps the previous file
+            if event.path is not None:
                 self.view_model.set_custom_file(event.path)
+                if self._is_multiplayer():
+                    self._sync_custom_map_to_server(event.path)
             self.refresh_rects(self._difficulty_dirty_rects())
             return
+
         if self._dialog_open:
             return
         if event.type == pygame.MOUSEMOTION:
@@ -97,76 +127,131 @@ class NewGameView(AbcView):
             return
         if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
             return
+
         for button in self.buttons:
-            if button.click(event.pos):
-                if self.navigation_manager.current_view is self:  # Start may have changed the view
+            if button.enabled and button.click(event.pos):
+                if self.navigation_manager.current_view is self:
                     self.refresh_rects(self._dirty_on_click[button]())
                 return
 
+    def update(self, dt_ms: int) -> None:
+        """Synchronise les choix du salon en temps réel et bascule vers GameView au lancement."""
+        if not self._is_multiplayer():
+            return
+
+        service = IPartyService.instance()
+        party = getattr(service, "party", {})
+        dirty: list[Rect] = []
+
+        # 1. Synchronise les classes sélectionnées par chaque joueur
+        members = party.get("members", [])
+        selected = party.get("selected_classes", {})
+        for idx, pseudo in enumerate(members):
+            if idx >= self.view_model.player_count:
+                break
+            cls_name = selected.get(pseudo)
+            if cls_name in self.view_model.CHARACTERS:
+                cls_idx = self.view_model.CHARACTERS.index(cls_name)
+                if self.view_model.character_indices[idx] != cls_idx:
+                    self.view_model.character_indices[idx] = cls_idx
+                    dirty.extend(self._character_row_rects(idx))
+
+        # 2. Synchronise la difficulté partagée ("EASY", "MEDIUM", "HARD", "PERSONALIZED")
+        srv_diff = party.get("difficulty")
+        if isinstance(srv_diff, str) and srv_diff in Difficulty.__members__:
+            target_diff = Difficulty[srv_diff]
+            if self.view_model.difficulty != target_diff:
+                self.view_model.difficulty = target_diff
+                dirty.extend(self._difficulty_dirty_rects())
+
+        if dirty:
+            self.refresh_rects(dirty)
+
+        # 3. Dès que le serveur diffuse GAME_READY -> les 2 joueurs entrent dans GameView
+        ready_event = getattr(service, "game_ready_event", None)
+        if ready_event:
+            service.game_ready_event = None
+            self._enter_multiplayer_game(ready_event)
+
     def _update_hover(self, position: tuple[int, int]) -> None:
-        """Redraw the buttons that were or are now under the mouse, only when it changes."""
-        self.refresh_rects([button.rect for button in self.buttons if button.update_hover(position)])
+        self.refresh_rects(
+            [button.rect for button in self.buttons if button.enabled and button.update_hover(position)]
+        )
 
     # --- dirty regions -------------------------------------------------------
 
     def _character_row_rects(self, player: int) -> list[Rect]:
-        """Return the regions changed by a "<" or ">" click: the whole row of the player."""
         return [Rect(0, self._row_y(player), self.screen.get_width(), self.ARROW_SIZE)]
 
     def _difficulty_dirty_rects(self) -> list[Rect]:
-        """Return the regions changed by a difficulty choice.
-
-        That is the difficulty buttons (selection), the map file line (shown or not)
-        and the Start button (enabled or not).
-        """
         first, *others = (button.rect for button in self.difficulty_buttons.values())
         buttons_area = first.unionall(others)
         file_line = Rect(0, self._difficulty_y() + 96, self.screen.get_width(), self.theme.GRID * 4)
         return [buttons_area, file_line, self.start_button.rect]
 
+    # --- drawing -------------------------------------------------------------
+
     def draw(self) -> None:
-        """Render the texts, then the buttons in their current state."""
         theme = self.theme
         self._draw_decor()
-        self._draw_text("New Game", theme.GRID * 5, theme.CUIVRE_TEXTE,
-                        midtop=(self.screen.get_width() // 2, self.TITLE_Y))
+        self._draw_text(
+            "New Game",
+            theme.GRID * 5,
+            theme.CUIVRE_TEXTE,
+            midtop=(self.screen.get_width() // 2, self.TITLE_Y),
+        )
 
-        self._draw_text("Character", theme.GRID * 3, theme.OS_CLAIR,
-                        topleft=(self.MARGIN, self.CHARACTER_SECTION_Y))
+        self._draw_text(
+            "Character",
+            theme.GRID * 3,
+            theme.OS_CLAIR,
+            topleft=(self.MARGIN, self.CHARACTER_SECTION_Y),
+        )
         for player, character in enumerate(self.view_model.characters):
             self._draw_character_row(player, character)
 
-        self._draw_text("Difficulty", theme.GRID * 3, theme.OS_CLAIR,
-                        topleft=(self.MARGIN, self._difficulty_y()))
+        self._draw_text(
+            "Difficulty",
+            theme.GRID * 3,
+            theme.OS_CLAIR,
+            topleft=(self.MARGIN, self._difficulty_y()),
+        )
         self._draw_custom_file()
-        if self.message:
+
+        status_msg = self.message
+        if not status_msg and self._is_multiplayer() and not self._is_leader():
+            status_msg = "WAITING FOR PARTY LEADER TO START..."
+        if status_msg:
             self._draw_text(
-                self.message,
+                status_msg,
                 theme.GRID * 2,
-                theme.ROUGE_HORREUR_CLAIR,
+                theme.ROUGE_HORREUR_CLAIR if self.message else theme.CUIVRE_TEXTE,
                 center=(self.screen.get_width() // 2, self.screen.get_height() - 12),
             )
 
         for difficulty, button in self.difficulty_buttons.items():
             button.selected = difficulty is self.view_model.difficulty
-        self.start_button.enabled = self.view_model.can_start
-        for button in self.buttons:
-            button.draw(self.screen)
 
-    # --- buttons -----------------------------------------------------------
+        self.start_button.enabled = self.view_model.can_start and self._is_leader()
+        for button in self.buttons:
+            if button.enabled:
+                button.draw(self.screen)
+
+    # --- buttons -------------------------------------------------------------
 
     def _add_character_buttons(self) -> None:
-        """Add a "<" and a ">" button on the row of each player."""
+        my_slot = self._my_slot_index()
         for player in range(self.view_model.player_count):
             for x, label, step in ((self.ARROWS_LEFT_X, "<", -1), (self._right_arrows_x, ">", 1)):
                 rect = Rect(x, self._row_y(player), self.ARROW_SIZE, self.ARROW_SIZE)
-                action = partial(self.view_model.cycle_character, player, step)
+                action = partial(self._cycle_character_click, player, step)
                 button = Button(rect, self.theme, label, action)
+                # En multijoueur, seul le joueur propriétaire de la ligne peut modifier sa classe
+                button.enabled = (not self._is_multiplayer()) or (player == my_slot)
                 self.buttons.append(button)
                 self._dirty_on_click[button] = partial(self._character_row_rects, player)
 
     def _add_difficulty_buttons(self, width: int) -> None:
-        """Add one button per difficulty, side by side and sharing the width equally."""
         difficulties = list(Difficulty)
         gap = self.theme.GRID
         button_width = (width - 2 * self.MARGIN - gap * (len(difficulties) - 1)) // len(difficulties)
@@ -191,61 +276,111 @@ class NewGameView(AbcView):
         self._dirty_on_click[button] = list
 
     def _add_start_button(self, screen_size: tuple[int, int]) -> Button:
-        """Add the Start button, centered at the bottom of the screen, and return it."""
         width, height = screen_size
         rect = Rect(width // 2 - 80, height - self.theme.BUTTON_HEIGHT - 24, 160, self.theme.BUTTON_HEIGHT)
         button = Button(rect, self.theme, "Start", self._start, primary=True)
         self.buttons.append(button)
-        # Start leaves the screen when it works; when it does not, only the button may change.
         self._dirty_on_click[button] = lambda: [button.rect]
         return button
 
-    # --- actions -----------------------------------------------------------
+    # --- actions -------------------------------------------------------------
+
+    def _cycle_character_click(self, player: int, step: int) -> None:
+        if self._is_multiplayer() and player != self._my_slot_index():
+            return
+        self.view_model.cycle_character(player, step)
+        if self._is_multiplayer():
+            service = IPartyService.instance()
+            if hasattr(service, "select_class"):
+                service.select_class(self.view_model.characters[player])
 
     def _select_difficulty(self, difficulty: Difficulty) -> None:
-        """Choose a difficulty, and ask for the map file if it needs one."""
         self.view_model.select_difficulty(difficulty)
         if self.view_model.needs_custom_file:
             custom_file = self.view_model.custom_file
             self._dialog_open = True
             FileDialogService.open_json_file(custom_file.parent if custom_file else None)
+        elif self._is_multiplayer():
+            service = IPartyService.instance()
+            if hasattr(service, "set_difficulty"):
+                service.set_difficulty(difficulty.name)
+
+    def _sync_custom_map_to_server(self, path: Path) -> None:
+        try:
+            custom_data = json.loads(path.read_text(encoding="utf-8"))
+            service = IPartyService.instance()
+            if hasattr(service, "set_difficulty"):
+                service.set_difficulty(Difficulty.PERSONALIZED.name, custom_map_data=custom_data)
+        except (OSError, ValueError, TypeError, KeyError) as e:
+            self.message = f"INVALID MAP FILE: {e}"
 
     def _start(self) -> None:
-        """Validate the choices and leave the screen."""
         config = self.view_model.build_config()
-        if self.view_model.player_count > 1:
-            self.message = "MULTIPLAYER - COMING SOON"
+
+        if self._is_multiplayer():
+            if not self._is_leader():
+                self.message = "ONLY LEADER CAN START"
+                return
+            try:
+                service = IPartyService.instance()
+                if hasattr(service, "launch_game"):
+                    service.launch_game()
+            except (RuntimeError, ValueError, OSError) as e:
+                self.message = str(e)
             return
 
-        map_path = config.custom_file
-        if map_path is None:
-            difficulty_dir = Path(str(files("ocd_lib") / "loaders" / "difficultyLevel"))
-            if not difficulty_dir.exists():
-                difficulty_dir = (
-                    Path(__file__).resolve().parents[4]
-                    / "ocd_lib"
-                    / "src"
-                    / "ocd_lib"
-                    / "loaders"
-                    / "difficultyLevel"
-                )
-            map_path = (
-                difficulty_dir
-                / "onePlayer"
-                / f"DifficultyMap{config.difficulty.value.title()}.json"
-            )
-        # No pseudo yet: they will go in the identifier once the players can choose one.
-        game_manager = LibGameManagerService.new_game(str(map_path), self.view_model.build_players(), new_game_id([]))
+        # --- Mode Solo local ---
+        map_path = self._resolve_map_path(config, folder="onePlayer")
+        game_manager = LibGameManagerService.new_game(
+            str(map_path), self.view_model.build_players(), new_game_id([])
+        )
         self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
 
-    # --- layout and drawing helpers -----------------------------------------
+    def _enter_multiplayer_game(self, ready_event: dict[str, str]) -> None:
+        from ocd_lib.managers.GameManager import GameManager
+
+        config = self.view_model.build_config()
+        map_path = self._resolve_map_path(config, folder="twoPlayer")
+        initial_board = GameManager.new_game(str(map_path), self.view_model.build_players()).board
+
+        room_id = ready_event["room_id"]
+        my_index = int(ready_event["player_index"])
+        remote_gm = RemoteGameManagerService(
+            room_id=room_id,
+            player_index=my_index,
+            initial_board=initial_board,
+        )
+
+        def build_game_view(screen: Surface, manager: NavigationManager) -> GameView:
+            gv = GameView(screen, manager, remote_gm)
+            gv.view_model.player_index = my_index
+            gv.view_model.player = gv.view_model.current_map.players[my_index]
+            return gv
+
+        self.navigation_manager.goto(build_game_view)
+
+    @staticmethod
+    def _resolve_map_path(config: NewGameConfig, folder: str) -> Path:
+        if config.custom_file is not None:
+            return config.custom_file
+        difficulty_dir = Path(str(files("ocd_lib") / "loaders" / "difficultyLevel"))
+        if not difficulty_dir.exists():
+            difficulty_dir = (
+                Path(__file__).resolve().parents[4]
+                / "ocd_lib"
+                / "src"
+                / "ocd_lib"
+                / "loaders"
+                / "difficultyLevel"
+            )
+        return difficulty_dir / folder / f"DifficultyMap{config.difficulty.value.title()}.json"
+
+    # --- layout and drawing helpers ------------------------------------------
 
     def _row_y(self, player: int) -> int:
-        """Return the Y of the character row of a player (0 for the first one)."""
         return self.FIRST_ROW_Y + player * self.ROW_GAP
 
     def _difficulty_y(self) -> int:
-        """Return the Y of the Difficulty heading, below the character rows."""
         return self._row_y(self.view_model.player_count) + 24
 
     def _draw_text(self, text: str, size: int, color: Color, **anchor: tuple[int, int]) -> None:
@@ -262,20 +397,25 @@ class NewGameView(AbcView):
         self.screen.blit(surface, surface.get_rect(**anchor))
 
     def _draw_character_row(self, player: int, character: str) -> None:
-        """Draw the label of a player and the character currently chosen, between the arrows."""
         size = self.theme.GRID * 2
         middle_y = self._row_y(player) + self.ARROW_SIZE // 2
         middle_x = (self.ARROWS_LEFT_X + self.ARROW_SIZE + self._right_arrows_x) // 2
-        self._draw_text(f"Player {player + 1}", size, self.theme.GRIS_TEXTE,
-                        midleft=(self.MARGIN, middle_y))
+        label = self._player_label(player)
+        is_me = self._is_multiplayer() and player == self._my_slot_index()
+        label_color = self.theme.CUIVRE_TEXTE if is_me else self.theme.GRIS_TEXTE
+
+        self._draw_text(label, size, label_color, midleft=(self.MARGIN, middle_y))
         self._draw_text(character, size, self.theme.OS_CLAIR, center=(middle_x, middle_y))
 
     def _draw_custom_file(self) -> None:
-        """Show the chosen map file, when the difficulty needs one."""
         if not self.view_model.needs_custom_file:
             return
         file = self.view_model.custom_file
         label = f"Map: {file.name}" if file else "Map: none selected"
         color = self.theme.OS_CLAIR if file else self.theme.GRIS_TEXTE
-        self._draw_text(label, self.theme.GRID * 2, color,
-                        topleft=(self.MARGIN, self._difficulty_y() + 100))
+        self._draw_text(
+            label,
+            self.theme.GRID * 2,
+            color,
+            topleft=(self.MARGIN, self._difficulty_y() + 100),
+        )

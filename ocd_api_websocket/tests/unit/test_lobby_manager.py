@@ -1,0 +1,165 @@
+import asyncio
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from ocd_api_websocket.realtime.lobby_manager import (
+    DifficultyMode,
+    LaunchMode,
+    LobbyManager,
+    Party,
+)
+
+
+class TestLobbyManager:
+    @pytest.fixture(autouse=True)
+    def mock_player_types(self) -> Any:
+        with patch(
+            "ocd_api_websocket.realtime.lobby_manager.PlayerFactory.available_types",
+            return_value=["PlayerBase", "Warrior", "Witch", "Ranger"],
+        ):
+            yield
+
+    def test_available_classes_excludes_player_base(self) -> None:
+        assert LobbyManager.available_classes() == ["Warrior", "Witch", "Ranger"]
+
+    def test_party_can_start(self) -> None:
+        party = Party(
+            party_id="p1",
+            leader="Alice",
+            members=["Alice", "Bob"],
+            selected_classes={"Alice": "Warrior", "Bob": None},
+        )
+        assert party.can_start() is False
+
+        party.selected_classes["Bob"] = "Witch"
+        assert party.can_start() is True
+
+        party.difficulty = DifficultyMode.PERSONALIZED
+        assert party.can_start() is False
+
+        party.custom_map_data = {"grid": []}
+        assert party.can_start() is True
+
+        party.launch_mode = LaunchMode.LOAD
+        assert party.can_start() is False
+
+        party.save_data = {"state": {}}
+        assert party.can_start() is True
+
+    def test_connect_search_and_disconnect(self) -> None:
+        async def run() -> None:
+            lobby = LobbyManager()
+            ws_alice = AsyncMock()
+            ws_bob = AsyncMock()
+
+            party_a = await lobby.connect("Alice", ws_alice)
+            await lobby.connect("Bob", ws_bob)
+
+            ws_alice.accept.assert_awaited_once()
+            assert party_a.leader == "Alice"
+            assert party_a.selected_classes == {"Alice": "Warrior"}
+            assert lobby.search_online("al", exclude="Bob") == ["Alice"]
+            assert lobby.search_online("al", exclude="Alice") == []
+
+            # Invite & accept
+            invite = await lobby.send_invite("Alice", "Bob")
+            party = await lobby.accept_invite(invite.invite_id, "Bob")
+            assert party.members == ["Alice", "Bob"]
+            assert party.selected_classes["Bob"] == "Witch"
+
+            # Disconnect Alice -> Bob retrouve une party solo et reçoit PARTY_UPDATED
+            await lobby.disconnect("Alice")
+            assert "Alice" not in lobby.online_players
+            bob_party = lobby.get_party_by_player("Bob")
+            assert bob_party is not None
+            assert bob_party.members == ["Bob"]
+            assert bob_party.leader == "Bob"
+            assert ws_bob.send_json.await_count >= 2
+
+        asyncio.run(run())
+
+    def test_invite_errors_and_decline(self) -> None:
+        async def run() -> None:
+            lobby = LobbyManager()
+            ws_alice = AsyncMock()
+            ws_bob = AsyncMock()
+            ws_charlie = AsyncMock()
+
+            await lobby.connect("Alice", ws_alice)
+            await lobby.connect("Bob", ws_bob)
+            await lobby.connect("Charlie", ws_charlie)
+
+            with pytest.raises(ValueError, match="CANNOT_INVITE_SELF"):
+                await lobby.send_invite("Alice", "Alice")
+
+            with pytest.raises(ValueError, match="PLAYER_OFFLINE"):
+                await lobby.send_invite("Alice", "Ghost")
+
+            inv_decline = await lobby.send_invite("Alice", "Bob")
+            await lobby.decline_invite(inv_decline.invite_id, "Bob")
+            ws_alice.send_json.assert_awaited_with({
+                "type": "INVITE_DECLINED",
+                "invite_id": inv_decline.invite_id,
+                "by": "Bob",
+            })
+
+            # Accept puis vérification PARTY_FULL
+            inv_ok = await lobby.send_invite("Alice", "Bob")
+            await lobby.accept_invite(inv_ok.invite_id, "Bob")
+
+            with pytest.raises(ValueError, match="PARTY_FULL"):
+                await lobby.send_invite("Alice", "Charlie")
+
+            with pytest.raises(ValueError, match="expirée ou invalide"):
+                await lobby.accept_invite("bad_id", "Charlie")
+
+        asyncio.run(run())
+
+    def test_lobby_configuration_new_game_and_load(self) -> None:
+        async def run() -> None:
+            lobby = LobbyManager()
+            ws_alice = AsyncMock()
+            ws_bob = AsyncMock()
+
+            await lobby.connect("Alice", ws_alice)
+            await lobby.connect("Bob", ws_bob)
+            inv = await lobby.send_invite("Alice", "Bob")
+            await lobby.accept_invite(inv.invite_id, "Bob")
+
+            # Sélection de classe & difficulté
+            party = await lobby.select_class("Bob", "Ranger")
+            assert party.selected_classes["Bob"] == "Ranger"
+
+            with pytest.raises(ValueError, match="inconnue"):
+                await lobby.select_class("Alice", "Paladin")
+
+            party = await lobby.set_difficulty("Alice", DifficultyMode.HARD)
+            assert party.difficulty == DifficultyMode.HARD
+
+            with pytest.raises(ValueError, match="carte personnalisée"):
+                await lobby.set_difficulty("Alice", "PERSONALIZED")
+
+            party = await lobby.set_difficulty("Alice", "PERSONALIZED", custom_map_data={"w": 5})
+            assert party.custom_map_data == {"w": 5}
+
+            # Passage en mode LOAD (seul le chef peut)
+            with pytest.raises(ValueError, match="chef d'équipe"):
+                await lobby.set_launch_mode("Bob", "load", save_id="s1", save_data={"player_pseudos": ["Alice"]})
+
+            save_payload = {
+                "player_pseudos": ["Alice", "OldPartner"],
+                "players": [{"name": "Witch"}, {"name": "Barbarian"}],
+            }
+            party = await lobby.set_launch_mode("Alice", LaunchMode.LOAD, save_id="s1", save_data=save_payload)
+            assert party.launch_mode == LaunchMode.LOAD
+            assert party.in_setup is True
+            assert party.selected_classes == {"Alice": "Witch", "Bob": "Barbarian"}
+
+            # Impossible de changer classe ou difficulté en mode LOAD
+            with pytest.raises(ValueError, match="chargement de sauvegarde"):
+                await lobby.select_class("Alice", "Warrior")
+            with pytest.raises(ValueError, match="chargement de sauvegarde"):
+                await lobby.set_difficulty("Alice", DifficultyMode.EASY)
+
+        asyncio.run(run())

@@ -28,10 +28,17 @@ install-library: $(VENV)/bin/activate
 	$(PIP) install -e ./ocd_app
 	@echo "Installation de ocd_api_rest..."
 	$(PIP) install -e ./ocd_api_rest
+	@echo "Installation de ocd_api_websocket..."
+	$(PIP) install -e ./ocd_api_websocket
 # Installation des dépendances de l'API REST
 install-api: $(VENV)/bin/activate
 	@echo "Installation de l'API REST..."
 	$(PIP) install -r ocd_api_rest/requirements.txt pytest httpx2
+
+# Installation des dépendances de l'API websocket
+install-api-websocket: $(VENV)/bin/activate
+	@echo "Installation de l'API websocket..."
+	$(PIP) install -r ocd_api_websocket/requirements.txt
 # Nettoyage de l'environnement virtuel
 clean:
 	@echo "Suppression de l'environnement virtuel..."

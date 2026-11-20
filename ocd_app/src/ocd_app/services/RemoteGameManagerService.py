@@ -1,0 +1,228 @@
+import json
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.services.WebSocketBridge import WebSocketBridge
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.AttackAction import AttackAction
+from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.RewardHpAction import RewardHpAction
+from ocd_lib.actions.RewardStatAction import RewardStatAction
+from ocd_lib.actions.RollDiceAction import RollDiceAction
+from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.models.board.Board import Board
+from ocd_lib.state.AbcState import AbcState
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+from ocd_lib.state.StateWin import StateWin
+
+STATE_CLASS_MAP: dict[str, type[AbcState]] = {
+    "StateRollDice": StateRollDice,
+    "StateAssignDice": StateAssignDice,
+    "StatePlayer": StatePlayer,
+    "StateMonster": StateMonster,
+    "StateEndLvl": StateEndLvl,
+    "StateWin": StateWin,
+    "StateGameOver": StateGameOver,
+}
+class RemoteGameManagerService(IGameManagerService):
+    """Implémentation réseau de IGameManagerService synchronisée par deltas WebSocket."""
+
+    def __init__(
+        self,
+        room_id: str,
+        player_index: int,
+        initial_board: Board,
+        ws_base: str = "ws://127.0.0.1:8000",
+    ) -> None:
+        self._room_id = room_id
+        self._player_index = player_index
+        self._board = initial_board
+        self._state: AbcState = StateRollDice(self._board)
+        self._last_save_data: dict[str, Any] | None = None
+        self._save_event = threading.Event()
+        self.dirty: bool = False
+
+        self._active_player_index: int = 0
+        self._rolled_players: list[int] = []
+        self._assigned_players: list[int] = []
+
+        self.bridge = WebSocketBridge(
+            f"{ws_base}/ws/game/{room_id}/{player_index}",
+            on_message=self._on_server_message,
+        )
+        self.bridge.start()
+        self._on_state_updated: Callable[[], None] | None = None
+
+    @property
+    def is_multiplayer(self) -> bool:
+        return True
+
+    @property
+    def player_index(self) -> int:
+        return self._player_index
+
+    @property
+    def active_player_index(self) -> int:
+        return self._active_player_index
+
+    @property
+    def rolled_players(self) -> list[int]:
+        return self._rolled_players
+
+    @property
+    def assigned_players(self) -> list[int]:
+        return self._assigned_players
+
+    def consume_dirty(self) -> bool:
+        if self.dirty:
+            self.dirty = False
+            return True
+        return False
+
+    def set_on_state_updated(self, callback: Callable[[], None] | None) -> None:
+        self._on_state_updated = callback
+
+    def _notify_state_updated(self) -> None:
+        if self._on_state_updated is not None:
+            self._on_state_updated()
+
+    def _on_server_message(self, msg: dict[str, Any]) -> None:
+        msg_type = msg.get("type")
+
+        if msg_type == "FULL_STATE":
+            self._apply_snapshot(msg["state"])
+
+        elif msg_type == "STATE_DELTA":
+            self._apply_delta(msg["changes"])
+
+        elif msg_type == "GAME_SAVED":
+            self._last_save_data = msg["save_data"]
+            self._save_event.set()
+
+    def _sync_board_level(self, level: int) -> None:
+        if self._board.current_map_index == level and self._board.current_map is not None:
+            return
+        self._board.createMap(level)
+
+    def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
+        if "level" in state_data:
+            self._sync_board_level(int(state_data["level"]))
+        state_cls = STATE_CLASS_MAP.get(state_data["current_state"], StateRollDice)
+        self._state = state_cls(self._board)
+        self._apply_delta(state_data)
+        self.dirty = True
+        self._notify_state_updated()
+
+    def _apply_delta(self, changes: dict[str, Any]) -> None:
+        if "level" in changes:
+            self._sync_board_level(int(changes["level"]))
+
+        if "current_state" in changes:
+            state_cls = STATE_CLASS_MAP.get(changes["current_state"])
+            if state_cls:
+                self._state = state_cls(self._board)
+
+        if "active_player_index" in changes:
+            self._active_player_index = changes["active_player_index"]
+        if "rolled_players" in changes:
+            self._rolled_players = list(changes["rolled_players"])
+        if "assigned_players" in changes:
+            self._assigned_players = list(changes["assigned_players"])
+        
+        current_map = self._board.current_map
+        if not current_map:
+            return
+        if "removed_monsters" in changes:
+            for idx_str in sorted(changes["removed_monsters"], key=int, reverse=True):
+                idx = int(idx_str)
+                if 0 <= idx < len(current_map.monsters):
+                    current_map.monsters.pop(idx)
+        self.dirty = True
+
+        # Mise à jour incrémentale des joueurs
+        for idx_str, fields in changes.get("players", {}).items():
+            idx = int(idx_str)
+            if idx < len(current_map.players):
+                player = current_map.players[idx]
+                for k, v in fields.items():
+                    if k == "dices":
+                        v = tuple(v)
+                    if hasattr(player, k):
+                        setattr(player, k, v)
+
+        # Mise à jour incrémentale des monstres (sans IndexError)
+        for idx_str, fields in changes.get("monsters", {}).items():
+            idx = int(idx_str)
+            if idx >= len(current_map.monsters):
+                if current_map.monsters:
+                    import copy
+                    while len(current_map.monsters) <= idx:
+                        current_map.monsters.append(copy.deepcopy(current_map.monsters[0]))
+                else:
+                    continue
+            monster = current_map.monsters[idx]
+            for k, v in fields.items():
+                if hasattr(monster, k):
+                    setattr(monster, k, v)
+
+        self._notify_state_updated()
+
+
+    # --- Implémentation de IGameManagerService ---
+    def next(self) -> None:
+        self.bridge.send({"action": "NEXT_PHASE"})
+
+    def execute(self, action: IAction) -> None:
+        if isinstance(action, RollDiceAction):
+            self.bridge.send({"action": "ROLL_DICE"})
+        elif isinstance(action, AssignDiceAction):
+            self.bridge.send({
+                "action": "ASSIGN_DICE",
+                "move_dice_index": action.move_dice_index,
+                "attack_dice_index": action.attack_dice_index,
+                "defense_dice_index": action.defense_dice_index,
+            })
+        elif isinstance(action, MoveAction):
+            self.bridge.send({
+                "action": "MOVE",
+                "new_x": action.new_x,
+                "new_y": action.new_y,
+            })
+        elif isinstance(action, AttackAction):
+            self.bridge.send({
+                "action": "ATTACK",
+                "monster": action.monster,
+            })
+        elif isinstance(action, RewardHpAction):
+            self.bridge.send({"action": "REWARD_HP"})
+        elif isinstance(action, RewardStatAction):
+            self.bridge.send({
+                "action": "REWARD_STAT",
+                "range": action.range,
+                "attack": action.attack,
+                "defense": action.defense,
+                "move": action.move,
+            })
+
+    def board(self) -> Board:
+        return self._board
+
+    def state(self) -> AbcState:
+        return self._state
+
+    def save(self, path: Path) -> None:
+        self._save_event.clear()
+        self.bridge.send({"action": "SAVE_GAME"})
+        if self._save_event.wait(timeout=3.0) and self._last_save_data:
+            path.write_text(json.dumps(self._last_save_data, indent=2), encoding="utf-8")
+
+    def game_id(self) -> str:
+        return self._room_id

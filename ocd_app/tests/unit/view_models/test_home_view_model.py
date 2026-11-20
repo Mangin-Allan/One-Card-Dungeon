@@ -45,45 +45,12 @@ def test_a_party_shows_player_one_and_player_two() -> None:
     assert HomeViewModel(session=Session(player="alice", partner="bob")).profiles == ("alice", "bob")
 
 
-@pytest.mark.parametrize(
-    ("method_name", "message"),
-    [
-        ("load_game", "LOAD GAME - COMING SOON"),
-    ],
-)
-def test_each_menu_action_has_a_dedicated_method(
-    method_name: str, message: str
-) -> None:
-    view_model = HomeViewModel()
-
-    action = getattr(view_model, method_name)()
-
-    assert action is HomeAction.NONE
-    assert view_model.message == message
-
-
 def test_new_game_returns_navigation_action() -> None:
     assert HomeViewModel().new_game() is HomeAction.NEW_GAME
 
 
 def test_quit_has_a_dedicated_method() -> None:
     assert HomeViewModel().quit() is HomeAction.QUIT
-
-
-@pytest.mark.parametrize(
-    ("index", "label"),
-    [
-        (1, HomeMenuItem.LOAD_GAME),
-    ],
-)
-def test_activate_menu_button_sets_message(index: int, label: HomeMenuItem) -> None:
-    view_model = HomeViewModel()
-
-    action = view_model.activate_button(index)
-
-    assert action is HomeAction.NONE
-    assert view_model.message == f"{label.value} - COMING SOON"
-
 
 def test_activate_new_game_returns_navigation_action() -> None:
     view_model = HomeViewModel()

@@ -1,0 +1,149 @@
+"""Game state snapshot builder and differential (delta) network serializer."""
+
+import copy
+from typing import Any
+
+from ocd_lib.managers.GameManager import GameManager
+
+
+class StateSerializer:
+    """
+    Serializes the `ocd_lib` `GameManager` state into JSON payloads and computes
+    incremental deltas between turns so only modified fields are sent over WebSocket.
+
+    Attributes:
+        _last_snapshot (dict[str, Any] | None): Deep copy of the last serialized snapshot
+            used as baseline for delta computation.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the serializer with no previous baseline snapshot."""
+        self._last_snapshot: dict[str, Any] | None = None
+
+    def build_full_snapshot(self, gm: GameManager, room: Any = None) -> dict[str, Any]:
+        """
+        Build a complete serializable dictionary of the current game and room turn state,
+        updating `_last_snapshot` as the new baseline.
+
+        Args:
+            gm (GameManager): Authoritative domain game manager.
+            room (Any): Optional `GameRoom` providing multiplayer turn trackers
+                (`active_player_index`, `rolled_players`, `assigned_players`).
+
+        Returns:
+            dict[str, Any]: Complete state dictionary including phase, level, turn trackers,
+                players, and monsters.
+        """
+        board = gm.board
+        current_map = board.current_map
+
+        raw_rolled: set[int] = getattr(room, "rolled_players", set())
+        raw_assigned: set[int] = getattr(room, "assigned_players", set())
+
+        snapshot: dict[str, Any] = {
+            "current_state": type(gm.state).__name__,
+            "level": getattr(board, "current_map_index", 0),
+            "active_player_index": getattr(room, "active_player_index", 0),
+            "rolled_players": sorted(raw_rolled),
+            "assigned_players": sorted(raw_assigned),
+            "players": {
+                str(idx): {
+                    "index": idx,
+                    "name": getattr(p, "name", type(p).__name__),
+                    "hp": p.hp,
+                    "max_hp": getattr(p, "max_hp", p.hp),
+                    "posx": getattr(p, "posx", 0),
+                    "posy": getattr(p, "posy", 0),
+                    "dices": list(getattr(p, "dices", [])),
+                    "move": getattr(p, "move", 0),
+                    "attack": getattr(p, "attack", 0),
+                    "defense": getattr(p, "defense", 0),
+                    "range": getattr(p, "range", 0),
+                    "move_total": getattr(p, "move_total", 0),
+                    "attack_total": getattr(p, "attack_total", 0),
+                    "defense_total": getattr(p, "defense_total", 0),
+                }
+                for idx, p in enumerate(current_map.players)
+            } if current_map else {},
+            "monsters": {
+                str(idx): {
+                    "index": idx,
+                    "name": getattr(m, "name", type(m).__name__),
+                    "hp": m.hp,
+                    "defense": getattr(m, "defense", 0),
+                    "posx": getattr(m, "posx", 0),
+                    "posy": getattr(m, "posy", 0),
+                }
+                for idx, m in enumerate(current_map.monsters)
+            } if current_map else {},
+        }
+
+        self._last_snapshot = copy.deepcopy(snapshot)
+        return snapshot
+
+    def compute_delta(self, gm: GameManager,room: Any = None) -> dict[str, Any]:
+        """
+        Compare the current game state against `_last_snapshot` and return a network payload.
+
+        Returns a `FULL_STATE` message on the initial call or whenever the map `level` changes;
+        otherwise returns a `STATE_DELTA` message containing only modified keys, players,
+        and monsters.
+
+        Args:
+            gm (GameManager): Authoritative domain game manager.
+            room (Any): Optional `GameRoom` providing multiplayer turn trackers.
+
+        Returns:
+            dict[str, Any]: Either `{"type": "FULL_STATE", "state": ...}` or
+                `{"type": "STATE_DELTA", "changes": ...}`.
+        """
+        previous = self._last_snapshot
+        current = self.build_full_snapshot(gm, room)  # Met aussi à jour _last_snapshot
+
+        if previous is None or current["level"] != previous["level"]:
+            return {"type": "FULL_STATE", "state": current}
+
+        delta: dict[str, Any] = {}
+        for key in ("current_state", "active_player_index", "rolled_players", "assigned_players"):
+            if current[key] != previous.get(key):
+                delta[key] = current[key]
+
+        # 1. Changement de phase (ex: StateAssignDice -> StatePlayer)
+        if current["current_state"] != previous["current_state"]:
+            delta["current_state"] = current["current_state"]
+
+        # 2. Diff sur les joueurs (uniquement les joueurs et attributs modifiés)
+        player_diffs: dict[str, Any] = {}
+        for p_idx, p_data in current["players"].items():
+            prev_p = previous["players"].get(p_idx, {})
+            changed_fields = {
+                k: v for k, v in p_data.items() if prev_p.get(k) != v
+            }
+            if changed_fields:
+                player_diffs[p_idx] = changed_fields
+        if player_diffs:
+            delta["players"] = player_diffs
+
+        # 3. Diff sur les monstres (uniquement les monstres blessés, déplacés ou morts)
+        monster_diffs: dict[str, Any] = {}
+        for m_idx, m_data in current["monsters"].items():
+            prev_m = previous["monsters"].get(m_idx, {})
+            changed_fields = {
+                k: v for k, v in m_data.items() if prev_m.get(k) != v
+            }
+            if changed_fields:
+                monster_diffs[m_idx] = changed_fields
+
+        # Détecte les monstres supprimés de la liste s'ils sont retirés à la mort
+        removed_monsters = [
+            m_idx for m_idx in previous["monsters"] if m_idx not in current["monsters"]
+        ]
+        if removed_monsters:
+            delta["removed_monsters"] = removed_monsters
+        if monster_diffs:
+            delta["monsters"] = monster_diffs
+
+        return {
+            "type": "STATE_DELTA",
+            "changes": delta,
+        }

@@ -76,6 +76,25 @@ include:
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
       job_name: deploy-storage
+
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/docker-build@main
+    inputs:
+      dockerfile_relative_path: /ocd_api_websocket/Dockerfile
+      dockerfile_context_path: ${CI_PROJECT_DIR}/
+      destination_image_name: $CI_REGISTRY_IMAGE/ocd_api_websocket:$CI_COMMIT_REF_SLUG
+      stage: push
+      job_name: push-api-websocket
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: api-websocket
+      container_image_path: $CI_REGISTRY_IMAGE/ocd_api_websocket:$CI_COMMIT_REF_SLUG
+      container_http_port: "8000"
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-api-websocket
+
 cache:
   key: ${CI_COMMIT_REF_SLUG}
   paths:
@@ -95,30 +114,26 @@ cache:
     - if: '$CI_COMMIT_BRANCH'
 
 .lint-rules:
+  before_script:
+    - !reference [.python-job, before_script]
+    - pip install ruff pyright
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: always
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
       when: always
     - if: '$CI_COMMIT_BRANCH'
-      when: manual
-
-.api-job:
-  image: python:3.11
-  extends: .python-job
-  before_script:
-    - pip install -r ocd_api_rest/requirements.txt
+      when: manual   
 
 
 # ---------- lint ----------
 
-ocb-lib_fast_lint:
+ocd_lib_fast_lint:
   extends: 
     - .python-job
     - .lint-rules
   stage: lint
   script:
-    - pip install ruff pyright
     - ruff check ocd_lib/
     - pyright --warnings -p ocd_lib/pyproject.toml
   allow_failure: false
@@ -129,26 +144,36 @@ ocd_app_fast_lint:
     - .lint-rules
   stage: lint
   script:
-    - pip install ruff pyright
     - ruff check ocd_app/
     - pyright --warnings -p ocd_app/pyproject.toml
   allow_failure: false
 
 ocd_api_rest_fast_lint:
   extends:
-    - .api-job
+    - .python-job
     - .lint-rules
   stage: lint
   script:
+    - pip install -r ocd_api_rest/requirements.txt
     - pip install ruff pyright pytest httpx2
     - ruff check ocd_api_rest/
     - pyright --warnings -p ocd_api_rest/pyproject.toml
   allow_failure: false
 
+ocd_api_websocket_fast_lint:
+  extends:
+    - .python-job
+    - .lint-rules
+  stage: lint
+  script:
+    - pip install -r ocd_api_websocket/requirements.txt
+    - ruff check ocd_api_websocket/
+    - pyright --warnings -p ocd_api_websocket/pyproject.toml
+  allow_failure: false
 
 # ---------- tests ----------
 
-ocb-lib_run_tests:
+ocd_lib_run_tests:
   extends: .python-job
   stage: test
   script:
@@ -163,7 +188,7 @@ ocb-lib_run_tests:
       - ocd_lib/coverage.xml
     expire_in: 30 days
   needs:
-    - job: ocb-lib_fast_lint
+    - job: ocd_lib_fast_lint
       artifacts: false
 
 ocd_app_run_tests:
@@ -183,11 +208,30 @@ ocd_app_run_tests:
     - job: ocd_app_fast_lint
       artifacts: false
 
-
-ocd_api_rest_run_tests:
-  extends: .api-job
+ocd_api_websocket_run_tests:
+  extends: .python-job
   stage: test
   script:
+    - pip install pytest pytest-cov pytest-mock
+    - pip install -r ocd_api_websocket/requirements.txt
+    - pytest ocd_api_websocket/tests --cov=ocd_api_websocket --cov-report=term-missing --cov-report=xml:ocd_api_websocket/coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_api_websocket/coverage.xml
+    paths:
+      - ocd_api_websocket/coverage.xml
+  needs:
+    - job: ocd_api_websocket_fast_lint
+      artifacts: false
+
+
+ocd_api_rest_run_tests:
+  extends: .python-job
+  stage: test
+  script:
+    - pip install -r ocd_api_rest/requirements.txt
     - pip install pytest pytest-cov httpx2
     - cd ocd_api_rest/
     - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
@@ -234,12 +278,13 @@ build_wheels:
       when: on_success
 
 build_api:
-  extends: .api-job
+  extends: .python-job
   stage: build
   needs: []
   variables:
     API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
   script:
+    - pip install -r ocd_api_rest/requirements.txt
     - mkdir -p docs
     - cd ocd_api_rest/src
     - python -c "import json; from ocd_api_rest.main import app; json.dump(app.openapi(), open('../../docs/openapi.json', 'w'), indent=2)"
@@ -341,6 +386,14 @@ push-documentation:
       artifacts: true
   when: on_success
 
+push-api-websocket:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs: []
+  when: manual
+
 
 # ---------- deploy ----------
 deploy-api-rest:
@@ -364,8 +417,15 @@ deploy-doc:
       artifacts: false
   when: on_success
 
-
-
+deploy-api-websocket:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-api-websocket
+      artifacts: false
+  when: manual
 
 # ---------- deploy one time ----------
 deploy-db:
@@ -389,8 +449,6 @@ deploy-adminer:
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH == "develop"'
     - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-
-
 
 push-storage:
   rules:

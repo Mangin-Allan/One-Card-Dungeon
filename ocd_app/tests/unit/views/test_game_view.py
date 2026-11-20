@@ -153,3 +153,16 @@ def test_handle_event_attacks_monster_when_clicking_the_player_then_the_monster(
 
     assert sample_map.monsters[0].hp == 4
     assert sample_map.players[0].attack_total == 3
+
+
+def test_roll_dice_button_enabled_in_state_monster() -> None:
+    from ocd_lib.state.StateMonster import StateMonster
+
+    view, _, _ = create_game_view(StateMonster)
+    assert view.action_buttons[StateRollDice].enabled
+    assert view.action_buttons[StateMonster].enabled
+
+    view.view_model.roll_dice = MagicMock(return_value=True)
+    button = view.action_buttons[StateRollDice]
+    view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=button.rect.center))
+    view.view_model.roll_dice.assert_called_once()

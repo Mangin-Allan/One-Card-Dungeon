@@ -1,6 +1,7 @@
 """What the views need from a game, so they can be tested without the real game manager."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from pathlib import Path
 
 from ocd_lib.interfaces.IAction import IAction
@@ -60,3 +61,38 @@ class IGameManagerService(ABC):
     @abstractmethod
     def game_id(self) -> str:
         """Return the identifier of the game, which names its save file."""
+
+    # --- Propriétés et méthodes de session (solo par défaut, surchargées en multijoueur) ---
+
+    @property
+    def is_multiplayer(self) -> bool:
+        """True if the game is synchronized over a network session."""
+        return False
+
+    @property
+    def player_index(self) -> int:
+        """Index of the local player on the board (0 in single-player)."""
+        return 0
+
+    @property
+    def active_player_index(self) -> int:
+        """Index of the player whose turn it currently is."""
+        return 0
+
+    @property
+    def rolled_players(self) -> list[int]:
+        """Indices of players who have rolled their dice this turn."""
+        return []
+
+    @property
+    def assigned_players(self) -> list[int]:
+        """Indices of players who have assigned their dice this turn."""
+        return []
+
+    def consume_dirty(self) -> bool:
+        """Return True once if remote state changed since last check."""
+        return False
+
+    def set_on_state_updated(self, callback: Callable[[], None] | None) -> None:
+        """Enregistre un callback déclenché lorsqu'une mise à jour réseau est reçue."""
+        return

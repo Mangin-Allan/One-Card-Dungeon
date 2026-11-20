@@ -1,7 +1,5 @@
 """The game screen: the map on the left, the monster, the player and the dice on the right."""
 
-from pathlib import Path
-
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
@@ -9,20 +7,14 @@ from ocd_app.components.PlayerPanelFactory import PlayerPanelFactory
 from ocd_app.components.SettingsButton import SettingsButton
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.Config import Config
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.Themes import Theme
 from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
-from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.GameViewModel import GameViewModel
-from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.AbcView import AbcView
-from ocd_app.views.EndGameView import EndGameView
-from ocd_app.views.EndLvlView import EndLevelView
-from ocd_app.views.PauseMenuView import PauseMenuView
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateMonster import StateMonster
@@ -31,6 +23,7 @@ from ocd_lib.state.StateRollDice import StateRollDice
 from pygame import Surface
 from pygame.event import Event
 
+NETWORK_STATE_UPDATED: int = pygame.event.custom_type()
 
 class GameView(AbcView):
     """
@@ -82,6 +75,7 @@ class GameView(AbcView):
     VEIL_ALPHA = 90  # opacity of the veils over the tiles (move zone, monsters in range)
     VEIL_BORDER_ALPHA = 200
     VEIL_THICK_BORDER = 4  # frame of the monsters in range, which are red like their veil
+    PARTNER_PANEL_HEIGHT = 124
 
     def __init__(
         self,
@@ -132,11 +126,29 @@ class GameView(AbcView):
             self.changed,
         )
         self._layout()
+        self._last_rolled_dice: tuple[int, ...] = tuple(self.view_model.player_dice)
+        game_manager.set_on_state_updated(self._post_network_update)
         super().__init__(screen, navigation_manager)
+
+    @staticmethod
+    def _post_network_update() -> None:
+        """Post a thread-safe Pygame event when a multiplayer state update arrives."""
+        if pygame.get_init():
+            pygame.event.post(pygame.event.Event(NETWORK_STATE_UPDATED))
 
     def _layout(self) -> None:
         """Place what depends on the size of the screen: the buttons, the background and the map."""
         self.action_buttons = self._create_action_buttons()
+        width, height = self.ACTION_BUTTON_SIZE
+        right_col = self._get_right_column_rect()
+        shared_rect = pygame.Rect(
+            right_col.right - width,
+            right_col.bottom - height,
+            width,
+            height,
+        )
+        self._waiting_button = Button(shared_rect, self.theme, "WAITING...", lambda: None, primary=False)
+        self._waiting_button.enabled = False
         self.settings_button = self._create_settings_button()
         self.player_panel = PlayerPanelFactory.create(
             self.view_model.player_view_model,
@@ -174,11 +186,12 @@ class GameView(AbcView):
 
     def update(self, dt_ms: int) -> None:
         """
-        Advance the dice roll animation and redraw when dice faces change.
+        Advance the dice roll animation and redraw when dice faces or network state change.
 
         Args:
             dt_ms (int): The time since the last frame, in milliseconds.
         """
+        # Animation des dés existante
         if self._dice_animation is None:
             return
         changed_dice = self._dice_animation.advance(dt_ms)
@@ -210,13 +223,16 @@ class GameView(AbcView):
             self._dragged_die,
         )
         self._draw_player_dice()
-        for button in self.action_buttons.values():
+        for button in set(self.action_buttons.values()):
             if button.enabled:
                 button.draw(self.screen)
         if self.view_model.is_state_active(StateAssignDice):
             self.player_panel.draw_buttons(self.screen)
+        if self._waiting_button.enabled:
+            self._waiting_button.draw(self.screen)
         self.settings_button.draw(self.screen)
         self._draw_dragged_die()
+        self._draw_partner_panel()
 
     # --- Layout & Rect helpers -----------------------------------------------
 
@@ -226,7 +242,8 @@ class GameView(AbcView):
             self.map.draw_changed()
             self.changed.clear()
 
-            available_height = self.screen.get_height() - 2 * self.SCREEN_MARGIN
+            partner_offset = (self.PARTNER_PANEL_HEIGHT + self.theme.GRID) if self.view_model.partner is not None else 0
+            available_height = self.screen.get_height() - 2 * self.SCREEN_MARGIN - partner_offset
             available_width = (
                 self.screen.get_width()
                 - 2 * self.SCREEN_MARGIN
@@ -251,6 +268,68 @@ class GameView(AbcView):
                 topleft=(self.SCREEN_MARGIN, self.MAP_TOP)
             )
         return self._cached_display_map, self._cached_map_rect
+
+    def _get_partner_panel_rect(self) -> pygame.Rect:
+        _, map_rect = self._get_display_map()
+        available_width = (
+            self.screen.get_width()
+            - 2 * self.SCREEN_MARGIN
+            - self.RIGHT_PANEL_WIDTH
+            - self.theme.GRID
+        )
+        return pygame.Rect(
+            self.SCREEN_MARGIN,
+            map_rect.bottom + self.theme.GRID,
+            available_width,
+            self.PARTNER_PANEL_HEIGHT,
+        )
+
+    def _draw_partner_panel(self) -> None:
+        """Affiche le nom, les 4 stats et les 3 dés du partenaire sous la carte en multijoueur."""
+        partner = self.view_model.partner
+        if partner is None:
+            return
+
+        panel_rect = self._get_partner_panel_rect()
+        PixelFrame(
+            panel_rect,
+            self.theme,
+            fill=self.theme.FER_NOIR,
+            border=self.theme.CUIVRE,
+            decorative_corners=False,
+        ).draw(self.screen)
+
+        title_font = self.theme.get_font(self.theme.GRID * 2)
+        stat_font = self.theme.get_font(self.theme.GRID * 2)
+
+        # 1. Nom du partenaire uniquement (sans PV)
+        header_surf = title_font.render(self.view_model.partner_name, True, self.theme.CUIVRE_TEXTE)
+        self.screen.blit(header_surf, (panel_rect.left + 12, panel_rect.top + 8))
+
+        # 2. Ligne des 4 stats (icône + valeur)
+        stats = self.view_model.partner_stats
+        col_width = (panel_rect.width - 24) // max(1, len(stats))
+        stat_y = panel_rect.top + 38
+        for idx, (_, val, icon_name) in enumerate(stats):
+            x = panel_rect.left + 12 + idx * col_width
+            icon = self._stat_assets[icon_name]
+            self.screen.blit(icon, (x, stat_y))
+            val_surf = stat_font.render(str(val), True, self.theme.OS_CLAIR)
+            self.screen.blit(val_surf, (x + 28, stat_y + 2))
+
+        # 3. Ligne des 3 dés en dessous des stats
+        mini_die_size = 32
+        dice_values = self.view_model.partner_dice
+        dice_y = panel_rect.top + 76
+        dice_x = panel_rect.left + 12
+
+        dice_label = title_font.render("DICE:", True, self.theme.GRIS_TEXTE)
+        self.screen.blit(dice_label, (dice_x, dice_y + 6))
+        dice_x += dice_label.get_width() + 12
+
+        for i, val in enumerate(dice_values):
+            die_surf = pygame.transform.scale(self._render_die_surface(val), (mini_die_size, mini_die_size))
+            self.screen.blit(die_surf, (dice_x + i * (mini_die_size + 10), dice_y))
 
     def _get_right_column_rect(self) -> pygame.Rect:
         return pygame.Rect(
@@ -349,21 +428,21 @@ class GameView(AbcView):
             width,
             height,
         )
-        state_buttons: dict[type[AbcState], Button] = {}
-        button_configs = (
-            (StateRollDice, "Roll Dice", True, self._on_roll_dice),
-            (StateAssignDice, "Assign Dice", False, self._on_assign_dice),
-            (StatePlayer, "Player End Turn", False, self._on_end_turn),
-            (StateMonster, "Monster End Turn", False, self._on_end_turn_monster),
+        roll_dice_btn = Button(
+            shared_rect, self.theme, "Roll Dice", self._on_roll_dice, primary=True
         )
-        for state_type, label, primary, callback in button_configs:
-            state_buttons[state_type] = Button(
-                shared_rect,
-                self.theme,
-                label,
-                callback,
-                primary=primary,
-            )
+        assign_dice_btn = Button(
+            shared_rect, self.theme, "Assign Dice", self._on_assign_dice, primary=False
+        )
+        end_turn_btn = Button(
+            shared_rect, self.theme, "Player End Turn", self._on_end_turn, primary=False
+        )
+        state_buttons: dict[type[AbcState], Button] = {
+            StateRollDice: roll_dice_btn,
+            StateAssignDice: assign_dice_btn,
+            StatePlayer: end_turn_btn,
+            StateMonster: roll_dice_btn,
+        }
         return state_buttons
 
     def _create_settings_button(self) -> SettingsButton:
@@ -377,24 +456,31 @@ class GameView(AbcView):
         """Enable the button of the current state and the gear, and start or end the dice assignment."""
         self.settings_button.enabled = self.view_model.can_save
         self.settings_button.update_hover(self._mouse_pos)
-        is_assign_state = self.view_model.is_state_active(StateAssignDice)
+        self._waiting_button.enabled = False
+        partner_name = self.view_model.partner_name.upper()
 
-        if is_assign_state and self._dice_assignment is None:
+        waiting_enabled, waiting_label = self.view_model.waiting_button_state
+        self._waiting_button.enabled = waiting_enabled
+        if waiting_enabled:
+            self._waiting_button.label = waiting_label
+
+        is_assign = self.view_model.is_assign_dice_phase
+        if is_assign and self._dice_assignment is None:
             self._dice_assignment = self._new_dice_assignment()
-        elif not is_assign_state:
+        elif not is_assign:
             self._dice_assignment = None
             self._dragged_die = None
 
-        for state_type, button in self.action_buttons.items():
-            active = self.view_model.is_state_active(state_type)
-            if state_type is StateAssignDice:
-                active = (
-                    active
-                    and self._dice_animation is None
-                    and self._dice_assignment is not None
-                    and self._dice_assignment.is_complete
-                )
-            button.enabled = active
+        self.action_buttons[StateRollDice].enabled = self.view_model.can_roll_dice
+        self.action_buttons[StateAssignDice].enabled = (
+            is_assign
+            and self._dice_animation is None
+            and self._dice_assignment is not None
+            and self._dice_assignment.is_complete
+        )
+        self.action_buttons[StatePlayer].enabled = self.view_model.can_end_turn
+
+        for button in set(self.action_buttons.values()):
             if button.enabled:
                 button.update_hover(self._mouse_pos)
 
@@ -402,6 +488,11 @@ class GameView(AbcView):
             button.enabled = self.view_model.can_use_skill and self._dice_animation is None
             button.update_hover(self._mouse_pos)
 
+        # Pendant le tour d'action du partenaire, affiche "WAITING <PARTNER>"
+        if self.view_model.is_state_active(StatePlayer) and not self.view_model.is_my_action_turn():
+            self._waiting_button.label = f"{partner_name} TURN"
+            self._waiting_button.enabled = True
+        
     def _new_dice_assignment(self) -> DiceAssignmentViewModel:
         """Start the assignment of the dice just rolled, the one of the character of the player."""
         return self.view_model.new_dice_assignment()
@@ -430,19 +521,16 @@ class GameView(AbcView):
                 self.action_buttons[StateRollDice].rect,
                 self.settings_button.rect,
             ])
+        elif self.view_model.is_game_over:
+            self.draw()
+            self.view_model.open_game_over()
 
     def _on_settings(self) -> None:
         """Open the pause popup: the game is only paused (and saved) before the dice are rolled."""
-        if not self.view_model.can_save:
-            return
-        game_manager = self.view_model.game_manager
-        pause_menu = PauseMenuViewModel(
-            self.navigation_manager,
-            on_save=lambda: self.view_model.save_game(Path(Config.SAVED_GAME_FOLDER)),
-            resume_view=lambda screen, manager: GameView(screen, manager, game_manager),
-        )
-        self.navigation_manager.goto(
-            lambda screen, manager: PauseMenuView(screen, manager, pause_menu)
+        self.view_model.open_pause_menu(
+            resume_view=lambda screen, manager: GameView(
+                screen, manager, self.view_model.game_manager
+            )
         )
 
     def _on_assign_dice(self) -> None:
@@ -462,8 +550,11 @@ class GameView(AbcView):
             ])
 
     def _on_end_turn(self) -> None:
-        """End the turn of the player; open the victory popup after the last level, the end of level popup otherwise."""
+        """End the turn of the player; update map and player HP, and open popups if level/game over."""
         if self.view_model.end_turn():
+            self.changed.extend(self.map.draw_changed())
+            self._cached_display_map = None
+            self._cached_map_rect = None
             self._sync_action_buttons()
             _, map_rect = self._get_display_map()
             self.refresh_rects([
@@ -472,32 +563,28 @@ class GameView(AbcView):
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
+                self.action_buttons[StateRollDice].rect,
             ])
             if self.view_model.is_won:
                 self.draw()  # the background of the popup
                 self.view_model.open_victory()
             elif self.view_model.is_end_level:
                 self.draw()
-                current_hp, max_hp = self.view_model.player_hp
-                end_lvl_vm = EndLvlViewModel(
-                    current_hp=current_hp,
-                    max_hp=max_hp,
-                    base_stats=self.view_model.player_base_stats,
-                    on_heal=self.view_model.heal_player,
-                    on_upgrade_stat=self.view_model.upgrade_player_stat,
-                )
-                self.navigation_manager.goto(
-                    lambda screen, manager: EndLevelView(
-                        screen=screen,
-                        navigation_manager=manager,
-                        view_model=end_lvl_vm,
-                        return_view=lambda s, m: GameView(s, m, self.view_model.game_manager),
+                self.view_model.open_end_level(
+                    return_view=lambda s, m: GameView(
+                        s, m, self.view_model.game_manager
                     )
                 )
+            elif self.view_model.is_game_over:
+                self.draw()
+                self.view_model.open_game_over()
 
     def _on_end_turn_monster(self) -> None:
         """Let the monster play; open the end of game popup if the player is dead."""
         if self.view_model.end_turn_monster():
+            self.changed.extend(self.map.draw_changed())
+            self._cached_display_map = None
+            self._cached_map_rect = None
             self._sync_action_buttons()
             _, map_rect = self._get_display_map()
             self.refresh_rects([
@@ -505,18 +592,11 @@ class GameView(AbcView):
                 self._get_monster_panel_rect(),
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
-                self.action_buttons[StateMonster].rect,
+                self.action_buttons[StateRollDice].rect,
             ])
             if self.view_model.is_game_over:
                 self.draw()
-                self.navigation_manager.goto(
-                    lambda screen, manager: EndGameView(
-                        screen,
-                        manager,
-                        won=False,
-                        level=self.view_model.level,
-                    )
-                )
+                self.view_model.open_game_over()
 
     # --- Drawing -------------------------------------------------------------
 
@@ -676,6 +756,9 @@ class GameView(AbcView):
     _get_tile_at = get_tile_at
 
     def _is_dice_tray_visible(self) -> bool:
+        phase = self.view_model.my_dice_phase
+        if phase is not None:
+            return phase in {"ROLL", "ASSIGN"}
         return self.view_model.is_state_active(StateRollDice) or self.view_model.is_state_active(StateAssignDice)
 
     def _find_die_at(self, pos: tuple[int, int]) -> int | None:
@@ -706,7 +789,7 @@ class GameView(AbcView):
                 return
             changed_rects = [
                 button.rect
-                for button in (*self.action_buttons.values(), self.settings_button, *self.player_panel.buttons)
+                for button in (*set(self.action_buttons.values()), self.settings_button, *self.player_panel.buttons)
                 if button.enabled and button.update_hover(event.pos)
             ]
             if changed_rects:
@@ -722,7 +805,7 @@ class GameView(AbcView):
                     self.refresh_rects([self._die_rect_at(self._drag_pos)])
                     return
 
-            for button in (*self.action_buttons.values(), self.settings_button, *self.player_panel.buttons):
+            for button in (*set(self.action_buttons.values()), self.settings_button, *self.player_panel.buttons):
                 if button.enabled and button.click(event.pos):
                     return
             self._handle_grid_click(event.pos)
@@ -752,6 +835,53 @@ class GameView(AbcView):
                 self.action_buttons[StateAssignDice].rect,
             ])
 
+        if event.type == NETWORK_STATE_UPDATED:
+            self._on_network_state_updated()
+            return
+
+    def _on_network_state_updated(self) -> None:
+        """React to a state snapshot/delta pushed by the multiplayer server."""
+        changed, level_changed = self.view_model.sync_network_state()
+        if not changed:
+            return
+
+        if level_changed:
+            self._monster_image = pygame.transform.scale(
+                self._get_asset(self.view_model.monster_name.lower()), (48, 48)
+            )
+            self.changed.clear()
+            self.map = MapSurface(
+                self.view_model.current_map,
+                self.view_model.level,
+                self.changed,
+            )
+            self._cached_display_map = None
+            self._cached_map_rect = None
+
+        current_dice = tuple(self.view_model.player_dice)
+        if current_dice != self._last_rolled_dice:
+            self._last_rolled_dice = current_dice
+            if any(d > 0 for d in current_dice):
+                self._dice_animation = DiceRollAnimation(current_dice)
+                self._dice_assignment = self._new_dice_assignment()
+
+        self._sync_action_buttons()
+        self.changed.extend(self.map.draw_changed())
+        self.refresh()
+
+        if self.view_model.is_won:
+            self.draw()
+            self.view_model.open_victory()
+        elif self.view_model.is_end_level:
+            self.draw()
+            self.view_model.open_end_level(
+                return_view=lambda s, m: GameView(s, m, self.view_model.game_manager)
+            )
+        elif self.view_model.is_game_over:
+            self.draw()
+            self.view_model.open_game_over()
+        
+
     def _handle_grid_click(self, pos: tuple[int, int]) -> bool:
         """
         Select the attack, attack or move on the clicked tile, during the turn of the player.
@@ -768,6 +898,9 @@ class GameView(AbcView):
         if tile is None:
             return False
         if self.view_model.on_grid_click(tile[0], tile[1]):
+            self.changed.extend(self.map.draw_changed())
+            self._cached_display_map = None
+            self._cached_map_rect = None
             _, map_rect = self._get_display_map()
             self._sync_action_buttons()
             self.refresh_rects([
@@ -775,7 +908,6 @@ class GameView(AbcView):
                 self._get_monster_panel_rect(),
                 self._get_player_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
-                self.action_buttons[StateMonster].rect,
             ])
             return True
         return False

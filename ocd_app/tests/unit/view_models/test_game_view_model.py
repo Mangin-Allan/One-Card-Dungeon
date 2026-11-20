@@ -587,3 +587,71 @@ def test_assign_dice_refuses_an_incomplete_assignment() -> None:
 
     assert not vm.assign_dice(vm.new_dice_assignment())
     assert gm.executed == []
+
+
+def test_roll_dice_in_state_monster_advances_and_rolls() -> None:
+    gm, vm, audio = build_with_audio(StateMonster)
+    # in StateMonster, next transitions to StateRollDice, then rolling advances to StateAssignDice
+    def handle_next() -> None:
+        if isinstance(gm.state(), StateMonster):
+            gm.set_state(StateRollDice)
+        elif isinstance(gm.state(), StateRollDice):
+            gm.set_state(StateAssignDice)
+
+    gm.on_next = handle_next
+
+    assert vm.can_roll_dice
+    assert vm.roll_dice()
+    assert vm.is_state_active(StateAssignDice)
+    audio.play.assert_called_once_with(SoundEffect.DICE)
+
+
+def test_button_states_and_phases() -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+
+    gm.set_state(StateRollDice)
+    assert vm.can_roll_dice
+    assert not vm.is_assign_dice_phase
+    assert not vm.can_end_turn
+
+    gm.set_state(StateMonster)
+    assert vm.can_roll_dice
+    assert not vm.is_assign_dice_phase
+    assert not vm.can_end_turn
+
+    gm.set_state(StateAssignDice)
+    assert not vm.can_roll_dice
+    assert vm.is_assign_dice_phase
+    assert not vm.can_end_turn
+
+    gm.set_state(StatePlayer)
+    assert not vm.can_roll_dice
+    assert not vm.is_assign_dice_phase
+    assert vm.can_end_turn
+
+
+def test_sync_network_state() -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+
+    assert vm.sync_network_state() == (False, False)
+
+    # Simulate dirty state from server via consume_dirty method
+    dirty_flag = [True]
+    gm.consume_dirty = lambda: dirty_flag.pop(0) if dirty_flag else False
+    assert vm.sync_network_state() == (True, False)
+    assert vm.sync_network_state() == (False, False)
+
+
+def test_open_game_over_and_end_level() -> None:
+    gm = build_game_manager()
+    navigation = Mock()
+    vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
+
+    vm.open_game_over()
+    assert navigation.goto.call_count == 1
+
+    vm.open_end_level(Mock())
+    assert navigation.goto.call_count == 2
+
