@@ -387,7 +387,7 @@ class GameViewModel:
             tuple[bool, bool]: (state_changed, level_changed)
         """
         gm = self.game_manager
-        if gm.consume_dirty():
+        if not gm.consume_dirty():
             return False, False
 
         level_changed = False

@@ -652,6 +652,6 @@ def test_open_game_over_and_end_level() -> None:
     vm.open_game_over()
     assert navigation.goto.call_count == 1
 
-    vm.open_end_level()
+    vm.open_end_level(Mock())
     assert navigation.goto.call_count == 2
 

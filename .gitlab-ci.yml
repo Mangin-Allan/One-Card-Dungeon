@@ -95,6 +95,8 @@ cache:
     - if: '$CI_COMMIT_BRANCH'
 
 .lint-rules:
+  before_script:
+    - pip install ruff pyright
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: always
@@ -112,13 +114,12 @@ cache:
 
 # ---------- lint ----------
 
-ocb-lib_fast_lint:
+ocd_lib_fast_lint:
   extends: 
     - .python-job
     - .lint-rules
   stage: lint
   script:
-    - pip install ruff pyright
     - ruff check ocd_lib/
     - pyright --warnings -p ocd_lib/pyproject.toml
   allow_failure: false
@@ -129,7 +130,6 @@ ocd_app_fast_lint:
     - .lint-rules
   stage: lint
   script:
-    - pip install ruff pyright
     - ruff check ocd_app/
     - pyright --warnings -p ocd_app/pyproject.toml
   allow_failure: false
@@ -148,7 +148,18 @@ ocd_api_rest_fast_lint:
 
 # ---------- tests ----------
 
-ocb-lib_run_tests:
+ocd_api_websocket_fast_lint:
+  extends:
+    - .python-job
+    - .lint-rules
+  stage: lint
+  script:
+    - pip install -r ocd_api_websocket/requirements.txt
+    - ruff check ocd_api_websocket/
+    - pyright --warnings -p ocd_api_websocket/pyproject.toml
+  allow_failure: false
+
+ocd_lib_run_tests:
   extends: .python-job
   stage: test
   script:
@@ -163,7 +174,7 @@ ocb-lib_run_tests:
       - ocd_lib/coverage.xml
     expire_in: 30 days
   needs:
-    - job: ocb-lib_fast_lint
+    - job: ocd_lib_fast_lint
       artifacts: false
 
 ocd_app_run_tests:
@@ -181,6 +192,24 @@ ocd_app_run_tests:
       - ocd_app/coverage.xml
   needs:
     - job: ocd_app_fast_lint
+      artifacts: false
+
+ocd_api_websocket_run_tests:
+  extends: .python-job
+  stage: test
+  script:
+    - pip install pytest pytest-cov pytest-mock
+    - pip install -r ocd_api_websocket/requirements.txt
+    - pytest ocd_api_websocket/tests --cov=ocd_api_websocket --cov-report=term-missing --cov-report=xml:ocd_api_websocket/coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_api_websocket/coverage.xml
+    paths:
+      - ocd_api_websocket/coverage.xml
+  needs:
+    - job: ocd_api_websocket_fast_lint
       artifacts: false
 
 
