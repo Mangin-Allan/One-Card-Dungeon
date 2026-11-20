@@ -14,7 +14,22 @@ ActionBuilder = Callable[[int, dict[str, Any]], IAction]
 
 
 class ActionFactory:
-    """Convertit les messages JSON reçus en instances concrètes de IAction (ocd_lib)."""
+    """
+    Factory responsible for translating JSON action payloads received over WebSocket
+    into concrete `IAction` domain objects from `ocd_lib`.
+
+    Supported built-in actions:
+        - `ROLL_DICE`: Rolls the player's dice (`RollDiceAction`).
+        - `ASSIGN_DICE`: Assigns rolled dice to move, attack, and defense (`AssignDiceAction`).
+        - `MOVE`: Moves the player to target coordinates `(new_x, new_y)` (`MoveAction`).
+        - `ATTACK`: Attacks a target monster by index (`AttackAction`).
+        - `REWARD_HP`: Restores player HP at the end of a level (`RewardHpAction`).
+        - `REWARD_STAT`: Upgrades base stats at the end of a level (`RewardStatAction`).
+
+    Attributes:
+        _builders (ClassVar[dict[str, ActionBuilder]]): Registry mapping action names
+            to their corresponding builder callables.
+    """
 
     _builders: ClassVar[dict[str, ActionBuilder]] = {
         "ROLL_DICE": lambda player_idx, data: RollDiceAction(player=player_idx),
@@ -45,11 +60,34 @@ class ActionFactory:
 
     @classmethod
     def register(cls, action_name: str, builder: ActionBuilder) -> None:
-        """Permet d'enregistrer de nouvelles actions sans modifier la classe (OCP)."""
+        """
+        Register a new action builder dynamically without modifying the class (Open/Closed Principle).
+
+        Args:
+            action_name (str): The unique identifier expected in the `"action"` JSON field.
+            builder (ActionBuilder): A callable `(player_index, payload) -> IAction` that
+                instantiates the corresponding domain action.
+        """
         cls._builders[action_name] = builder
 
     @classmethod
     def build_action(cls, player_index: int, payload: dict[str, Any]) -> IAction:
+        """
+        Validate a JSON payload and instantiate the matching `IAction`.
+
+        Args:
+            player_index (int): The index of the player executing the action (e.g., `0` or `1`).
+            payload (dict[str, Any]): The decoded JSON dictionary containing `"action"`
+                and its action-specific parameters.
+
+        Returns:
+            IAction: A ready-to-execute domain action instance.
+
+        Raises:
+            ArgumentError: If `"action"` is missing or unregistered, if a required parameter
+                is absent (`KeyError`), or if a parameter cannot be cast to the expected type
+                (`TypeError`, `ValueError`).
+        """
         action_name = payload.get("action")
         if not action_name or action_name not in cls._builders:
             raise ArgumentError(f"Action inconnue ou manquante : '{action_name}'")

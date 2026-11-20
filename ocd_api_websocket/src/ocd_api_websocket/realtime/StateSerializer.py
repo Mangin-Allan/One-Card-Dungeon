@@ -1,3 +1,5 @@
+"""Game state snapshot builder and differential (delta) network serializer."""
+
 import copy
 from typing import Any
 
@@ -6,14 +8,32 @@ from ocd_lib.managers.GameManager import GameManager
 
 class StateSerializer:
     """
-    Sérialise l'état du jeu et calcule les différences (deltas) entre deux tours
-    afin de ne transmettre sur le réseau que les éléments modifiés.
+    Serializes the `ocd_lib` `GameManager` state into JSON payloads and computes
+    incremental deltas between turns so only modified fields are sent over WebSocket.
+
+    Attributes:
+        _last_snapshot (dict[str, Any] | None): Deep copy of the last serialized snapshot
+            used as baseline for delta computation.
     """
 
     def __init__(self) -> None:
+        """Initialize the serializer with no previous baseline snapshot."""
         self._last_snapshot: dict[str, Any] | None = None
 
     def build_full_snapshot(self, gm: GameManager, room: Any = None) -> dict[str, Any]:
+        """
+        Build a complete serializable dictionary of the current game and room turn state,
+        updating `_last_snapshot` as the new baseline.
+
+        Args:
+            gm (GameManager): Authoritative domain game manager.
+            room (Any): Optional `GameRoom` providing multiplayer turn trackers
+                (`active_player_index`, `rolled_players`, `assigned_players`).
+
+        Returns:
+            dict[str, Any]: Complete state dictionary including phase, level, turn trackers,
+                players, and monsters.
+        """
         board = gm.board
         current_map = board.current_map
 
@@ -63,8 +83,19 @@ class StateSerializer:
 
     def compute_delta(self, gm: GameManager,room: Any = None) -> dict[str, Any]:
         """
-        Compare l'état actuel au dernier état connu et retourne uniquement
-        les changements (delta) à appliquer côté client.
+        Compare the current game state against `_last_snapshot` and return a network payload.
+
+        Returns a `FULL_STATE` message on the initial call or whenever the map `level` changes;
+        otherwise returns a `STATE_DELTA` message containing only modified keys, players,
+        and monsters.
+
+        Args:
+            gm (GameManager): Authoritative domain game manager.
+            room (Any): Optional `GameRoom` providing multiplayer turn trackers.
+
+        Returns:
+            dict[str, Any]: Either `{"type": "FULL_STATE", "state": ...}` or
+                `{"type": "STATE_DELTA", "changes": ...}`.
         """
         previous = self._last_snapshot
         current = self.build_full_snapshot(gm, room)  # Met aussi à jour _last_snapshot

@@ -1,5 +1,4 @@
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from ocd_api_websocket.realtime.lobby_manager import LobbyManager
 from ocd_api_websocket.realtime.RoomManager import RoomManager
 from ocd_api_websocket.rest.rooms import router as rooms_router
@@ -12,14 +11,6 @@ def create_app() -> FastAPI:
         title="One Card Dungeon - Multiplayer API",
         version="0.1.0",
         description="Serveur temps réel FastAPI propulsé par ocd_lib",
-    )
-
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
     )
 
     # Initialisation des gestionnaires centraux en mémoire

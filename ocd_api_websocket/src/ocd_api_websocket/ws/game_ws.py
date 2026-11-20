@@ -1,3 +1,4 @@
+"""WebSocket endpoint orchestrating real-time gameplay actions and state synchronization."""
 import json
 from ctypes import ArgumentError
 
@@ -13,15 +14,36 @@ from ocd_lib.state.StateRollDice import StateRollDice
 router = APIRouter(tags=["Game"])
 
 def _next_alive_player_index(players: list[AbcPlayer], start_index: int) -> int | None:
-    """Retourne le premier index >= start_index d'un joueur vivant (hp > 0), ou None si aucun."""
+    """
+    Find the index of the next living player (`hp > 0`) starting from `start_index`.
+
+    Args:
+        players (list[AbcPlayer]): Ordered player entities on the current map.
+        start_index (int): Inclusive index from which to begin searching.
+
+    Returns:
+        int | None: Index of the next alive player, or `None` if no subsequent player is alive.
+    """    
     for idx in range(start_index, len(players)):
         if players[idx].hp > 0:
             return idx
     return None
 
-
 @router.websocket("/ws/game/{room_id}/{player_index}")
 async def game_websocket(websocket: WebSocket, room_id: str, player_index: int):
+    """
+    Manage a player's real-time game WebSocket session within an active `GameRoom`.
+
+    Validates the room and player slot, sends an initial `FULL_STATE` snapshot on connect,
+    and processes turn-synchronized actions (`SAVE_GAME`, `ROLL_DICE`, `ASSIGN_DICE`,
+    `NEXT_PHASE`, `REWARD_HP`, `REWARD_STAT`, `MOVE`, `ATTACK`) under `room.lock`,
+    broadcasting computed state deltas to all connected players.
+
+    Args:
+        websocket (WebSocket): Incoming FastAPI WebSocket connection.
+        room_id (str): Identifier of the target game room.
+        player_index (int): Zero-based player slot index (`0` or `1`).
+    """
     room_manager = websocket.app.state.room_manager
     room = room_manager.get_room(room_id)
 

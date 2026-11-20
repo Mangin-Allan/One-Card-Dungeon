@@ -1,3 +1,5 @@
+"""In-memory lifecycle manager for active GameRoom instances."""
+
 import uuid
 
 from ocd_api_websocket.realtime.GameRoom import GameRoom
@@ -5,12 +7,31 @@ from ocd_api_websocket.realtime.lobby_manager import Party
 
 
 class RoomManager:
-    """Gestionnaire central en mémoire de toutes les salles de jeu actives."""
+    """
+    Central in-memory registry managing creation, lookup, and removal of active `GameRoom` sessions.
+
+    Attributes:
+        rooms (dict[str, GameRoom]): Active game rooms indexed by `room_id`.
+    """
 
     def __init__(self) -> None:
+        """Initialize an empty dictionary of active game rooms."""
         self.rooms: dict[str, GameRoom] = {}
 
     def create_room(self, party: Party, room_id: str | None = None) -> GameRoom:
+        """
+        Instantiate and register a new `GameRoom` from a configured lobby `Party`.
+
+        Args:
+            party (Party): Lobby party containing players, mode, and game settings.
+            room_id (str | None): Optional explicit room ID; generates an 8-character UUID prefix if `None`.
+
+        Returns:
+            GameRoom: The newly created and registered game room.
+
+        Raises:
+            ValueError: If `room_id` is already registered or if `GameRoom` validation fails.
+        """
         rid = room_id or str(uuid.uuid4())[:8]
         if rid in self.rooms:
             raise ValueError(f"La salle '{rid}' existe déjà.")
@@ -20,10 +41,34 @@ class RoomManager:
         return room
 
     def get_room(self, room_id: str) -> GameRoom | None:
+        """
+        Retrieve an active game room by its identifier.
+
+        Args:
+            room_id (str): Unique identifier of the room.
+
+        Returns:
+            GameRoom | None: The matching `GameRoom` if found, otherwise `None`.
+        """
         return self.rooms.get(room_id)
 
     def list_rooms(self) -> list[GameRoom]:
+        """
+        Return a snapshot list of all currently active game rooms.
+
+        Returns:
+            list[GameRoom]: All registered `GameRoom` instances.
+        """
         return list(self.rooms.values())
 
     def remove_room(self, room_id: str) -> bool:
+        """
+        Remove a game room from the active registry.
+
+        Args:
+            room_id (str): Unique identifier of the room to remove.
+
+        Returns:
+            bool: `True` if the room existed and was removed, `False` otherwise.
+        """
         return self.rooms.pop(room_id, None) is not None

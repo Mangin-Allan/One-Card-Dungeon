@@ -1,3 +1,5 @@
+"""Lobby presence, cooperative invitations, and pre-game party configuration management."""
+
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
@@ -8,6 +10,7 @@ from ocd_lib.factory.PlayerFactory import PlayerFactory
 
 
 class DifficultyMode(str, Enum):
+    """Available map difficulty modes for a new game."""
     EASY = "EASY"
     MEDIUM = "MEDIUM"
     HARD = "HARD"
@@ -15,14 +18,21 @@ class DifficultyMode(str, Enum):
 
 
 class LaunchMode(str, Enum):
-    """Modes de lancement d'une partie depuis le salon."""
+    """Game launch modes selectable by the party leader from the lobby."""
     NEW_GAME = "newGame"
     LOAD = "load"
 
 
 @dataclass
 class PendingInvite:
-    """Représente une invitation en attente entre le chef (sender) et l'invité (receiver)."""
+    """
+    Represents a pending cooperative invitation sent from a party leader to another player.
+
+    Attributes:
+        invite_id (str): Short unique identifier for the invitation.
+        sender (str): Username of the player who sent the invitation.
+        receiver (str): Username of the invited player.
+    """
     invite_id: str
     sender: str
     receiver: str
@@ -30,7 +40,21 @@ class PendingInvite:
 
 @dataclass
 class Party:
-    """Représente l'équipe et sa configuration collaborative avant le lancement."""
+    """
+    Represents a player group (1 or 2 players) and its collaborative pre-game configuration.
+
+    Attributes:
+        party_id (str): Unique identifier of the party.
+        leader (str): Username of the party leader authorized to configure launch settings.
+        members (list[str]): Ordered list of member usernames (leader first).
+        launch_mode (LaunchMode): Whether the party will start a new game or load a save.
+        in_setup (bool): Whether the party has entered the game setup screen.
+        difficulty (DifficultyMode): Selected difficulty or custom map mode (`newGame`).
+        custom_map_data (dict[str, Any] | None): Parsed JSON map payload when difficulty is `PERSONALIZED`.
+        selected_classes (dict[str, str | None]): Mapping of member username to chosen character class.
+        save_id (str | None): Identifier of the save file to restore (`load` mode).
+        save_data (dict[str, Any] | None): Serialized game save dictionary (`load` mode).
+    """
     party_id: str
     leader: str
     members: list[str] = field(default_factory=list[str])
@@ -45,7 +69,12 @@ class Party:
     save_data: dict[str, Any] | None = None
 
     def can_start(self) -> bool:
-        """Vérifie si toutes les conditions sont réunies pour lancer la partie."""
+        """
+        Check whether all preconditions are satisfied to start the game.
+
+        Returns:
+            bool: `True` if classes/custom map (in `NEW_GAME`) or `save_data` (in `LOAD`) are ready.
+        """
         if self.launch_mode == LaunchMode.NEW_GAME:
             if self.difficulty == DifficultyMode.PERSONALIZED and not self.custom_map_data:
                 return False
@@ -53,7 +82,12 @@ class Party:
         return self.save_data is not None
 
     def to_dict(self) -> dict[str, Any]:
-        """Sérialise l'état de l'équipe pour synchronisation temps réel."""
+        """
+        Serialize the party state into a JSON-compatible dictionary for real-time lobby sync.
+
+        Returns:
+            dict[str, Any]: Public summary of the party configuration and readiness.
+        """
         return {
             "party_id": self.party_id,
             "leader": self.leader,
@@ -69,9 +103,17 @@ class Party:
 
 
 class LobbyManager:
-    """Gère les joueurs connectés au lobby, les invitations et les équipes (Party)."""
+    """
+    In-memory manager for connected lobby players, invitations, and cooperative parties.
 
+    Attributes:
+        online_players (dict[str, WebSocket]): Active lobby WebSockets indexed by username.
+        pending_invites (dict[str, PendingInvite]): Unanswered invitations indexed by `invite_id`.
+        parties (dict[str, Party]): Active parties indexed by `party_id`.
+        player_party (dict[str, str]): Mapping from player username to their current `party_id`.
+    """
     def __init__(self) -> None:
+        """Initialize empty registries for online players, invites, and parties."""
         self.online_players: dict[str, WebSocket] = {}
         self.pending_invites: dict[str, PendingInvite] = {}
         self.parties: dict[str, Party] = {}
@@ -79,7 +121,12 @@ class LobbyManager:
 
     @staticmethod
     def available_classes() -> list[str]:
-        """Récupère dynamiquement les classes jouables exposées par ocd_lib."""
+        """
+        Retrieve playable character class names dynamically registered in `ocd_lib`.
+
+        Returns:
+            list[str]: Available class identifiers excluding the abstract `PlayerBase`.
+        """
         return [
             cls_name for cls_name in PlayerFactory.available_types()
             if cls_name != "PlayerBase"
@@ -89,11 +136,30 @@ class LobbyManager:
     # 1. CONNEXION & PRÉSENCE
     # ---------------------------------------------------------
     async def connect(self, pseudo: str, websocket: WebSocket) -> Party:
+        """
+        Accept a player's WebSocket connection, register them online, and create a default solo party.
+
+        Args:
+            pseudo (str): Username of the connecting player.
+            websocket (WebSocket): Incoming FastAPI WebSocket connection.
+
+        Returns:
+            Party: Newly created solo party with `pseudo` as leader.
+        """
         await websocket.accept()
         self.online_players[pseudo] = websocket
         return self._ensure_solo_party(pseudo)
 
     def _ensure_solo_party(self, pseudo: str) -> Party:
+        """
+        Create and register a single-player party with a default character class.
+
+        Args:
+            pseudo (str): Username of the solo player.
+
+        Returns:
+            Party: The newly created solo `Party`.
+        """
         party_id = str(uuid.uuid4())[:8]
         classes = self.available_classes()
         default_class = classes[0] if classes else None
@@ -109,6 +175,14 @@ class LobbyManager:
         return party
 
     async def disconnect(self, pseudo: str) -> None:
+        """
+        Remove a disconnected player, expire their outgoing invites, and disband their party.
+
+        Any remaining partner is moved back into a fresh solo party and notified via WebSocket.
+
+        Args:
+            pseudo (str): Username of the player who disconnected.
+        """
         self.online_players.pop(pseudo, None)
 
         # Nettoie les invitations envoyées par le joueur déconnecté
@@ -134,15 +208,43 @@ class LobbyManager:
         self.player_party.pop(pseudo, None)
 
     def search_online(self, text: str, exclude: str | None = None) -> list[str]:
+        """
+        Search connected players whose usernames contain `text` (case-insensitive).
+
+        Args:
+            text (str): Substring filter to match against online usernames.
+            exclude (str | None): Optional username to omit from results (typically the requester).
+
+        Returns:
+            list[str]: Matching online usernames.
+        """
         return [
             p for p in self.online_players
             if text.lower() in p.lower() and p != exclude
         ]
 
     def get_party(self, party_id: str) -> Party | None:
+        """
+        Retrieve an active party by its unique ID.
+
+        Args:
+            party_id (str): Identifier of the party.
+
+        Returns:
+            Party | None: Matching `Party` if found, otherwise `None`.
+        """
         return self.parties.get(party_id)
 
     def get_party_by_player(self, pseudo: str) -> Party | None:
+        """
+        Retrieve the party currently containing the specified player.
+
+        Args:
+            pseudo (str): Player username.
+
+        Returns:
+            Party | None: The player's current `Party` if found, otherwise `None`.
+        """
         party_id = self.player_party.get(pseudo)
         return self.parties.get(party_id) if party_id else None
 
@@ -150,6 +252,19 @@ class LobbyManager:
     # 2. INVITATIONS COOP (JOUEUR 1 -> JOUEUR 2)
     # ---------------------------------------------------------
     async def send_invite(self, sender: str, receiver: str) -> PendingInvite:
+        """
+        Create and send a cooperative party invitation to an online player.
+
+        Args:
+            sender (str): Username of the inviting player.
+            receiver (str): Username of the target player.
+
+        Returns:
+            PendingInvite: The created invitation record.
+
+        Raises:
+            ValueError: With `"CANNOT_INVITE_SELF"`, `"PLAYER_OFFLINE"`, or `"PARTY_FULL"`.
+        """
         if receiver == sender:
             raise ValueError("CANNOT_INVITE_SELF")
 
@@ -173,6 +288,19 @@ class LobbyManager:
         return invite
 
     async def accept_invite(self, invite_id: str, receiver: str) -> Party:
+        """
+        Accept a pending invitation, merge `receiver` into `sender`'s party, and broadcast updates.
+
+        Args:
+            invite_id (str): Identifier of the invitation being accepted.
+            receiver (str): Username of the player accepting the invitation.
+
+        Returns:
+            Party: The updated two-player `Party`.
+
+        Raises:
+            ValueError: If the invitation is expired/invalid or the sender's party is already full.
+        """
         invite = self.pending_invites.pop(invite_id, None)
         if not invite or invite.receiver != receiver:
             raise ValueError("Invitation expirée ou invalide.")
@@ -200,6 +328,13 @@ class LobbyManager:
         return party
 
     async def decline_invite(self, invite_id: str, receiver: str) -> None:
+        """
+        Decline a pending invitation and notify the original sender if valid.
+
+        Args:
+            invite_id (str): Identifier of the invitation being declined.
+            receiver (str): Username of the player declining the invitation.
+        """
         invite = self.pending_invites.pop(invite_id, None)
         if invite and invite.receiver == receiver:
             await self.notify_player(invite.sender, {
@@ -218,6 +353,22 @@ class LobbyManager:
         save_id: str | None = None,
         save_data: dict[str, Any] | None = None,
     ) -> Party:
+        """
+        Configure whether the party will launch a new game or restore a saved game (leader only).
+
+        Args:
+            pseudo (str): Username of the player requesting the mode change (must be party leader).
+            launch_mode (LaunchMode | str): Target mode (`"newGame"` or `"load"`).
+            save_id (str | None): Optional save identifier when `launch_mode` is `LOAD`.
+            save_data (dict[str, Any] | None): Serialized save payload required when `launch_mode` is `LOAD`.
+
+        Returns:
+            Party: The updated `Party`.
+
+        Raises:
+            ValueError: If the player has no party, is not the leader, passes an invalid mode,
+                or provides missing/unauthorized save data.
+        """
         party = self.get_party_by_player(pseudo)
         if not party:
             raise ValueError("Aucune équipe active.")
@@ -256,6 +407,19 @@ class LobbyManager:
         return party
 
     async def select_class(self, pseudo: str, player_class: str) -> Party:
+        """
+        Update a party member's selected character class in `NEW_GAME` mode and broadcast to the party.
+
+        Args:
+            pseudo (str): Username of the player selecting their class.
+            player_class (str): Name of a valid playable class from `available_classes()`.
+
+        Returns:
+            Party: The updated `Party`.
+
+        Raises:
+            ValueError: If the player has no party, the party is in `LOAD` mode, or the class is invalid.
+        """
         party = self.get_party_by_player(pseudo)
         if not party:
             raise ValueError("Aucune équipe active.")
@@ -276,6 +440,21 @@ class LobbyManager:
         difficulty: DifficultyMode | str,
         custom_map_data: dict[str, Any] | None = None,
     ) -> Party:
+        """
+        Set the game difficulty (or custom map JSON) in `NEW_GAME` mode and broadcast to the party.
+
+        Args:
+            pseudo (str): Username of the player updating the difficulty.
+            difficulty (DifficultyMode | str): Difficulty level or `"PERSONALIZED"`.
+            custom_map_data (dict[str, Any] | None): Custom grid data required when difficulty is `PERSONALIZED`.
+
+        Returns:
+            Party: The updated `Party`.
+
+        Raises:
+            ValueError: If the player has no party, the party is in `LOAD` mode, the difficulty is invalid,
+                or `PERSONALIZED` is selected without `custom_map_data`.
+        """
         party = self.get_party_by_player(pseudo)
         if not party:
             raise ValueError("Aucune équipe active.")
@@ -299,11 +478,24 @@ class LobbyManager:
     # 4. OUTILS DE DIFFUSION
     # ---------------------------------------------------------
     async def broadcast_party(self, party: Party) -> None:
+        """
+        Send a `PARTY_UPDATED` event containing the serialized party state to every member.
+
+        Args:
+            party (Party): Target party whose members should receive the update.
+        """
         payload: dict[str, Any] = {"type": "PARTY_UPDATED", "party": party.to_dict()}
         for member in party.members:
             await self.notify_player(member, payload)
 
     async def notify_player(self, pseudo: str, payload: dict[str, Any]) -> None:
+        """
+        Send a JSON message to a specific online player if their WebSocket is connected.
+
+        Args:
+            pseudo (str): Target player username.
+            payload (dict[str, Any]): JSON-serializable message to send.
+        """
         ws = self.online_players.get(pseudo)
         if ws:
             await ws.send_json(payload)

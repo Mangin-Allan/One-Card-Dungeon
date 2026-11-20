@@ -1,3 +1,5 @@
+"""Server-side game room managing an active solo or multiplayer session and its WebSockets."""
+
 import asyncio
 import json
 import os
@@ -19,9 +21,40 @@ DIFFICULTY_FILE_MAP: dict[DifficultyMode, str] = {
 
 
 class GameRoom:
-    """Représente une partie multijoueur (ou solo) active hébergée sur le serveur."""
+    """
+    Represents an active solo or cooperative multiplayer game session hosted on the server.
+
+    Encapsulates the authoritative `ocd_lib` `GameManager` instance, turn synchronization
+    trackers, and connected player WebSockets protected by an asynchronous lock[cite: 25].
+
+    Attributes:
+        room_id (str): Unique identifier of the game room[cite: 25].
+        launch_mode (LaunchMode): Whether the room was started as a new game or loaded from a save[cite: 25].
+        difficulty (DifficultyMode): Selected difficulty or custom map mode[cite: 25].
+        player_pseudos (list[str]): Ordered player usernames matching their slot indices (`0`, `1`)[cite: 25].
+        player_classes (list[str]): Ordered character class names corresponding to each player slot[cite: 25].
+        serializer (StateSerializer): Snapshot and delta state serializer for network broadcasts[cite: 25].
+        game_manager (GameManager): Authoritative domain game engine instance[cite: 25].
+        sockets (dict[int, WebSocket]): Active WebSocket connections indexed by `player_index`[cite: 25].
+        lock (asyncio.Lock): Mutual exclusion lock serializing state mutations and broadcasts[cite: 25].
+        active_player_index (int): Index of the player currently allowed to act in `StatePlayer`[cite: 25].
+        rolled_players (set[int]): Indices of players who have rolled their dice this turn[cite: 25].
+        assigned_players (set[int]): Indices of players who have assigned their dice this turn[cite: 25].
+        rewarded_players (set[int]): Indices of players who have claimed end-of-level rewards[cite: 25].
+    """
 
     def __init__(self, room_id: str, party: Party) -> None:
+        """
+        Initialize a new `GameRoom` from a configured lobby `Party`[cite: 25].
+
+        Args:
+            room_id (str): Unique identifier assigned to the room[cite: 25].
+            party (Party): Lobby party containing members, mode, difficulty, and classes or save data[cite: 25].
+
+        Raises:
+            ValueError: If required classes, custom map data, or save data are invalid or missing[cite: 25].
+            RuntimeError: If loading a saved game fails to initialize the current map[cite: 25].
+        """
         self.room_id = room_id
         self.launch_mode = party.launch_mode
         self.difficulty = party.difficulty
@@ -45,7 +78,16 @@ class GameRoom:
 
 
     def _init_new_game(self, party: Party) -> None:
-        """Initialise une nouvelle partie via GameManager.new_game(map_path, players)."""
+        """
+        Instantiate a fresh `GameManager` using the party's chosen classes and map difficulty[cite: 25].
+
+        Args:
+            party (Party): Lobby party configured with `LaunchMode.NEW_GAME`[cite: 25].
+
+        Raises:
+            ValueError: If a member has not selected a class or if `PERSONALIZED` difficulty
+                lacks `custom_map_data`[cite: 25].
+        """
         ordered_classes: list[str] = []
         for member in party.members:
             chosen = party.selected_classes.get(member)
@@ -74,7 +116,17 @@ class GameRoom:
             self.game_manager = GameManager.new_game(map_path=map_path, players=players)
 
     def _init_from_save(self, party: Party) -> None:
-        """Charge une partie sauvegardée via GameManager.from_save(save_json)."""
+        """
+        Restore a `GameManager` in memory from the serialized save payload stored in `party`[cite: 25].
+
+        Args:
+            party (Party): Lobby party configured with `LaunchMode.LOAD` and `save_data`[cite: 25].
+
+        Raises:
+            ValueError: If `save_data` is missing, the party leader was not part of the save,
+                or the current party size does not match the saved player count[cite: 25].
+            RuntimeError: If the restored board does not contain an active `current_map`[cite: 25].
+        """
         if not party.save_data:
             raise ValueError("Les données de sauvegarde sont manquantes.")
 
@@ -109,6 +161,15 @@ class GameRoom:
 
     @staticmethod
     def _write_temp_json(data: dict[str, Any]) -> str:
+        """
+        Serialize a dictionary into a temporary UTF-8 JSON file on disk[cite: 25].
+
+        Args:
+            data (dict[str, Any]): JSON-serializable map data[cite: 25].
+
+        Returns:
+            str: Absolute filesystem path to the created temporary file[cite: 25].
+        """
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".json", delete=False, encoding="utf-8"
         ) as tmp:
@@ -117,17 +178,39 @@ class GameRoom:
 
     @staticmethod
     def _cleanup_temp_file(path: str) -> None:
+        """
+        Delete a temporary file if it exists on disk[cite: 25].
+
+        Args:
+            path (str): Filesystem path to remove[cite: 25].
+        """
         if os.path.exists(path):
             os.remove(path)
 
     def get_player_index_by_pseudo(self, pseudo: str) -> int | None:
+        """
+        Look up the slot index (`0` or `1`) associated with a player's username[cite: 25].
+
+        Args:
+            pseudo (str): Username to search for[cite: 25].
+
+        Returns:
+            int | None: Zero-based player index if found, otherwise `None`[cite: 25].
+        """
         try:
             return self.player_pseudos.index(pseudo)
         except ValueError:
             return None
 
     async def broadcast(self, payload: dict[str, Any]) -> None:
-        """Diffuse un message JSON à tous les joueurs connectés à cette salle."""
+        """
+        Send a JSON payload to all players currently connected to this room[cite: 25].
+
+        Disconnected or broken sockets are automatically pruned from `self.sockets`[cite: 25].
+
+        Args:
+            payload (dict[str, Any]): JSON-serializable message to broadcast[cite: 25].
+        """
         disconnected: list[int] = []
         for idx, ws in self.sockets.items():
             try:
@@ -139,7 +222,13 @@ class GameRoom:
             self.sockets.pop(idx, None)
 
     async def send_to_player(self, player_index: int, payload: dict[str, Any]) -> None:
-        """Envoie un message ciblé à un seul joueur (ex: erreur métier IActionError)."""
+        """
+        Send a JSON payload to a single connected player (e.g., an action error)[cite: 25].
+
+        Args:
+            player_index (int): Target player slot index[cite: 25].
+            payload (dict[str, Any]): JSON-serializable message to send[cite: 25].
+        """
         ws = self.sockets.get(player_index)
         if ws:
             await ws.send_json(payload)
