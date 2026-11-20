@@ -294,6 +294,53 @@ def test_a_failed_save_keeps_the_game_unsaved(save_service: FakeSaveService) -> 
     assert gm.save_id is None
 
 
+def build_player_2_game_manager() -> FakeGameManagerService:
+    """A multiplayer game seen by player 2."""
+    current_map = build_sample_map()
+    current_map.players.append(PlayerFactory.create_default("PlayerBase"))
+    gm = build_game_manager(current_map)
+    gm.index = 1
+    return gm
+
+
+def test_player_2_has_no_settings_and_does_not_save_a_multiplayer_game(save_service: FakeSaveService) -> None:
+    gm = build_player_2_game_manager()
+    vm = GameViewModel(gm)
+
+    assert vm.shows_settings is False
+    assert vm.can_save is False
+    assert vm.save_game() is False
+    assert save_service.saves == {}
+    assert gm.serialise_calls == 0
+
+
+def test_player_2_can_not_open_the_pause_menu() -> None:
+    navigation = Mock()
+
+    GameViewModel(build_player_2_game_manager(), navigation_manager=navigation).open_pause_menu(Mock())
+
+    navigation.goto.assert_not_called()
+
+
+def test_player_1_has_the_settings() -> None:
+    assert GameViewModel(build_game_manager()).shows_settings is True
+
+
+def test_a_game_left_by_the_other_player_goes_back_to_the_main_menu() -> None:
+    from ocd_app.views.HomeView import HomeView
+
+    gm = build_game_manager()
+    navigation = Mock()
+    vm = GameViewModel(gm, navigation_manager=navigation)
+    assert vm.leave_if_ended() is False
+
+    gm.ended = True
+
+    assert vm.leave_if_ended() is True
+    assert gm.left is True
+    navigation.goto.assert_called_once_with(HomeView)
+
+
 # --- sounds ---------------------------------------------------------------------
 
 

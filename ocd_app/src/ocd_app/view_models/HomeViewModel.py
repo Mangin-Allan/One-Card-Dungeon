@@ -54,6 +54,8 @@ class HomeViewModel:
             The action of each menu item.
         activate_button(self, index: int) -> HomeAction:
             Run the action of a menu item by its index.
+        join_loaded_game(self) -> bool:
+            The guest joins the game the leader has loaded.
     """
 
     def __init__(
@@ -126,21 +128,34 @@ class HomeViewModel:
         return HomeAction.NEW_GAME
 
     def load_game(self) -> HomeAction:
-        """Request the Load Game screen."""
+        """Request the Load Game screen: the leader only, the guest waits in the main menu."""
         if self.is_guest_in_party:
             self.message = "ONLY PARTY LEADER CAN LOAD A GAME"
             return HomeAction.NONE
-
-        if self.session.player and self.session.partner:
-            from ocd_app.shared.IPartyService import IPartyService
-            service = IPartyService.instance()
-            if hasattr(service, "set_launch_mode"):
-                service.set_launch_mode("load")
 
         if self.navigation_manager is not None:
             from ocd_app.views.LoadGameView import LoadGameView
             self.navigation_manager.goto(LoadGameView)
         return HomeAction.NONE
+
+    def join_loaded_game(self) -> bool:
+        """
+        The guest joins the game the leader has loaded (the guest stays in the main menu meanwhile).
+
+        Returns:
+            bool: True if the game is opened.
+        """
+        if self.navigation_manager is None or not self.session.partner:
+            return False
+        from ocd_app.shared.IPartyService import IPartyService
+        from ocd_app.view_models.RemoteGameLauncher import RemoteGameLauncher
+
+        service = IPartyService.instance()
+        ready = service.game_ready_event
+        if not ready or not ready.get("save_data"):
+            return False
+        service.game_ready_event = None
+        return RemoteGameLauncher.open_saved_game(self.navigation_manager, ready)
 
     def leaderboard(self) -> HomeAction:
         """Navigate to the Leaderboard screen."""

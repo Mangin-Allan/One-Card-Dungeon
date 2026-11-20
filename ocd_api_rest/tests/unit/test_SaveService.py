@@ -74,6 +74,7 @@ def test_get_returns_save_with_file_data(
     service: SaveService,
     save_repository: MagicMock,
     file_repository: MagicMock,
+    user_repository: MagicMock,
 ) -> None:
     save = Save(id=7, name="Boss", path="7-Boss", id_player_1=1, id_player_2=2)
     save_repository.get = AsyncMock(return_value=save)
@@ -89,6 +90,7 @@ def test_get_returns_save_with_file_data(
         "name": "Boss",
         "id_player_1": 1,
         "id_player_2": 2,
+        "players": ["alice", "bob"],
         "data": '{"level": 3}',
     }
     file_repository.get.assert_awaited_once_with("7-Boss")
@@ -127,6 +129,7 @@ def test_get_all_maps_saves_without_loading_files(
     service: SaveService,
     save_repository: MagicMock,
     file_repository: MagicMock,
+    user_repository: MagicMock,
 ) -> None:
     filters = FilterOption(page=1, count=10)
     save_repository.getAll = AsyncMock(
@@ -146,18 +149,42 @@ def test_get_all_maps_saves_without_loading_files(
         "page": 1,
         "total_page": 1,
         "data": [
-            {"id": 7, "name": "Boss", "id_player_1": 1, "id_player_2": 2, "data": None},
+            {"id": 7, "name": "Boss", "id_player_1": 1, "id_player_2": 2, "players": ["alice", "bob"], "data": None},
             {
                 "id": 8,
                 "name": "Minion",
                 "id_player_1": None,
                 "id_player_2": None,
+                "players": [],
                 "data": None,
             },
         ],
     }
     save_repository.getAll.assert_awaited_once_with(filters)
     file_repository.get.assert_not_called()
+
+
+def test_get_all_looks_up_each_player_once(
+    service: SaveService,
+    save_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    save_repository.getAll = AsyncMock(
+        return_value=ResponcePage(
+            page=1,
+            total_page=1,
+            data=[
+                Save(id=7, name="a", path="p7", id_player_1=1, id_player_2=2),
+                Save(id=8, name="b", path="p8", id_player_1=1, id_player_2=2),
+                Save(id=9, name="c", path="p9", id_player_1=1),
+            ],
+        )
+    )
+
+    result = run(service.getAll(FilterOption(page=1, count=10)))
+
+    assert [save.players for save in result.data] == [["alice", "bob"], ["alice", "bob"], ["alice"]]
+    assert user_repository.get.await_count == 2
 
 
 def test_get_all_rejects_save_without_id(
@@ -204,6 +231,7 @@ def test_create_persists_save_then_file_then_save_path(
         "name": "Boss",
         "id_player_1": 1,
         "id_player_2": 2,
+        "players": ["alice", "bob"],
         "data": None,
     }
     save_repository.create.assert_awaited_once()

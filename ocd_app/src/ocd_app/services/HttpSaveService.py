@@ -1,6 +1,7 @@
 """Keep the saved games of the logged player in the REST API."""
 
 from datetime import datetime
+from typing import cast
 from urllib.parse import quote
 
 from ocd_app.services.ApiClient import ApiClient
@@ -14,7 +15,8 @@ class HttpSaveService(ISaveService):
     The saves kept by the API under /saves, sent with the token of the session.
 
     The API takes player 1 from the token; player 2 is the partner of the session,
-    whose id is asked to GET /players/?username=.
+    whose id is asked to GET /players/?username=. The list only shows the saves of the
+    current party: alone, the solo saves; with bob, the saves with bob (filtered in SQL by the API).
 
     Attributes:
         session (Session): Who is logged in, with the token and the partner.
@@ -42,9 +44,15 @@ class HttpSaveService(ISaveService):
         Returns:
             list[SaveSummary]: The saves; empty if the API can't be reached.
         """
-        status, body = self.client.request(
-            "POST", "/saves/search", {"order": {"saved_at": "DEC"}, "count": self.MAX_SAVES}, self.session.token
-        )
+        try:
+            partner_id = self._partner_id()
+        except LookupError:
+            return []
+        # Solo: no player 2 (None, "IS NULL" in SQL). Party: player 2 is the partner.
+        # The API already keeps the saves of the logged player only.
+        player2 = {"field": "id_player_2", "value": None if partner_id is None else str(partner_id)}
+        search = {"filters": player2, "order": {"saved_at": "DEC"}, "count": self.MAX_SAVES}
+        status, body = self.client.request("POST", "/saves/search", search, self.session.token)
         if status != 200:
             return []
         saves: list[dict[str, object]] = body["data"]
@@ -53,6 +61,7 @@ class HttpSaveService(ISaveService):
                 id=int(str(save["id"])),
                 name=str(save["name"]),
                 saved_at=datetime.fromisoformat(str(save["saved_at"])),
+                players=tuple(str(player) for player in cast(list[object], save.get("players") or [])),
             )
             for save in saves
         ]
@@ -85,14 +94,10 @@ class HttpSaveService(ISaveService):
             int | None: The identifier of the save, or None if it failed (API unreachable,
                 partner unknown...).
         """
-        partner_id: int | None = None
-        if self.session.partner is not None:
-            status, body = self.client.request(
-                "GET", f"/players/?username={quote(self.session.partner)}", token=self.session.token
-            )
-            if status != 200:
-                return None
-            partner_id = int(body["id"])
+        try:
+            partner_id = self._partner_id()
+        except LookupError:
+            return None
 
         save: dict[str, str | int | None] = {"name": name, "id_player_2": partner_id, "data": data}
         if save_id is None:
@@ -101,6 +106,25 @@ class HttpSaveService(ISaveService):
             status, body = self.client.request("PUT", f"/saves/{save_id}", save, self.session.token)
         if status != 200:
             return None
+        return int(body["id"])
+
+    def _partner_id(self) -> int | None:
+        """
+        The id of the partner of the session in the API.
+
+        Returns:
+            int | None: The id, or None when playing alone.
+
+        Raises:
+            LookupError: If the partner can't be found (unknown, or API unreachable).
+        """
+        if self.session.partner is None:
+            return None
+        status, body = self.client.request(
+            "GET", f"/players/?username={quote(self.session.partner)}", token=self.session.token
+        )
+        if status != 200:
+            raise LookupError(self.session.partner)
         return int(body["id"])
 
     def delete(self, save_id: int) -> bool:

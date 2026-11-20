@@ -150,7 +150,12 @@ async def create_room(payload: CreateRoomRequest, request: Request, _subject: st
             "room_id": room.room_id,
             "player_index": idx,
             "ws_url": f"/ws/game/{room.room_id}/{idx}",
+            # Partie chargée : les joueurs construisent leur plateau depuis la même sauvegarde.
+            "save_data": party.save_data if party.launch_mode == LaunchMode.LOAD else None,
         })
+    # La configuration est finie : au retour au menu, l'invité ne doit pas y être renvoyé.
+    party.in_setup = False
+    await lobby_manager.broadcast_party(party)
 
     return _build_room_response(room, request)
 

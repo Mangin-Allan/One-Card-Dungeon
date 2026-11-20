@@ -12,9 +12,11 @@ class FakeSaveService(ISaveService):
         saves (dict[int, tuple[SaveSummary, str]]): Every save with its JSON, by id.
         deleted (list[int]): The ids given to delete, in order.
         fail (bool): When True, every call fails like an unreachable API.
+        players (tuple[str, ...]): The players given to the next saves.
     """
 
     def __init__(self) -> None:
+        self.players: tuple[str, ...] = ("testplayer",)
         self.saves: dict[int, tuple[SaveSummary, str]] = {}
         self.deleted: list[int] = []
         self.fail = False
@@ -44,7 +46,7 @@ class FakeSaveService(ISaveService):
             save_id = self._next_id
             self._next_id += 1
         self._clock += timedelta(minutes=1)
-        self.saves[save_id] = (SaveSummary(save_id, name, self._clock), data)
+        self.saves[save_id] = (SaveSummary(save_id, name, self._clock, self.players), data)
         return save_id
 
     def delete(self, save_id: int) -> bool:

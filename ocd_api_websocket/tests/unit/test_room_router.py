@@ -23,6 +23,7 @@ def _create_test_app() -> tuple[FastAPI, MagicMock, MagicMock]:
     app.include_router(rooms_router)
     lobby_manager = MagicMock()
     lobby_manager.notify_player = AsyncMock()
+    lobby_manager.broadcast_party = AsyncMock()
     room_manager = MagicMock()
     app.state.lobby_manager = lobby_manager
     app.state.room_manager = room_manager
@@ -45,7 +46,7 @@ class TestRoomsRouter:
     def test_create_room_nominal_coop(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")
         app, lobby_mgr, room_mgr = _create_test_app()
-        party = Party(party_id="p1", leader="Alice", members=["Alice", "Bob"])
+        party = Party(party_id="p1", leader="Alice", members=["Alice", "Bob"], in_setup=True)
         lobby_mgr.get_party.return_value = party
 
         fake_room = SimpleNamespace(
@@ -76,6 +77,36 @@ class TestRoomsRouter:
         assert body["slots"][1]["connected"] is False
         assert body["slots"][0]["ws_url"].endswith("/ws/game/r42/0")
         assert lobby_mgr.notify_player.await_count == 2
+        assert party.in_setup is False
+        lobby_mgr.broadcast_party.assert_awaited_once_with(party)
+
+    def test_a_loaded_game_sends_its_save_to_the_players(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")
+        app, lobby_mgr, room_mgr = _create_test_app()
+        save = {"players": [{"name": "Witch"}, {"name": "Barbarian"}]}
+        party = Party(
+            party_id="p1", leader="Alice", members=["Alice", "Bob"], launch_mode=LaunchMode.LOAD, save_data=save
+        )
+        lobby_mgr.get_party.return_value = party
+        room_mgr.create_room.return_value = SimpleNamespace(
+            room_id="r42",
+            launch_mode=LaunchMode.LOAD,
+            difficulty=DifficultyMode.MEDIUM,
+            player_pseudos=["Alice", "Bob"],
+            player_classes=["Witch", "Barbarian"],
+            sids={},
+            game_manager=SimpleNamespace(state=type("StateRollDice", (), {})()),
+        )
+
+        res = TestClient(app).post(
+            "/api/rooms/",
+            json={"party_id": "p1", "requester_pseudo": "Alice"},
+            headers={"Authorization": f"Bearer {_make_token('Alice')}"},
+        )
+
+        assert res.status_code == 201
+        sent = [call.args[1] for call in lobby_mgr.notify_player.await_args_list]
+        assert [message["save_data"] for message in sent] == [save, save]
 
     def test_create_room_errors(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")

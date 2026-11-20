@@ -47,3 +47,41 @@ def test_exit_goes_to_the_main_menu_without_saving() -> None:
 
     on_save.assert_not_called()
     navigation.goto.assert_called_once_with(HomeView)
+
+
+def test_exit_leaves_the_game() -> None:
+    on_exit = MagicMock()
+    view_model = PauseMenuViewModel(MagicMock(), MagicMock(), MagicMock(), on_exit=on_exit)
+
+    view_model.exit()
+
+    on_exit.assert_called_once_with()
+
+
+def test_save_and_exit_saves_before_leaving_the_game() -> None:
+    calls: list[str] = []
+    view_model = PauseMenuViewModel(
+        MagicMock(), lambda: calls.append("save"), MagicMock(), on_exit=lambda: calls.append("leave")
+    )
+
+    view_model.save_and_exit()
+
+    assert calls == ["save", "leave"]
+
+
+def test_a_game_left_by_the_other_player_goes_back_to_the_main_menu() -> None:
+    navigation, on_exit = MagicMock(), MagicMock()
+    view_model = PauseMenuViewModel(navigation, MagicMock(), MagicMock(), on_exit=on_exit, has_ended=lambda: True)
+
+    view_model.resume()
+
+    navigation.goto.assert_called_once_with(HomeView)
+    on_exit.assert_called_once_with()
+
+
+def test_a_game_still_played_is_not_left() -> None:
+    navigation = MagicMock()
+    view_model = PauseMenuViewModel(navigation, MagicMock(), MagicMock())
+
+    assert view_model.leave_if_ended() is False
+    navigation.goto.assert_not_called()

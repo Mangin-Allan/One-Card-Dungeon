@@ -1,11 +1,15 @@
+import json
 from pathlib import Path
 from unittest.mock import Mock
 
 import ocd_app.view_models.LoadGameViewModel as load_game_module
 import pytest
+from fakes.FakeLobbyService import FakeLobbyService
 from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.SaveSummary import SaveSummary
+from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.LoadGameViewModel import (
     LoadGameAction,
     LoadGameViewModel,
@@ -13,6 +17,10 @@ from ocd_app.view_models.LoadGameViewModel import (
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 
 GRID_PATH = Path(__file__).resolve().parents[4] / "ocd_lib" / "tests" / "unit" / "loader" / "grid.json"
+TWO_PLAYER_MAP = (
+    Path(__file__).resolve().parents[4]
+    / "ocd_lib" / "src" / "ocd_lib" / "loaders" / "difficultyLevel" / "twoPlayer" / "DifficultyMapEasy.json"
+)
 
 
 def make_saves(service: FakeSaveService, count: int) -> list[SaveSummary]:
@@ -212,3 +220,114 @@ def test_a_save_already_gone_is_still_removed_from_the_list(save_service: FakeSa
     view_model.confirm_delete()
 
     assert view_model.saved_files == []
+
+
+# --- loading a game with the party -----------------------------------------------
+
+
+@pytest.fixture
+def lobby(monkeypatch: pytest.MonkeyPatch) -> FakeLobbyService:
+    """testplayer leads a party with bob."""
+    IAuthService.instance().session.partner = "bob"
+    service = FakeLobbyService("testplayer", "bob")
+    monkeypatch.setattr(IPartyService, "_instance", service)
+    return service
+
+
+@pytest.fixture
+def launcher(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Joins the game of the game server, replaced so no server is needed."""
+    launcher = Mock()
+    monkeypatch.setattr(load_game_module, "RemoteGameLauncher", launcher)
+    return launcher
+
+
+def party_save(service: FakeSaveService) -> SaveSummary:
+    game = LibGameManagerService.new_game(
+        str(TWO_PLAYER_MAP),
+        [PlayerFactory.create_default("PlayerBase"), PlayerFactory.create_default("PlayerBase")],
+        "room_1",
+    )
+    service.players = ("testplayer", "bob")
+    return service.add("room_1", game.serialise())
+
+
+def ready_event(save_data: object) -> dict[str, object]:
+    return {"type": "GAME_READY", "room_id": "r2", "player_index": 0, "save_data": save_data}
+
+
+def test_the_leader_sends_the_save_to_the_game_server(save_service: FakeSaveService, lobby: FakeLobbyService) -> None:
+    save = party_save(save_service)
+    view_model = make_view_model(save_service)
+
+    assert view_model.load_party(save) is LoadGameAction.WAITING
+
+    ((mode, save_id, data),) = lobby.launch_modes
+    assert (mode, save_id) == ("load", str(save.id))
+    assert data == json.loads(save_service.saves[save.id][1])
+    view_model.navigation_manager.goto.assert_not_called()
+
+
+def test_the_game_is_launched_once_the_game_server_has_the_save(
+    save_service: FakeSaveService, lobby: FakeLobbyService
+) -> None:
+    save = party_save(save_service)
+    view_model = make_view_model(save_service)
+    view_model.load_party(save)
+    assert view_model.update() is False
+    assert lobby.launched == 0
+
+    lobby.party.update(save_id=str(save.id), can_start=True)
+    view_model.update()
+    view_model.update()
+
+    assert lobby.launched == 1
+
+
+def test_the_leader_joins_the_loaded_game_and_keeps_its_save(
+    save_service: FakeSaveService, lobby: FakeLobbyService, launcher: Mock
+) -> None:
+    save = party_save(save_service)
+    view_model = make_view_model(save_service)
+    view_model.load_party(save)
+    lobby.party.update(save_id=str(save.id), can_start=True)
+    view_model.update()
+    event = ready_event({"level": 0})
+    lobby.game_ready_event = event
+
+    assert view_model.update() is True
+
+    launcher.open_saved_game.assert_called_once_with(view_model.navigation_manager, event, save.id)
+    assert lobby.game_ready_event is None
+
+
+def test_an_unreadable_game_of_the_game_server_is_told(
+    save_service: FakeSaveService, lobby: FakeLobbyService, launcher: Mock
+) -> None:
+    launcher.open_saved_game.return_value = False
+    view_model = make_view_model(save_service)
+    lobby.game_ready_event = ready_event(None)
+
+    assert view_model.update() is True
+    assert view_model.message == "THIS SAVE CAN'T BE READ"
+
+
+def test_a_save_of_another_party_is_refused(save_service: FakeSaveService, lobby: FakeLobbyService) -> None:
+    save_service.players = ("testplayer", "carol")
+    save = save_service.add("room_1")
+    view_model = make_view_model(save_service)
+
+    assert view_model.load_party(save) is LoadGameAction.REFUSED
+    assert view_model.message == "NOT A SAVE WITH BOB"
+    assert lobby.launch_modes == []
+
+
+def test_a_refused_launch_is_told_to_the_party(save_service: FakeSaveService, lobby: FakeLobbyService) -> None:
+    save = party_save(save_service)
+    view_model = make_view_model(save_service)
+    view_model.load_party(save)
+    lobby.refuse_launch = True
+    lobby.party.update(save_id=str(save.id), can_start=True)
+
+    assert view_model.update() is True
+    assert view_model.message == "THE GAME SERVER REFUSED THE SAVE"

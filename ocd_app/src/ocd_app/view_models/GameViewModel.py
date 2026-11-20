@@ -76,10 +76,14 @@ class GameViewModel:
             Apply a reward of the end of level.
         is_state_active(self, state_type: type[AbcState]) -> bool:
             Whether the game is in a state.
+        shows_settings (property) -> bool:
+            Whether the screen has the settings button (not for player 2 in multiplayer).
         can_save (property) -> bool:
-            Whether the game can be saved now.
+            Whether the pause menu can be opened and the game saved now.
         save_game(self) -> bool:
             Save the game in the API.
+        leave_if_ended(self) -> bool:
+            Go back to the main menu if the other player has left the game.
         roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
             The actions of the turn, in their order.
         can_use_skill (property) -> bool, use_skill(self) -> bool:
@@ -111,6 +115,7 @@ class GameViewModel:
             ValueError: If the game has no current map, or the map has no monster or no player.
         """
         self.game_manager = game_manager
+        game_manager.consume_dirty()  # multiplayer: the states received meanwhile (in the pause menu)
         self.navigation_manager = navigation_manager
         self.save_service = ISaveService.instance() if save_service is None else save_service
         self.audio = AudioManager.instance() if audio is None else audio
@@ -267,10 +272,13 @@ class GameViewModel:
         from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
         from ocd_app.views.PauseMenuView import PauseMenuView
 
+        game_manager = self.game_manager
         pause_menu = PauseMenuViewModel(
             self.navigation_manager,
             on_save=self.save_game,
             resume_view=resume_view,
+            on_exit=game_manager.leave,
+            has_ended=lambda: game_manager.has_ended,
         )
         self.navigation_manager.goto(
             lambda screen, manager: PauseMenuView(screen, manager, pause_menu)
@@ -454,9 +462,30 @@ class GameViewModel:
         return isinstance(self.game_manager.state(), state_type)
 
     @property
+    def shows_settings(self) -> bool:
+        """Only player 1 (who launched the game) pauses and saves it: a game has a single save."""
+        return self.player_index == 0
+
+    @property
     def can_save(self) -> bool:
-        """The game is saved between two turns only, before the dice are rolled."""
-        return self.is_state_active(StateRollDice)
+        """The game is paused and saved between two turns only, before the dice are rolled,
+        by player 1 only in multiplayer."""
+        return self.shows_settings and self.is_state_active(StateRollDice)
+
+    def leave_if_ended(self) -> bool:
+        """
+        Go back to the main menu if the other player has left the game (multiplayer).
+
+        Returns:
+            bool: True if the game is over and the main menu is opened.
+        """
+        if not self.game_manager.has_ended or self.navigation_manager is None:
+            return False
+        from ocd_app.views.HomeView import HomeView
+
+        self.game_manager.leave()
+        self.navigation_manager.goto(HomeView)
+        return True
 
     def save_game(self) -> bool:
         """

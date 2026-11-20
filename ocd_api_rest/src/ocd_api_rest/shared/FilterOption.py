@@ -12,12 +12,13 @@ class FilterCondition(BaseModel):
 
     Attributes:
         field (str): Name of a field authorized by the concrete repository.
-        value (str): Value used for the equality comparison. Integer fields are
+        value (str | None): Value used for the equality comparison. Integer fields are
             converted by the concrete repository before the SQL query is built.
+            ``None`` matches an empty field (``IS NULL``), e.g. a save without player 2.
     """
 
     field: str
-    value: str
+    value: str | None
 
 
 class FilterGroup(BaseModel):

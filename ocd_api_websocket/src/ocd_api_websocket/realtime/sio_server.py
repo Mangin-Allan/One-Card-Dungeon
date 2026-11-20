@@ -171,7 +171,10 @@ def register_sio_handlers(app_state: Any) -> None:
             player_index = int(session["player_index"])
             room = room_manager.get_room(room_id)
             if room and room.sids.get(player_index) == sid:
+                # Un joueur qui quitte termine la partie pour tout le monde : l'autre est renvoyé au menu.
                 room.sids.pop(player_index, None)
+                room_manager.remove_room(room_id)
+                await room.broadcast({"type": "GAME_ENDED", "pseudo": room.player_pseudos[player_index]})
 
     async def on_client_message(sid: str, data: dict[str, Any]) -> None:
         session = await sio.get_session(sid)
@@ -306,13 +309,18 @@ async def _handle_game_message(
 
     async with room.lock:
         try:
-            # 1. Sauvegarde
+            # 1. Sauvegarde : seul le joueur 1 (le chef, qui a lancé la partie) sauvegarde,
+            # au même format qu'en solo ; l'API connaît déjà les joueurs de la sauvegarde.
             if action_type == "SAVE_GAME":
-                save_dict = json.loads(gm.serialise())
-                save_dict["player_pseudos"] = room.player_pseudos
+                if player_index != 0:
+                    await emit_to_sid(sid, {
+                        "type": "ERROR",
+                        "message": "Seul le joueur 1 peut sauvegarder la partie.",
+                    })
+                    return
                 await emit_to_sid(sid, {
                     "type": "GAME_SAVED",
-                    "save_data": save_dict,
+                    "save_data": json.loads(gm.serialise()),
                 })
                 return
 

@@ -95,3 +95,12 @@ class IGameManagerService(ABC):
     def set_on_state_updated(self, callback: Callable[[], None] | None) -> None:
         """Enregistre un callback déclenché lorsqu'une mise à jour réseau est reçue."""
         return
+
+    @property
+    def has_ended(self) -> bool:
+        """True once the other player has left the game (multiplayer): the game can't go on."""
+        return False
+
+    def leave(self) -> None:
+        """Leave the game; in multiplayer, the other player is sent back to the menu."""
+        return

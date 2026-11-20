@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from ctypes import ArgumentError
 from enum import Enum
+from typing import Any, cast
 
+import httpx
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.SaveSummary import SaveSummary
+from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.shared.ISaveService import ISaveService
+from ocd_app.view_models.RemoteGameLauncher import RemoteGameLauncher
 from ocd_app.views.GameView import GameView
 
 
@@ -18,6 +24,8 @@ class LoadGameAction(Enum):
     NONE = "none"
     BACK = "back"
     INVALID_SAVE = "invalid_save"
+    REFUSED = "refused"
+    WAITING = "waiting"
 
 
 class LoadGameViewModel:
@@ -32,6 +40,7 @@ class LoadGameViewModel:
         scroll_offset (int): The index of the first visible save.
         hovered_row (int): The visible row under the mouse, -1 if none.
         pending_delete (SaveSummary | None): The save waiting for a confirmation of its deletion.
+        message (str): What the screen tells the party (waiting for the leader, wrong save...).
 
     Methods:
         max_scroll (property) -> int:
@@ -47,7 +56,9 @@ class LoadGameViewModel:
         save_at_row(self, row: int) -> SaveSummary | None:
             Get the save of a visible row.
         load_party(self, save: SaveSummary) -> LoadGameAction:
-            Open the game of a save.
+            Open the game of a save: alone on this computer, or with the party through the game server.
+        update(self) -> bool:
+            In a party, start the loaded game once the game server has the save, and join it.
         ask_delete, cancel_delete, confirm_delete:
             Delete a save in two steps.
         back(self) -> LoadGameAction:
@@ -72,6 +83,10 @@ class LoadGameViewModel:
         self.scroll_offset = 0
         self.hovered_row = -1
         self.pending_delete: SaveSummary | None = None
+        self.session = IAuthService.instance().session
+        self._launching: int | None = None
+        self._loaded_save_id: int | None = None
+        self.message = ""
 
     @property
     def max_scroll(self) -> int:
@@ -158,12 +173,18 @@ class LoadGameViewModel:
         """
         Open the game of a save, or stay on the screen if it can't be read.
 
+        In a party (only the leader comes to this screen), the game is loaded by the game server
+        for both players, and opens on both screens once the server is ready (update).
+
         Args:
             save (SaveSummary): The save.
 
         Returns:
-            LoadGameAction: NONE when the game is opened, INVALID_SAVE otherwise.
+            LoadGameAction: NONE when the game is opened, WAITING when the game server loads it,
+                REFUSED when the party can't load it, INVALID_SAVE when it can't be read.
         """
+        if self.session.partner is not None:
+            return self._load_with_party(save)
         save_json = self.save_service.load(save.id)
         if save_json is None:
             return LoadGameAction.INVALID_SAVE
@@ -175,6 +196,52 @@ class LoadGameViewModel:
             lambda screen, manager: GameView(screen, manager, game_manager)
         )
         return LoadGameAction.NONE
+
+    def _load_with_party(self, save: SaveSummary) -> LoadGameAction:
+        # The leader was player 1 of the save: each player gets back their own character.
+        if save.players != (self.session.player, self.session.partner):
+            self.message = f"NOT A SAVE WITH {self.session.partner}".upper()
+            return LoadGameAction.REFUSED
+        save_json = self.save_service.load(save.id)
+        try:
+            data: object = json.loads(save_json or "")
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            self.message = "THIS SAVE CAN'T BE READ"
+            return LoadGameAction.INVALID_SAVE
+        IPartyService.instance().set_launch_mode("load", str(save.id), cast(dict[str, Any], data))
+        self._launching = save.id
+        self.message = "LOADING THE GAME..."
+        return LoadGameAction.WAITING
+
+    def update(self) -> bool:
+        """
+        In a party, start the loaded game once the game server has the save, then join it
+        (the guest joins it from the main menu).
+
+        Returns:
+            bool: True if the screen changed (message or game opened).
+        """
+        if self.session.partner is None:
+            return False
+        service = IPartyService.instance()
+        party = service.party
+        if self._launching is not None and party.get("save_id") == str(self._launching) and party.get("can_start"):
+            self._loaded_save_id, self._launching = self._launching, None
+            try:
+                service.launch_game()
+            except (httpx.HTTPError, OSError):
+                self.message = "THE GAME SERVER REFUSED THE SAVE"
+                return True
+
+        ready = service.game_ready_event
+        if not ready:
+            return False
+        service.game_ready_event = None
+        if not RemoteGameLauncher.open_saved_game(self.navigation_manager, ready, self._loaded_save_id):
+            self.message = "THIS SAVE CAN'T BE READ"
+        return True
 
     def ask_delete(self, save: SaveSummary) -> None:
         """

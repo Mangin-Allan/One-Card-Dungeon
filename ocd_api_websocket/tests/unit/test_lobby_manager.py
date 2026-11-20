@@ -16,12 +16,12 @@ class TestLobbyManager:
     def mock_player_types(self) -> Any:
         with patch(
             "ocd_api_websocket.realtime.lobby_manager.PlayerFactory.available_types",
-            return_value=["PlayerBase", "Warrior", "Witch", "Ranger"],
+            return_value=["Warrior", "Witch", "Ranger", "PlayerBase"],
         ):
             yield
 
-    def test_available_classes_excludes_player_base(self) -> None:
-        assert LobbyManager.available_classes() == ["Warrior", "Witch", "Ranger"]
+    def test_available_classes_include_player_base(self) -> None:
+        assert LobbyManager.available_classes() == ["Warrior", "Witch", "Ranger", "PlayerBase"]
 
     def test_party_can_start(self) -> None:
         party = Party(

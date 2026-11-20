@@ -87,6 +87,8 @@ class PauseMenuView(AbcView):
         Args:
             event (pygame.event.Event): The event to handle.
         """
+        if self.view_model.leave_if_ended():
+            return
         if event.type == pygame.MOUSEMOTION:
             self.refresh_rects([button.rect for button in self.buttons if button.update_hover(event.pos)])
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:

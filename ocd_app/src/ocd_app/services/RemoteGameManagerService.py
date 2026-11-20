@@ -1,5 +1,6 @@
 import copy
 import json
+import queue
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -52,6 +53,10 @@ class RemoteGameManagerService(IGameManagerService):
         self._board = initial_board
         self._state: AbcState = StateRollDice(self._board)
         self._last_save_data: dict[str, Any] | None = None
+        self._ended = False
+        # The states sent by the server, applied by the game loop (consume_dirty) and not by the
+        # network thread: the board is only changed while the views are not drawing it.
+        self._pending: queue.Queue[dict[str, Any]] = queue.Queue()
         self._save_event = threading.Event()
         self.dirty: bool = False
         self.synced: bool = False
@@ -59,6 +64,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._active_player_index: int = 0
         self._rolled_players: list[int] = []
         self._assigned_players: list[int] = []
+        # Set before the connection: the server sends the state as soon as it is connected.
         self._on_state_updated: Callable[[], None] | None = None
 
         self.bridge = WebSocketBridge(
@@ -94,6 +100,13 @@ class RemoteGameManagerService(IGameManagerService):
         return self._assigned_players
 
     def consume_dirty(self) -> bool:
+        """Apply the states received from the server, then return True once if the game changed."""
+        while not self._pending.empty():
+            msg = self._pending.get_nowait()
+            if msg["type"] == "FULL_STATE":
+                self._apply_snapshot(msg["state"])
+            else:
+                self._apply_delta(msg["changes"])
         if self.dirty:
             self.dirty = False
             return True
@@ -111,15 +124,19 @@ class RemoteGameManagerService(IGameManagerService):
     def _on_server_message(self, msg: dict[str, Any]) -> None:
         msg_type = msg.get("type")
 
-        if msg_type == "FULL_STATE":
-            self._apply_snapshot(msg["state"])
-
-        elif msg_type == "STATE_DELTA":
-            self._apply_delta(msg["changes"])
+        if msg_type in ("FULL_STATE", "STATE_DELTA"):
+            self._pending.put(msg)
+            if msg_type == "FULL_STATE":
+                self.synced = True  # the game screen can be shown: consume_dirty applies the state
+            self._notify_state_updated()
 
         elif msg_type == "GAME_SAVED":
             self._last_save_data = msg["save_data"]
             self._save_event.set()
+
+        elif msg_type == "GAME_ENDED":
+            self._ended = True
+            self._notify_state_updated()
 
     def _sync_board_level(self, level: int) -> None:
         if self._board.current_map_index == level and self._board.current_map is not None:
@@ -133,8 +150,6 @@ class RemoteGameManagerService(IGameManagerService):
         self._state = state_cls(self._board)
         self._apply_delta(state_data)
         self.dirty = True
-        self.synced = True
-        self._notify_state_updated()
 
     def _apply_delta(self, changes: dict[str, Any]) -> None:
         if "level" in changes:
@@ -187,7 +202,6 @@ class RemoteGameManagerService(IGameManagerService):
                 if hasattr(monster, k):
                     setattr(monster, k, v)
 
-        self._notify_state_updated()
 
     # --- Implémentation de IGameManagerService ---
     def next(self) -> None:
@@ -246,3 +260,11 @@ class RemoteGameManagerService(IGameManagerService):
 
     def game_id(self) -> str:
         return self._room_id
+
+    @property
+    def has_ended(self) -> bool:
+        return self._ended
+
+    def leave(self) -> None:
+        """Close the connection: the game server ends the game for the other player."""
+        self.bridge.close()

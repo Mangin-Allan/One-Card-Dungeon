@@ -50,7 +50,13 @@ class FakeApiHandler(BaseHTTPRequestHandler):
             else:
                 self._answer(404, {"detail": "Player not found"})
         elif parts == ["saves", "search"] and method == "POST":
-            listed = [{**save, "data": None} for save in self.saves.values()]
+            # Like the SQL filter of the API: player2 = value, or IS NULL for None.
+            wanted = body["filters"]["value"]
+            listed = [
+                {**save, "data": None}
+                for save in self.saves.values()
+                if save["id_player_2"] == (None if wanted is None else int(wanted))
+            ]
             self._answer(200, {"data": listed, "page": 1, "total_page": 1})
         elif parts == ["saves"] and method == "POST":
             save_id = len(self.saves) + 1
@@ -69,13 +75,15 @@ class FakeApiHandler(BaseHTTPRequestHandler):
         else:
             self._answer(404, {"detail": "Save not found"})
 
-    @staticmethod
-    def _row(save_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    @classmethod
+    def _row(cls, save_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        names = {player_id: name for name, player_id in cls.players.items()}
         return {
             "id": save_id,
             "name": body["name"],
             "id_player_1": 1,
             "id_player_2": body["id_player_2"],
+            "players": [names[player] for player in (1, body["id_player_2"]) if player is not None],
             "data": body["data"],
             "saved_at": "2026-11-20T10:00:00+00:00",
         }
@@ -116,7 +124,7 @@ def test_a_new_game_is_created_then_listed_and_read(client: ApiClient) -> None:
 
     assert save_id == 1
     assert service.list_saves() == [
-        SaveSummary(1, "game_3f9a1c2e", datetime(2026, 11, 20, 10, tzinfo=UTC))
+        SaveSummary(1, "game_3f9a1c2e", datetime(2026, 11, 20, 10, tzinfo=UTC), ("alice",))
     ]
     assert service.load(1) == '{"lvl": 1}'
 
@@ -142,6 +150,16 @@ def test_the_partner_is_sent_as_player_2(client: ApiClient) -> None:
     make(client, partner="bob").save(None, "game", "{}")
 
     assert FakeApiHandler.saves[1]["id_player_2"] == 2
+
+
+def test_the_list_shows_the_players_of_each_save(client: ApiClient) -> None:
+    service = make(client, partner="bob")
+    service.save(None, "game", "{}")
+
+    (save,) = service.list_saves()
+
+    assert save.players == ("alice", "bob")
+    assert (save.title, save.partner) == ("alice", "WITH bob")
 
 
 def test_an_unknown_partner_fails_the_save(client: ApiClient) -> None:
@@ -173,3 +191,27 @@ def test_an_api_that_does_not_answer_is_reported() -> None:
 
     assert service.list_saves() == []
     assert service.save(None, "game", "{}") is None
+
+
+def test_alone_only_the_solo_saves_are_listed(client: ApiClient) -> None:
+    make(client).save(None, "solo", "{}")
+    make(client, partner="bob").save(None, "with bob", "{}")
+
+    assert [save.name for save in make(client).list_saves()] == ["solo"]
+    assert FakeApiHandler.requests[-1][2]["filters"] == {"field": "id_player_2", "value": None}
+
+
+def test_in_a_party_only_the_saves_with_this_partner_are_listed(client: ApiClient) -> None:
+    FakeApiHandler.players["carol"] = 3
+    make(client).save(None, "solo", "{}")
+    make(client, partner="bob").save(None, "with bob", "{}")
+    make(client, partner="carol").save(None, "with carol", "{}")
+
+    assert [save.name for save in make(client, partner="bob").list_saves()] == ["with bob"]
+    assert [save.name for save in make(client, partner="carol").list_saves()] == ["with carol"]
+
+
+def test_an_unknown_partner_lists_nothing(client: ApiClient) -> None:
+    make(client, partner="bob").save(None, "with bob", "{}")
+
+    assert make(client, partner="ghost").list_saves() == []

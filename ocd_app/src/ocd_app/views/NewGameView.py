@@ -14,7 +14,6 @@ from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
 from ocd_app.services.GameId import new_game_id
 from ocd_app.services.LibGameManagerService import LibGameManagerService
-from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.AsyncTaskRunner import AsyncTask
 from ocd_app.shared.IAuthService import IAuthService
@@ -24,6 +23,7 @@ from ocd_app.view_models.NewGameViewModel import (
     NewGameConfig,
     NewGameViewModel,
 )
+from ocd_app.view_models.RemoteGameLauncher import RemoteGameLauncher
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import GameView
 from pygame import Rect, Surface
@@ -361,24 +361,7 @@ class NewGameView(AbcView):
         config = self.view_model.build_config()
         map_path = self._resolve_map_path(config, folder="twoPlayer")
         initial_board = GameManager.new_game(str(map_path), self.view_model.build_players()).board
-
-        room_id = ready_event["room_id"]
-        my_index = int(ready_event["player_index"])
-        token = getattr(IAuthService.instance().session, "token", "") or ""
-        remote_gm = RemoteGameManagerService(
-            room_id=room_id,
-            player_index=my_index,
-            initial_board=initial_board,
-            token=token,
-        )
-
-        def build_game_view(screen: Surface, manager: NavigationManager) -> GameView:
-            gv = GameView(screen, manager, remote_gm)
-            gv.view_model.player_index = my_index
-            gv.view_model.player = gv.view_model.current_map.players[my_index]
-            return gv
-
-        self.navigation_manager.goto(build_game_view)
+        RemoteGameLauncher.open(self.navigation_manager, ready_event, initial_board)
 
     @staticmethod
     def _resolve_map_path(config: NewGameConfig, folder: str) -> Path:

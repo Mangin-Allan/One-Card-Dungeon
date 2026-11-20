@@ -209,7 +209,8 @@ class GameView(AbcView):
             self.player_panel.draw_buttons(self.screen)
         if self._waiting_button.enabled:
             self._waiting_button.draw(self.screen)
-        self.settings_button.draw(self.screen)
+        if self.view_model.shows_settings:
+            self.settings_button.draw(self.screen)
         self._draw_dragged_die()
         self._draw_partner_panel()
 
@@ -801,6 +802,8 @@ class GameView(AbcView):
         """React to a state snapshot/delta pushed by the multiplayer server."""
         if self._loading is not None:
             self._loading = None
+        if self.view_model.leave_if_ended():
+            return
         changed, level_changed = self.view_model.sync_network_state()
         if not changed:
             return

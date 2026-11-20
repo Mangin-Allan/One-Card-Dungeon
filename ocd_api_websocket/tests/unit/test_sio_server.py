@@ -167,9 +167,30 @@ def test_game_connect_invalid_player_index_and_valid_lifecycle(
     assert msgs[0]["room_id"] == room.room_id
     assert msgs[0]["player_pseudos"] == ["Alice"]
 
-    # Déconnexion
+    # Déconnexion : la partie est terminée
     _run(disconnect("sid-game-0"))
     assert 0 not in room.sids
+    assert room_manager.get_room(room.room_id) is None
+
+
+def test_a_player_leaving_ends_the_game_for_the_other(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    connect = fake_sio.handlers["connect"]
+    disconnect = fake_sio.handlers["disconnect"]
+    _run(lobby_manager.connect("Alice", "sid-la"))
+    _run(lobby_manager.connect("Bob", "sid-lb"))
+    inv = _run(lobby_manager.send_invite("Alice", "Bob"))
+    room = room_manager.create_room(_run(lobby_manager.accept_invite(inv.invite_id, "Bob")))
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}))
+    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1, "token": _make_token("Bob")}))
+    fake_sio.clear_emitted()
+
+    _run(disconnect("sid-g0"))
+
+    assert fake_sio.messages_for("sid-g1") == [{"type": "GAME_ENDED", "pseudo": "Alice"}]
+    assert room_manager.get_room(room.room_id) is None
 
 
 # ---------------------------------------------------------------------------
@@ -275,7 +296,14 @@ def test_game_save_and_dice_phases_coop(
     _run(on_msg("sid-g0", {"action": "SAVE_GAME"}))
     save_msgs = fake_sio.messages_for("sid-g0")
     assert save_msgs[-1]["type"] == "GAME_SAVED"
-    assert save_msgs[-1]["save_data"]["player_pseudos"] == ["Alice", "Bob"]
+    assert "player_pseudos" not in save_msgs[-1]["save_data"]
+    assert save_msgs[-1]["save_data"]["players"]
+
+    # Le joueur 2 ne sauvegarde pas : il n'y a qu'une sauvegarde, celle du joueur 1
+    _run(on_msg("sid-g1", {"action": "SAVE_GAME"}))
+    refused = fake_sio.messages_for("sid-g1")[-1]
+    assert refused["type"] == "ERROR"
+    assert "joueur 1" in refused["message"]
 
     # 2. Phase ROLL_DICE : il faut que les 2 joueurs lancent avant de passer à StateAssignDice
     assert isinstance(room.game_manager.state, StateRollDice)

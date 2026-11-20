@@ -22,6 +22,9 @@ class FakeGameManagerService(IGameManagerService):
         next_calls (int): How many times next was called.
         serialise_calls (int): How many times serialise was called.
         on_next (Callable[[], None] | None): Called by next, to simulate a state change.
+        index (int): The index of the local player (1 for player 2 in multiplayer).
+        ended (bool): Whether the other player has left the game.
+        left (bool): Whether leave was called.
     """
 
     def __init__(self, current_map: Map, state_type: type[AbcState] = StateRollDice, game_id: str = "game_test"):
@@ -35,6 +38,9 @@ class FakeGameManagerService(IGameManagerService):
         self.serialise_calls = 0
         self._game_id = game_id
         self.on_next: Callable[[], None] | None = None
+        self.index = 0
+        self.ended = False
+        self.left = False
 
     def remove_current_map(self) -> None:
         """Simulate a board without a current map."""
@@ -65,3 +71,14 @@ class FakeGameManagerService(IGameManagerService):
 
     def game_id(self) -> str:
         return self._game_id
+
+    @property
+    def player_index(self) -> int:
+        return self.index
+
+    @property
+    def has_ended(self) -> bool:
+        return self.ended
+
+    def leave(self) -> None:
+        self.left = True
