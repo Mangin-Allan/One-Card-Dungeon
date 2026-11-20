@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from ocd_app.build.lib.ocd_app.managers.NavigationManager import ViewFactory
+from ocd_app.managers.NavigationManager import ViewFactory
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
@@ -227,7 +227,7 @@ class GameViewModel:
             return
         from ocd_app.views.EndGameView import EndGameView
 
-        level, replay_view = self.level, self.replay_view
+        level = self.level
         self.navigation_manager.goto(
             lambda screen, manager: EndGameView(
                 screen, manager, won=False, level=level
