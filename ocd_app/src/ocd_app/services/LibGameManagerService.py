@@ -1,7 +1,5 @@
 """The game of the application, given by the GameManager of ocd_lib."""
 
-from pathlib import Path
-
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.managers.GameManager import GameManager
@@ -14,16 +12,17 @@ class LibGameManagerService(IGameManagerService):
     """
     The implementation of IGameManagerService on the GameManager of ocd_lib.
 
-    It is also where the save files are read and written: the library only gives
-    and takes the JSON of a game, the application decides where it is kept.
+    The library only gives and takes the JSON of a game: the application decides
+    where it is kept (the API, through ISaveService).
 
     Attributes:
         manager (GameManager): The game of the library.
+        save_id (int | None): The save of this game in the API, None until it is saved.
 
     Methods:
         new_game(cls, map_path: str, players: list[AbcPlayer], game_id: str) -> LibGameManagerService:
             Start a new game.
-        open_save(cls, path: Path) -> LibGameManagerService:
+        from_save(cls, save_json: str, game_id: str, save_id: int) -> LibGameManagerService:
             Open a saved game.
         next(self) -> None:
             Advance the game state to the next turn.
@@ -33,22 +32,24 @@ class LibGameManagerService(IGameManagerService):
             Return the current game board.
         state(self) -> AbcState:
             Return the current state of the game.
-        save(self, path: Path) -> None:
-            Save the current game to a file.
+        serialise(self) -> str:
+            Return the JSON of the current game.
         game_id(self) -> str:
             Return the identifier of the game.
     """
 
-    def __init__(self, manager: GameManager, game_id: str):
+    def __init__(self, manager: GameManager, game_id: str, save_id: int | None = None):
         """
-        Wrap a game. Use new_game or open_save to create one.
+        Wrap a game. Use new_game or from_save to create one.
 
         Args:
             manager (GameManager): The game of the library.
-            game_id (str): The identifier of the game, which names its save file.
+            game_id (str): The identifier of the game, which names its save.
+            save_id (int | None): The save of this game in the API, None if not saved yet.
         """
         self.manager = manager
         self._game_id = game_id
+        self.save_id = save_id
 
     @classmethod
     def new_game(cls, map_path: str, players: list[AbcPlayer], game_id: str) -> "LibGameManagerService":
@@ -66,23 +67,23 @@ class LibGameManagerService(IGameManagerService):
         return cls(GameManager.new_game(map_path, players), game_id)
 
     @classmethod
-    def open_save(cls, path: Path) -> "LibGameManagerService":
+    def from_save(cls, save_json: str, game_id: str, save_id: int) -> "LibGameManagerService":
         """
-        Open a saved game: read its file, then give its JSON to the library.
+        Open a saved game: give its JSON to the library.
 
         Args:
-            path (Path): The save file. Its name (without .json) is the identifier of the game.
+            save_json (str): The JSON of the saved game.
+            game_id (str): The identifier of the game, the name of the save.
+            save_id (int): The save in the API, replaced when the game is saved again.
 
         Returns:
             LibGameManagerService: The saved game, ready to be played again.
 
         Raises:
-            OSError: If the file can't be read.
-            ValueError: If the file is not valid JSON.
+            ValueError: If the text is not valid JSON.
             TypeError: If the JSON is not a valid saved game.
         """
-        save_json = path.read_text(encoding="utf-8")
-        return cls(GameManager.from_save(save_json), path.stem)
+        return cls(GameManager.from_save(save_json), game_id, save_id)
 
     def next(self) -> None:
         """Advance the game state to the next turn."""
@@ -106,16 +107,10 @@ class LibGameManagerService(IGameManagerService):
         """Return the current state of the game."""
         return self.manager.state
 
-    def save(self, path: Path) -> None:
-        """
-        Save the current game to a file: the library gives its JSON, the file is written here.
-        A file already there (the previous save of the same game) is replaced.
-
-        Args:
-            path (Path): The file to write.
-        """
-        path.write_text(self.manager.serialise(), encoding="utf-8")
+    def serialise(self) -> str:
+        """Return the JSON of the current game, given by the library."""
+        return self.manager.serialise()
 
     def game_id(self) -> str:
-        """Return the identifier of the game, which names its save file."""
+        """Return the identifier of the game, which names its save."""
         return self._game_id

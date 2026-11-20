@@ -13,7 +13,7 @@ class SqlEngine:
     """Builds the SQL engine and provides a reusable session.
 
     Attributes:
-        engine (Engine | None): Shared SQLAlchemy engine, created from ``BDDLINK``.
+        engine (Engine | None): Shared SQLAlchemy engine, created from ``DATABASE_URL``.
         session (Session | None): SQLModel session reused by repositories.
     """
 
@@ -23,17 +23,17 @@ class SqlEngine:
 
     @classmethod
     def initialize_database(cls) -> Engine:
-        """Creates the engine from ``BDDLINK`` and creates SQLModel tables.
+        """Creates the engine from ``DATABASE_URL`` and creates SQLModel tables.
 
         Returns:
             Engine: Initialized SQLAlchemy engine.
 
         Raises:
-            EnvironmentError: If the ``BDDLINK`` variable is missing.
+            EnvironmentError: If the ``DATABASE_URL`` variable is missing.
         """
-        link = os.getenv("BDDLINK")
+        link = os.getenv("DATABASE_URL")
         if link is None:
-            raise OSError("BDDLINK is not set")
+            raise OSError("DATABASE_URL is not set")
 
         if cls.engine is None:
             cls.engine = create_engine(link)

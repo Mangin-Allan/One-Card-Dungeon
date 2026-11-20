@@ -9,7 +9,7 @@ JSON des sauvegardes dans un stockage S3-compatible.
 Le code utilise une separation en couches :
 
 ```text
-src/main.py
+src/ocd_api_rest/main.py
   lance FastAPI et enregistre les routes
 
 controllers/
@@ -44,7 +44,17 @@ FastAPI -> Controller -> Service -> Repository -> SqlEngine / S3Engine
 
 ## Demarrage local
 
-Depuis la racine du depot, lancer SeaweedFS :
+Depuis la racine du depot, creer un fichier `.env` (ignore par git) avec les
+secrets locaux. `docker compose` le lit automatiquement et refuse de demarrer si
+une cle S3 manque :
+
+```bash
+AUTH_SECRET_KEY=<cle-de-signature-des-tokens>
+SEAWEEDFS3_ACCESS_KEY=<votre-cle-d-acces>
+SEAWEEDFS3_SECRET_KEY=<votre-cle-secrete>
+```
+
+Puis lancer SeaweedFS :
 
 ```bash
 docker compose up -d --build
@@ -52,7 +62,8 @@ docker compose up -d --build
 ```
 
 SeaweedFS expose son API S3 sur `http://localhost:8333`. Le bucket
-`one-card-dungeon` est cree automatiquement par `seaweedfs-init`.
+`one-card-dungeon` est cree par l'API a son demarrage s'il n'existe pas
+(`S3Engine.ensure_bucket()`).
 
 Depuis `ocd_api_rest`, installer les dependances :
 
@@ -62,14 +73,17 @@ source .venv/bin/activate
 python -m pip install -r ocd_api_rest/requirements.txt
 ```
 
-Configurer ensuite les variables d'environnement :
+Configurer ensuite les variables d'environnement. Les secrets se mettent dans
+un fichier `.env` a la racine du depot (ignore par git), charge avec
+`set -a; source .env; set +a` :
 
 ```bash
-export BDDLINK="sqlite:///./database.sqlite3"
+export DATABASE_URL="postgresql://ocd:ocd@localhost:5433/ocd"
 export SEAWEEDFS3_ENDPOINT_URL="http://localhost:8333"
 export SEAWEEDFS3_BUCKET="one-card-dungeon"
 export SEAWEEDFS3_ACCESS_KEY="<votre-cle-d-acces>"
 export SEAWEEDFS3_SECRET_KEY="<votre-cle-secrete>"
+export AUTH_SECRET_KEY="<cle-de-signature-des-tokens>"
 ```
 
 Puis lancer le serveur :
@@ -78,26 +92,31 @@ Puis lancer le serveur :
 cd ocd_api_rest
 source ../.venv/bin/activate
 export PYTHONPATH="$PWD/src"
-python -m uvicorn main:app \
+python -m uvicorn ocd_api_rest.main:app \
   --reload --host 0.0.0.0 --port 3000
 ```
 
 La documentation interactive Swagger est disponible sur
 `http://localhost:3000/docs` et ReDoc sur `http://localhost:3000/redoc`.
 
-Dans VS Code, la configuration `API REST (debug)` peut aussi lancer
-`.venv/bin/python` avec les memes variables d'environnement.
+Dans VS Code, la configuration `API REST (debug)` de `.vscode/launch.json`
+(fichier local, ignore par git) peut aussi lancer `.venv/bin/python`; ajouter
+`"envFile": "${workspaceFolder}/.env"` pour qu'elle lise les secrets.
 
 ### Variables d'environnement
 
-- `BDDLINK` : URL SQLAlchemy de la base. SQLite est utilise pour le developpement
-  local, par exemple `sqlite:///./database.sqlite3`.
+- `DATABASE_URL` : URL SQLAlchemy de la base PostgreSQL (driver `psycopg` 3).
+  SQLite n'est pas pris en charge : les ids `BIGINT` n'y sont pas
+  auto-incrementes.
 - `SEAWEEDFS3_ENDPOINT_URL` : URL du serveur S3-compatible.
 - `SEAWEEDFS3_BUCKET` : nom du bucket contenant les fichiers.
 - `SEAWEEDFS3_ACCESS_KEY` : cle d'acces S3.
 - `SEAWEEDFS3_SECRET_KEY` : cle secrete S3.
+- `AUTH_SECRET_KEY` : cle de signature des tokens JWT (obligatoire pour `/auth`).
 
-Ne pas committer les identifiants reels. Les anciens noms
+Ne pas committer les identifiants reels. En deploiement, la CI les fournit a
+partir des variables GitLab `S3_ACCESS_KEY`, `S3_SECRET_KEY` et
+`AUTH_SECRET_KEY`. Les anciens noms
 `SEAWEEDFS3_LINK` et `SEAWEEDFS3_BUCKET_NAME` restent acceptes pour la
 compatibilite, mais les noms ci-dessus sont recommandes.
 
@@ -106,9 +125,12 @@ compatibilite, mais les noms ci-dessus sont recommandes.
 Pour le stockage des fichier s3, dans le cas où docker n'est pas accessible mais que vdn est présent (pc de l'iut),
 il faut utiliser vdn pour contourner la restriction et executer le code dans un "back à sable".
 
-Lancer la machine virtuel :
+Lancer la machine virtuel, puis la remettre a l'heure de l'hote : son horloge a
+souvent une heure d'avance, et SeaweedFS refuse alors les requetes signees
+(`403` / `RequestTimeTooSkewed`) :
 ```bash
 vdn-start debian-1
+vdn-ssh root@debian-1 "date -u -s '$(date -u +%Y-%m-%dT%H:%M:%S)'"
 ```
 
 Sur la VM `debian-1`, la version Docker utilise `docker-compose` plutot que
@@ -121,7 +143,7 @@ De même pour `vdn-scp`.
 vdn-ssh root@debian-1 'mkdir -p /root/one-card-dungeon/ocd_storage'
 vdn-scp compose.yaml root@debian-1:/root/one-card-dungeon/compose.yaml
 vdn-scp ocd_storage/Dockerfile root@debian-1:/root/one-card-dungeon/ocd_storage/Dockerfile
-vdn-scp ocd_storage/s3.json root@debian-1:/root/one-card-dungeon/ocd_storage/s3.json
+vdn-scp .env root@debian-1:/root/one-card-dungeon/.env
 vdn-ssh root@debian-1 'cd /root/one-card-dungeon && docker-compose up -d --build'
 ```
 
@@ -134,11 +156,28 @@ vdn-ssh -N -L 127.0.0.1:8333:127.0.0.1:8333 root@debian-1
 
 ## Base de donnees
 
+### PostgreSQL local (postes de l'IUT, sans Docker)
+
+Le serveur PostgreSQL 15 est installe sur les postes. Creation, une seule fois :
+
+```bash
+PG=/usr/lib/postgresql/15/bin
+D=~/.local/share/ocd-postgres
+echo ocd > /tmp/pw && $PG/initdb -D $D -U ocd --pwfile=/tmp/pw -A scram-sha-256 -E UTF8 && rm /tmp/pw
+$PG/pg_ctl -D $D -l $D/server.log -o "-p 5433 -k /tmp -c listen_addresses=localhost" start
+PGPASSWORD=ocd $PG/createdb -h localhost -p 5433 -U ocd ocd
+```
+
+Le port 5432 est deja pris sur les postes, d'ou le 5433. Apres un redemarrage
+du poste, relancer seulement la ligne `pg_ctl ... start`; pour arreter :
+`$PG/pg_ctl -D $D stop`. L'URL est alors
+`postgresql://ocd:ocd@localhost:5433/ocd`.
+
 Au demarrage de FastAPI, `SqlEngine.initialize_database()` importe les entites,
 puis appelle `SQLModel.metadata.create_all()`. Les tables sont donc creees si
 elles n'existent pas.
 
-`BDDLINK` peut pointer vers SQLite, PostgreSQL ou une autre base prise en charge
+`DATABASE_URL` peut pointer vers SQLite, PostgreSQL ou une autre base prise en charge
 par SQLAlchemy. Une URL SQLite peut etre absolue ou relative au dossier depuis
 lequel Uvicorn est lance.
 
@@ -163,14 +202,42 @@ premiere instanciation. Les arguments explicites sont prioritaires sur les
 variables d'environnement et un client peut etre injecte dans les tests avec
 `s3_client`.
 
+## Authentification
+
+Les joueurs sont stockes dans la table `player` (`id`, `username` unique,
+`pw_hash`). Le mot de passe est hashe en Argon2 (bibliotheque `pwdlib`)
+par `AuthManager`, qui signe aussi les tokens JWT (HS256, valables 24 h, avec
+l'id du joueur dans `sub`).
+
+| Methode | Route | Description |
+|---|---|---|
+| `POST` | `/auth/register` | Cree un joueur, renvoie `{id, username}` (`409` si le pseudo est pris) |
+| `POST` | `/auth/token` | Renvoie `{access_token, token_type}` (`401` si identifiants faux) |
+
+```bash
+curl -X POST "http://localhost:3000/auth/register" \
+  -H "Content-Type: application/json" \
+  -d '{"username": "alice", "password": "secret"}'
+
+curl -X POST "http://localhost:3000/auth/token" \
+  -H "Content-Type: application/json" \
+  -d '{"username": "alice", "password": "secret"}'
+```
+
+Le token s'envoie ensuite dans l'en-tete `Authorization: Bearer <token>`.
+
 ## Ressources HTTP
 
-Toutes les routes de sauvegarde sont prefixees par `/saves`.
+Toutes les routes de sauvegarde sont prefixees par `/saves` et demandent
+l'en-tete `Authorization: Bearer <token>` (bouton « Authorize » dans Swagger).
+Un joueur ne voit que les saves ou il est `player1` ou `player2` (les autres
+repondent `404`), et `player1` est toujours le joueur du token.
 
 | Methode | Route | Description |
 |---|---|---|
 | `GET` | `/saves/{id}` | Lit une sauvegarde et son contenu |
-| `GET` | `/saves/` | Liste les sauvegardes filtrees et paginees |
+| `POST` | `/saves/search` | Liste les sauvegardes filtrees et paginees (corps `FilterOption`; POST car un navigateur n'envoie pas de corps avec un GET) |
+| `GET` | `/players/?username=` | Donne `{id, username}` d'un joueur, pour remplir `player2` |
 | `POST` | `/saves/` | Cree une sauvegarde |
 | `PUT` | `/saves/{id}` | Remplace les metadonnees et le contenu |
 | `DELETE` | `/saves/{id}` | Supprime les donnees puis les metadonnees |
@@ -189,7 +256,11 @@ curl -X POST "http://localhost:3000/saves/" \
 ```
 
 Le champ `data` est une chaine contenant directement le JSON de la sauvegarde.
-Il n'est pas interprete par le serveur.
+Il n'est pas interprete par le serveur. Il est stocke dans le bucket sous
+`saves/<pseudoJ1>_<pseudoJ2>_<id>.json` (`saves/<pseudoJ1>_<id>.json` sans
+second joueur; le caractere `_` est donc interdit dans les pseudos),
+et ce chemin est enregistre dans la colonne `path`. Si les joueurs changent lors
+d'un `PUT`, le fichier est renomme. Un joueur inexistant produit une `400`.
 
 ### Lire une sauvegarde
 
@@ -323,7 +394,7 @@ Suivre les couches dans cet ordre :
    utiliser `SqlEngine` ou `S3Engine` pour la connexion et sa configuration.
 4. **Service** : ajouter les regles metier dans `services/`.
 5. **Controller** : declarer les routes dans `controllers/`.
-6. **Application** : enregistrer le routeur dans `src/main.py`.
+6. **Application** : enregistrer le routeur dans `src/ocd_api_rest/main.py`.
 
 ### Ajouter un repository SQL
 
@@ -403,7 +474,7 @@ class ExampleController(AbcController[ExampleIn, ExampleOut]):
     # Ajouter getAll, create, update et delete avec les memes conventions.
 ```
 
-Puis enregistrer le routeur dans `src/main.py` :
+Puis enregistrer le routeur dans `src/ocd_api_rest/main.py` :
 
 ```python
 app.include_router(ExampleController.router, prefix="/examples")
@@ -424,6 +495,6 @@ Depuis `ocd_api_rest` :
 ```bash
 source ../.venv/bin/activate
 export PYTHONPATH="$PWD/src"
-python -m uvicorn main:app --reload --port 3000
+python -m uvicorn ocd_api_rest.main:app --reload --port 3000
 python -m pytest
 ```

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from math import ceil
-from pathlib import PurePosixPath
 from typing import Any, ClassVar
 
 from botocore.exceptions import ClientError
@@ -159,18 +158,17 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         )
 
     async def create(self, data: FileEntity) -> FileEntity:
-        """Writes a new object under an available path.
+        """Writes a new object at the given path.
 
         Args:
-            data (FileEntity): Desired path and textual content to store.
+            data (FileEntity): Path and textual content to store.
 
         Returns:
-            FileEntity: Entity containing the key actually used and its content.
+            FileEntity: Entity containing the key used and its content.
         """
         s3 = self.engine.get_client()
         bucket = self.engine.get_bucket()
-        real_path = await self.find_available_path(data.path)
-        key = self._key(real_path)
+        key = self._key(data.path)
         s3.put_object(
             Bucket=bucket,
             Key=key,
@@ -178,26 +176,23 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         )
         return FileEntity(path=key, data=data.data)
 
-    async def find_available_path(self, save_name: str) -> str:
-        """Returns the first available numbered path.
+    async def _exists(self, key: str) -> bool:
+        """Checks that an object exists, reading its metadata only (not its content).
 
         Args:
-            save_name (str): Proposed path without surrounding slash characters.
+            key (str): Complete S3 key of the object.
 
         Returns:
-            str: Available path, with a numeric suffix added when necessary.
+            bool: ``True`` if the object exists.
         """
-        name = save_name.strip("/")
-        path = PurePosixPath(name)
-        suffix = path.suffix
-        stem = str(path.with_suffix("")) if suffix else name
-
-        number = 1
-        while True:
-            candidate = f"{stem}{number}{suffix}"
-            if await self.get(candidate) is None:
-                return candidate
-            number += 1
+        try:
+            self.engine.get_client().head_object(Bucket=self.engine.get_bucket(), Key=key)
+        except ClientError as error:
+            code = str(error.response.get("Error", {}).get("Code", ""))
+            if code in {"404", "NoSuchKey", "NoSuchObject"}:
+                return False
+            raise
+        return True
 
     async def update(self, id: int | str, data: FileEntity) -> FileEntity:
         """Replaces the content of an existing S3 object.
@@ -212,12 +207,11 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         Raises:
             ValueError: If no object exists at this key.
         """
-        existing = await self.get(id)
-        if existing is None:
+        key = self._key(id)
+        if not await self._exists(key):
             raise ValueError(f"File with path {id} not found")
         s3 = self.engine.get_client()
         bucket = self.engine.get_bucket()
-        key = self._key(id)
         s3.put_object(
             Bucket=bucket,
             Key=key,
@@ -237,8 +231,7 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         s3 = self.engine.get_client()
         bucket = self.engine.get_bucket()
         key = self._key(id)
-        existing = await self.get(key)
-        if existing is None:
+        if not await self._exists(key):
             return False
         s3.delete_object(Bucket=bucket, Key=key)
         return True

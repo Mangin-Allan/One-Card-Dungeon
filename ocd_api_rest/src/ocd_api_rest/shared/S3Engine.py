@@ -7,6 +7,7 @@ from threading import Lock
 from typing import Any, ClassVar, Self, cast
 
 import boto3
+from botocore.exceptions import ClientError
 
 
 class S3Engine:
@@ -130,6 +131,24 @@ class S3Engine:
         if not self.bucket_name:
             raise ValueError("SEAWEEDFS3_BUCKET is required")
         return self.bucket_name
+
+    def ensure_bucket(self) -> None:
+        """Creates the bucket if it does not exist yet.
+
+        Raises:
+            ValueError: If the bucket name or connection settings are missing.
+            ClientError: If S3 refuses the check for another reason than
+                a missing bucket.
+        """
+        s3 = self.get_client()
+        bucket = self.get_bucket()
+        try:
+            s3.head_bucket(Bucket=bucket)
+        except ClientError as error:
+            code = str(error.response.get("Error", {}).get("Code", ""))
+            if code not in {"404", "NoSuchBucket"}:
+                raise
+            s3.create_bucket(Bucket=bucket)
 
     def __enter__(self) -> Self:
         """Initializes the connection and returns the shared engine.

@@ -1,7 +1,6 @@
 import json
 import threading
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from ocd_app.services.IGameManagerService import IGameManagerService
@@ -218,11 +217,18 @@ class RemoteGameManagerService(IGameManagerService):
     def state(self) -> AbcState:
         return self._state
 
-    def save(self, path: Path) -> None:
+    def serialise(self) -> str:
+        """
+        Ask the game server for the JSON of the game (the save goes to the API, like in solo).
+
+        Raises:
+            TimeoutError: If the server doesn't answer within 3 seconds.
+        """
         self._save_event.clear()
         self.bridge.send({"action": "SAVE_GAME"})
-        if self._save_event.wait(timeout=3.0) and self._last_save_data:
-            path.write_text(json.dumps(self._last_save_data, indent=2), encoding="utf-8")
+        if not self._save_event.wait(timeout=3.0) or not self._last_save_data:
+            raise TimeoutError("The game server didn't send the game to save")
+        return json.dumps(self._last_save_data)
 
     def game_id(self) -> str:
         return self._room_id

@@ -10,35 +10,31 @@ def new_service(game_id: str = "game_3f9a1c2e") -> LibGameManagerService:
     return LibGameManagerService.new_game(str(GRID_PATH), [PlayerFactory.create_default("PlayerBase")], game_id)
 
 
-def test_a_saved_game_can_be_reopened(tmp_path: Path) -> None:
+def test_a_saved_game_can_be_reopened() -> None:
     service = new_service()
-    save_path = tmp_path / "game_3f9a1c2e.json"
 
-    service.save(save_path)
-    reopened = LibGameManagerService.open_save(save_path)
+    reopened = LibGameManagerService.from_save(service.serialise(), "game_3f9a1c2e", 7)
 
     assert reopened.board().players[0].name == service.board().players[0].name
     assert reopened.board().current_map_index == service.board().current_map_index
 
 
-def test_a_new_game_keeps_the_id_it_was_given() -> None:
-    assert new_service("game_3f9a1c2e").game_id() == "game_3f9a1c2e"
+def test_a_new_game_keeps_the_id_it_was_given_and_is_not_saved_yet() -> None:
+    service = new_service("game_3f9a1c2e")
+
+    assert service.game_id() == "game_3f9a1c2e"
+    assert service.save_id is None
 
 
-def test_a_reopened_game_takes_its_id_from_the_save_file_name(tmp_path: Path) -> None:
-    save_path = tmp_path / "game_3f9a1c2e.json"
-    new_service().save(save_path)
+def test_a_reopened_game_keeps_its_id_and_its_save() -> None:
+    reopened = LibGameManagerService.from_save(new_service().serialise(), "game_3f9a1c2e", 7)
 
-    assert LibGameManagerService.open_save(save_path).game_id() == "game_3f9a1c2e"
+    assert reopened.game_id() == "game_3f9a1c2e"
+    assert reopened.save_id == 7
 
 
-def test_saving_the_same_game_twice_keeps_a_single_save(tmp_path: Path) -> None:
+def test_the_json_follows_the_game() -> None:
     service = new_service()
-    save_path = tmp_path / "game_3f9a1c2e.json"
-
-    service.save(save_path)
     service.board().players[0].hp = 1
-    service.save(save_path)
 
-    assert list(tmp_path.iterdir()) == [save_path]
-    assert LibGameManagerService.open_save(save_path).board().players[0].hp == 1
+    assert LibGameManagerService.from_save(service.serialise(), "g", 1).board().players[0].hp == 1

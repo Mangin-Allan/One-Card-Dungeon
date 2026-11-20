@@ -2,7 +2,6 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from pathlib import Path
 
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
@@ -15,6 +14,9 @@ class IGameManagerService(ABC):
 
     The real implementation is LibGameManagerService; the tests use FakeGameManagerService.
 
+    Attributes:
+        save_id (int | None): The save of this game in the API, None until it is saved.
+
     Methods:
         next(self) -> None:
             Advance the game state to the next turn.
@@ -24,8 +26,8 @@ class IGameManagerService(ABC):
             Return the current game board.
         state(self) -> AbcState:
             Return the current state of the game.
-        save(self, path: Path) -> None:
-            Save the current game to a file.
+        serialise(self) -> str:
+            Return the JSON of the current game.
         game_id(self) -> str:
             Return the identifier of the game.
     """
@@ -49,18 +51,15 @@ class IGameManagerService(ABC):
     @abstractmethod
     def state(self) -> AbcState:
         """Return the current state of the game."""
-    @abstractmethod
-    def save(self, path: Path) -> None:
-        """
-        Save the current game to a file.
+    save_id: int | None = None
 
-        Args:
-            path (Path): The file to write.
-        """
+    @abstractmethod
+    def serialise(self) -> str:
+        """Return the JSON of the current game, to save it."""
 
     @abstractmethod
     def game_id(self) -> str:
-        """Return the identifier of the game, which names its save file."""
+        """Return the identifier of the game, which names its save."""
 
     # --- Propriétés et méthodes de session (solo par défaut, surchargées en multijoueur) ---
 

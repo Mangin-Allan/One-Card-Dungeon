@@ -1,9 +1,9 @@
-from pathlib import Path
 from unittest.mock import Mock
 
 import ocd_app.views.EndGameView as end_game_module
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
+from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
@@ -251,33 +251,47 @@ def test_game_can_be_saved_only_before_rolling_dice(state_type, expected) -> Non
     assert vm.can_save is expected
 
 
-def test_save_game_writes_the_file_named_after_the_game(tmp_path: Path) -> None:
+def test_save_game_creates_a_save_named_after_the_game(save_service: FakeSaveService) -> None:
     gm = FakeGameManagerService(build_sample_map(), game_id="game_3f9a1c2e")
     vm = GameViewModel(gm)
 
-    saved = vm.save_game(tmp_path)
+    assert vm.save_game() is True
 
-    expected = tmp_path / "game_3f9a1c2e.json"
-    assert saved == expected
-    assert gm.saved_paths == [expected]
+    assert gm.save_id is not None
+    summary, data = save_service.saves[gm.save_id]
+    assert summary.name == "game_3f9a1c2e"
+    assert data == gm.serialise()
 
 
-def test_save_game_is_refused_once_the_dice_are_rolled(tmp_path: Path) -> None:
+def test_saving_the_same_game_again_replaces_its_save(save_service: FakeSaveService) -> None:
+    gm = FakeGameManagerService(build_sample_map())
+    vm = GameViewModel(gm)
+
+    vm.save_game()
+    first = gm.save_id
+    vm.save_game()
+
+    assert gm.save_id == first
+    assert list(save_service.saves) == [first]
+
+
+def test_save_game_is_refused_once_the_dice_are_rolled(save_service: FakeSaveService) -> None:
     gm = build_game_manager()
     gm.set_state(StatePlayer)
     vm = GameViewModel(gm)
 
-    assert vm.save_game(tmp_path) is None
-    assert gm.saved_paths == []
+    assert vm.save_game() is False
+    assert save_service.saves == {}
+    assert gm.serialise_calls == 0
 
 
-def test_save_game_creates_the_missing_save_folder(tmp_path: Path) -> None:
-    vm = GameViewModel(build_game_manager())
-    folder = tmp_path / "games"
+def test_a_failed_save_keeps_the_game_unsaved(save_service: FakeSaveService) -> None:
+    save_service.fail = True
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
 
-    vm.save_game(folder)
-
-    assert folder.is_dir()
+    assert vm.save_game() is False
+    assert gm.save_id is None
 
 
 # --- sounds ---------------------------------------------------------------------

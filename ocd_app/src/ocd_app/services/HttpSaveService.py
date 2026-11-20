@@ -1,0 +1,117 @@
+"""Keep the saved games of the logged player in the REST API."""
+
+from datetime import datetime
+from urllib.parse import quote
+
+from ocd_app.services.ApiClient import ApiClient
+from ocd_app.services.ISaveService import ISaveService
+from ocd_app.services.SaveSummary import SaveSummary
+from ocd_app.services.Session import Session
+
+
+class HttpSaveService(ISaveService):
+    """
+    The saves kept by the API under /saves, sent with the token of the session.
+
+    The API takes player 1 from the token; player 2 is the partner of the session,
+    whose id is asked to GET /players/?username=.
+
+    Attributes:
+        session (Session): Who is logged in, with the token and the partner.
+        client (ApiClient): Sends the requests.
+        MAX_SAVES (int): How many saves are listed at most.
+    """
+
+    MAX_SAVES: int = 100
+
+    def __init__(self, session: Session, client: ApiClient | None = None) -> None:
+        """
+        Create the service.
+
+        Args:
+            session (Session): Who is logged in.
+            client (ApiClient | None): Sends the requests (to Config.API_URL if not given).
+        """
+        self.session = session
+        self.client = ApiClient() if client is None else client
+
+    def list_saves(self) -> list[SaveSummary]:
+        """
+        The saves of the logged player, newest first.
+
+        Returns:
+            list[SaveSummary]: The saves; empty if the API can't be reached.
+        """
+        status, body = self.client.request(
+            "POST", "/saves/search", {"order": {"saved_at": "DEC"}, "count": self.MAX_SAVES}, self.session.token
+        )
+        if status != 200:
+            return []
+        saves: list[dict[str, object]] = body["data"]
+        return [
+            SaveSummary(
+                id=int(str(save["id"])),
+                name=str(save["name"]),
+                saved_at=datetime.fromisoformat(str(save["saved_at"])),
+            )
+            for save in saves
+        ]
+
+    def load(self, save_id: int) -> str | None:
+        """
+        Read the content of a save.
+
+        Args:
+            save_id (int): The identifier of the save.
+
+        Returns:
+            str | None: The JSON of the saved game, or None if it can't be read.
+        """
+        status, body = self.client.request("GET", f"/saves/{save_id}", token=self.session.token)
+        if status != 200:
+            return None
+        return str(body["data"])
+
+    def save(self, save_id: int | None, name: str, data: str) -> int | None:
+        """
+        Create a save, or replace it when the game was already saved.
+
+        Args:
+            save_id (int | None): The save of this game, None the first time.
+            name (str): The identifier of the game.
+            data (str): The JSON of the game.
+
+        Returns:
+            int | None: The identifier of the save, or None if it failed (API unreachable,
+                partner unknown...).
+        """
+        partner_id: int | None = None
+        if self.session.partner is not None:
+            status, body = self.client.request(
+                "GET", f"/players/?username={quote(self.session.partner)}", token=self.session.token
+            )
+            if status != 200:
+                return None
+            partner_id = int(body["id"])
+
+        save: dict[str, str | int | None] = {"name": name, "player2": partner_id, "data": data}
+        if save_id is None:
+            status, body = self.client.request("POST", "/saves/", save, self.session.token)
+        else:
+            status, body = self.client.request("PUT", f"/saves/{save_id}", save, self.session.token)
+        if status != 200:
+            return None
+        return int(body["id"])
+
+    def delete(self, save_id: int) -> bool:
+        """
+        Delete a save.
+
+        Args:
+            save_id (int): The identifier of the save.
+
+        Returns:
+            bool: True if the save was deleted.
+        """
+        status, _ = self.client.request("DELETE", f"/saves/{save_id}", token=self.session.token)
+        return status == 200

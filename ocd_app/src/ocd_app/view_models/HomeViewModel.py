@@ -56,8 +56,6 @@ class HomeViewModel:
             Run the action of a menu item by its index.
     """
 
-    GUEST: str = "GUEST"
-
     def __init__(
         self, navigation_manager: NavigationManager | None = None, session: Session | None = None
     ) -> None:
@@ -93,10 +91,7 @@ class HomeViewModel:
     @property
     def profiles(self) -> tuple[str, ...]:
         """The pseudos shown at the top: player 1, and player 2 when in a party."""
-        player = self.session.player or self.GUEST
-        if self.session.partner is None:
-            return (player,)
-        return (player, self.session.partner)
+        return tuple(pseudo for pseudo in (self.session.player, self.session.partner) if pseudo is not None)
 
     @property
     def is_guest_in_party(self) -> bool:

@@ -7,7 +7,8 @@ from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.dtos.SaveDTOOut import SaveDTOOut
 from ocd_api_rest.interfaces.AbcController import AbcController
 from ocd_api_rest.services.SaveService import SaveService
-from ocd_api_rest.shared.FilterOption import FilterOption
+from ocd_api_rest.shared.CurrentPlayer import CurrentPlayer
+from ocd_api_rest.shared.FilterOption import FilterCondition, FilterGroup, FilterOption
 from ocd_api_rest.shared.ResponcePage import ResponcePage
 
 T = TypeVar("T")
@@ -15,6 +16,11 @@ T = TypeVar("T")
 
 class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
     """Exposes CRUD operations for ``/saves`` resources.
+
+    Every route needs the ``Authorization: Bearer <token>`` header. A player
+    only sees and changes the saves where they are ``player1`` or ``player2``;
+    the others answer 404, as if they didn't exist. On a write, ``player1`` is
+    always the player of the token.
 
     Attributes:
         router (ClassVar[APIRouter]): FastAPI router containing all save routes.
@@ -53,13 +59,29 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             raise HTTPException(status_code=404, detail="Save not found")
         return result
 
+    @staticmethod
+    def _require_owned(players: tuple[int | None, int | None] | None, player_id: int) -> None:
+        """Converts an absent save, or the save of other players, into a 404.
+
+        Args:
+            players (tuple[int | None, int | None] | None): ``(player1, player2)``
+                of the save, or ``None`` if it does not exist.
+            player_id (int): Identifier of the authenticated player.
+
+        Raises:
+            HTTPException: With status 404 if the save is absent or not theirs.
+        """
+        if players is None or player_id not in players:
+            raise HTTPException(status_code=404, detail="Save not found")
+
     @router.get("/{id}")
     @staticmethod
-    async def get(id: int) -> SaveDTOOut:
+    async def get(id: int, player_id: CurrentPlayer) -> SaveDTOOut:
         """GET ``/saves/{id}`` returns a complete save.
 
         Args:
             id (int): Numeric save identifier.
+            player_id (int): Identifier of the authenticated player.
 
         Returns:
             SaveDTOOut: Save metadata and content.
@@ -69,9 +91,9 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
                 or 500 for another internal error.
         """
         try:
-            return SaveController._require_result(
-                await SaveController._get_service().get(id)
-            )
+            save = SaveController._require_result(await SaveController._get_service().get(id))
+            SaveController._require_owned((save.player1, save.player2), player_id)
+            return save
         except HTTPException:
             raise
         except ValueError as error:
@@ -82,16 +104,19 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         #         status_code=500, detail="Internal server error"
         #     ) from error
 
-    @router.get("/")
+    # POST, not GET: the filters are a body, and browsers (Swagger) can't send a body with a GET.
+    @router.post("/search")
     @staticmethod
     async def getAll(
+        player_id: CurrentPlayer,
         filters: FilterOption | None = None,
     ) -> ResponcePage[SaveDTOOut]:
-        """GET ``/saves/`` returns a filtered and ordered page.
+        """POST ``/saves/search`` returns a filtered and ordered page of the player's saves.
 
         Args:
+            player_id (int): Identifier of the authenticated player.
             filters (FilterOption | None): Filter, ordering, and pagination options; uses defaults
-                when absent.
+                when absent. They are combined with "the player is player1 or player2".
 
         Returns:
             ResponcePage[SaveDTOOut]: Save page without content.
@@ -102,6 +127,18 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         """
         try:
             filter_option = filters if filters is not None else FilterOption()
+            owned = FilterGroup(
+                operator="OR",
+                conditions=[
+                    FilterCondition(field="player1", value=str(player_id)),
+                    FilterCondition(field="player2", value=str(player_id)),
+                ],
+            )
+            filter_option = filter_option.model_copy(update={
+                "filters": owned if filter_option.filters is None else FilterGroup(
+                    operator="AND", conditions=[owned, filter_option.filters]
+                )
+            })
             return SaveController._require_result(
                 await SaveController._get_service().getAll(filter_option)
             )
@@ -116,11 +153,13 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
 
     @router.post("/")
     @staticmethod
-    async def create(data: SaveDTOIn) -> SaveDTOOut:
+    async def create(data: SaveDTOIn, player_id: CurrentPlayer) -> SaveDTOOut:
         """POST ``/saves/`` creates metadata and the file.
 
         Args:
-            data (SaveDTOIn): Name, associated players, and content of the new save.
+            data (SaveDTOIn): Name, second player, and content of the new save;
+                ``player1`` is replaced by the authenticated player.
+            player_id (int): Identifier of the authenticated player.
 
         Returns:
             SaveDTOOut: Metadata of the created save.
@@ -131,7 +170,9 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         """
         try:
             return SaveController._require_result(
-                await SaveController._get_service().create(data)
+                await SaveController._get_service().create(
+                    data.model_copy(update={"player1": player_id})
+                )
             )
         except HTTPException:
             raise
@@ -144,12 +185,14 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
 
     @router.put("/{id}")
     @staticmethod
-    async def update(id: int, data: SaveDTOIn) -> SaveDTOOut:
+    async def update(id: int, data: SaveDTOIn, player_id: CurrentPlayer) -> SaveDTOOut:
         """PUT ``/saves/{id}`` updates the SQL row and S3 file.
 
         Args:
             id (int): Identifier of the save to update.
-            data (SaveDTOIn): New metadata and content.
+            data (SaveDTOIn): New metadata and content; ``player1`` is replaced
+                by the authenticated player.
+            player_id (int): Identifier of the authenticated player.
 
         Returns:
             SaveDTOOut: Metadata of the updated save.
@@ -159,8 +202,10 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
                 or 500 for another internal error.
         """
         try:
+            service = SaveController._get_service()
+            SaveController._require_owned(await service.players_of(id), player_id)
             return SaveController._require_result(
-                await SaveController._get_service().update(id, data)
+                await service.update(id, data.model_copy(update={"player1": player_id}))
             )
         except HTTPException:
             raise
@@ -173,11 +218,12 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
 
     @router.delete("/{id}")
     @staticmethod
-    async def delete(id: int) -> bool:
+    async def delete(id: int, player_id: CurrentPlayer) -> bool:
         """DELETE ``/saves/{id}`` deletes the file and then the SQL row.
 
         Args:
             id (int): Identifier of the save to delete.
+            player_id (int): Identifier of the authenticated player.
 
         Returns:
             bool: ``True`` if the file and SQL row were deleted.
@@ -187,9 +233,9 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
                 or 500 for another internal error.
         """
         try:
-            return SaveController._require_result(
-                await SaveController._get_service().delete(id)
-            )
+            service = SaveController._get_service()
+            SaveController._require_owned(await service.players_of(id), player_id)
+            return SaveController._require_result(await service.delete(id))
         except HTTPException:
             raise
         except ValueError as error:

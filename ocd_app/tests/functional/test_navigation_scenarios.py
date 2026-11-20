@@ -7,6 +7,7 @@ from pathlib import Path
 import pygame
 import pytest
 from AppDriver import AppDriver, quit_requested
+from fakes.FakeSaveService import FakeSaveService
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.Config import Config
 from ocd_app.services.LibGameManagerService import LibGameManagerService
@@ -26,9 +27,8 @@ ASSETS = Path(__file__).resolve().parents[2] / "assets"
 
 @pytest.fixture
 def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[AppDriver]:
-    """The app on the home screen, its files (preferences, saves) in a temporary folder."""
+    """The app on the home screen, its preferences in a temporary folder (the saves are in memory)."""
     monkeypatch.setattr(Config, "PREFERENCES_FILE", str(tmp_path / "preferences.json"))
-    monkeypatch.setattr(Config, "SAVED_GAME_FOLDER", str(tmp_path / "games"))
     pygame.init()
     screen = pygame.display.set_mode(Config.MIN_WINDOW_SIZE)
     AssetManager.instance(str(ASSETS))
@@ -97,7 +97,9 @@ def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
     assert all(1 <= value <= 6 for value in view.view_model.player_dice)
 
 
-def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(app: AppDriver) -> None:
+def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(
+    app: AppDriver, save_service: FakeSaveService
+) -> None:
     app.click(home_button(app, 0))
     app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
     game = app.view
@@ -109,7 +111,7 @@ def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(app: AppDriver
     save_and_exit = next(button for button in app.view.buttons if button.label == "Save and exit")
     app.click(save_and_exit.rect.center)
 
-    assert len(list(Path(Config.SAVED_GAME_FOLDER).glob("*.json"))) == 1
+    assert len(save_service.saves) == 1
 
 
 def test_ending_the_turn_on_the_cleared_last_level_shows_the_victory(app: AppDriver) -> None:

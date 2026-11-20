@@ -2,12 +2,13 @@
 
 import asyncio
 from collections.abc import Coroutine
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.entitys.FileEntity import FileEntity
+from ocd_api_rest.entitys.PlayerEntity import Player
 from ocd_api_rest.entitys.SaveEntity import Save
 from ocd_api_rest.services.SaveService import SaveService
 from ocd_api_rest.shared.FilterOption import FilterOption
@@ -22,7 +23,11 @@ def run(coro: Coroutine[Any, Any, T]) -> T:
 
 @pytest.fixture
 def service() -> SaveService:
-    return SaveService(save_repository=MagicMock(), file_repository=MagicMock())
+    return SaveService(
+        save_repository=MagicMock(),
+        file_repository=MagicMock(),
+        user_repository=MagicMock(),
+    )
 
 
 @pytest.fixture
@@ -33,6 +38,18 @@ def save_repository(service: SaveService) -> MagicMock:
 @pytest.fixture
 def file_repository(service: SaveService) -> MagicMock:
     return service._fileRepositry # type: ignore <- c'est un mock pour les tests donc ok
+
+
+@pytest.fixture
+def user_repository(service: SaveService) -> MagicMock:
+    players = {
+        1: Player(id=1, username="alice", pw_hash="x"),
+        2: Player(id=2, username="bob", pw_hash="x"),
+        3: Player(id=3, username="carol", pw_hash="x"),
+    }
+    repository = cast(MagicMock, service._userRepository)
+    repository.get = AsyncMock(side_effect=players.get)
+    return repository
 
 
 @pytest.fixture
@@ -67,7 +84,7 @@ def test_get_returns_save_with_file_data(
     result = run(service.get(7))
 
     assert result is not None
-    assert result.model_dump() == {
+    assert result.model_dump(exclude={"saved_at"}) == {
         "id": 7,
         "name": "Boss",
         "player1": 1,
@@ -125,7 +142,7 @@ def test_get_all_maps_saves_without_loading_files(
 
     result = run(service.getAll(filters))
 
-    assert result.model_dump() == {
+    assert result.model_dump(exclude={"data": {"__all__": {"saved_at"}}}) == {
         "page": 1,
         "total_page": 1,
         "data": [
@@ -163,6 +180,7 @@ def test_create_persists_save_then_file_then_save_path(
     service: SaveService,
     save_repository: MagicMock,
     file_repository: MagicMock,
+    user_repository: MagicMock,
     save_input: SaveDTOIn,
 ) -> None:
     created_save = Save(
@@ -172,16 +190,16 @@ def test_create_persists_save_then_file_then_save_path(
         player2=save_input.player2,
         path=None,
     )
-    updated_save = created_save.model_copy(update={"path": "7-Boss"})
+    updated_save = created_save.model_copy(update={"path": "saves/alice_bob_7.json"})
     save_repository.create = AsyncMock(return_value=created_save)
     file_repository.create = AsyncMock(
-        return_value=FileEntity(path="7-Boss", data=save_input.data)
+        return_value=FileEntity(path="saves/alice_bob_7.json", data=save_input.data)
     )
     save_repository.update = AsyncMock(return_value=updated_save)
 
     result = run(service.create(save_input))
 
-    assert result.model_dump() == {
+    assert result.model_dump(exclude={"saved_at"}) == {
         "id": 7,
         "name": "Boss",
         "player1": 1,
@@ -190,16 +208,52 @@ def test_create_persists_save_then_file_then_save_path(
     }
     save_repository.create.assert_awaited_once()
     file_repository.create.assert_awaited_once_with(
-        FileEntity(path="7-Boss", data='{"level": 3}')
+        FileEntity(path="saves/alice_bob_7.json", data='{"level": 3}')
     )
     save_repository.update.assert_awaited_once_with(7, created_save)
-    assert created_save.path == "7-Boss"
+    assert created_save.path == "saves/alice_bob_7.json"
+
+
+def test_create_solo_save_path_has_one_name(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    created_save = Save(id=7, name="Solo", player1=1, path=None)
+    save_repository.create = AsyncMock(return_value=created_save)
+    file_repository.create = AsyncMock(
+        return_value=FileEntity(path="saves/alice_7.json", data="x")
+    )
+    save_repository.update = AsyncMock(return_value=created_save)
+
+    run(service.create(SaveDTOIn(name="Solo", player1=1, data="x")))
+
+    file_repository.create.assert_awaited_once_with(
+        FileEntity(path="saves/alice_7.json", data="x")
+    )
+
+
+def test_create_rejects_unknown_player_before_insert(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    save_repository.create = AsyncMock()
+
+    with pytest.raises(ValueError):
+        run(service.create(SaveDTOIn(name="Boss", player1=1, player2=99, data="x")))
+
+    save_repository.create.assert_not_awaited()
+    file_repository.create.assert_not_called()
 
 
 def test_create_rejects_save_without_id(
     service: SaveService,
     save_repository: MagicMock,
     file_repository: MagicMock,
+    user_repository: MagicMock,
     save_input: SaveDTOIn,
 ) -> None:
     save_repository.create = AsyncMock(
@@ -235,27 +289,72 @@ def test_update_rejects_save_without_path(
     file_repository.update.assert_not_called()
 
 
-def test_update_updates_file_and_save(
+def test_update_same_players_rewrites_same_file(
     service: SaveService,
     save_repository: MagicMock,
     file_repository: MagicMock,
+    user_repository: MagicMock,
 ) -> None:
-    save = Save(id=7, name="Boss", path="7-Boss", player1=1, player2=2)
+    save = Save(id=7, name="Boss", path="saves/alice_bob_7.json", player1=1, player2=2)
     save_repository.get = AsyncMock(return_value=save)
     save_repository.update = AsyncMock(return_value=save)
     file_repository.update = AsyncMock()
-    data = SaveDTOIn(name="New Boss", player1=3, player2=None, data="new data")
+    file_repository.create = AsyncMock()
+    data = SaveDTOIn(name="New Boss", player1=1, player2=2, data="new data")
 
     result = run(service.update(7, data))
 
     assert result.name == "New Boss"
+    file_repository.update.assert_awaited_once_with(
+        "saves/alice_bob_7.json",
+        FileEntity(path="saves/alice_bob_7.json", data="new data"),
+    )
+    file_repository.create.assert_not_called()
+    save_repository.update.assert_awaited_once_with(7, save)
+
+
+def test_update_new_players_moves_file(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    save = Save(id=7, name="Boss", path="saves/alice_bob_7.json", player1=1, player2=2)
+    save_repository.get = AsyncMock(return_value=save)
+    save_repository.update = AsyncMock(return_value=save)
+    file_repository.update = AsyncMock()
+    file_repository.create = AsyncMock(
+        return_value=FileEntity(path="saves/carol_7.json", data="new data")
+    )
+    file_repository.delete = AsyncMock(return_value=True)
+    data = SaveDTOIn(name="Boss", player1=3, player2=None, data="new data")
+
+    result = run(service.update(7, data))
+
     assert result.player1 == 3
     assert result.player2 is None
-    file_repository.update.assert_awaited_once_with(
-        "7-Boss",
-        FileEntity(path="7-Boss", data="new data"),
+    file_repository.create.assert_awaited_once_with(
+        FileEntity(path="saves/carol_7.json", data="new data")
     )
-    save_repository.update.assert_awaited_once_with(7, save)
+    file_repository.delete.assert_awaited_once_with("saves/alice_bob_7.json")
+    file_repository.update.assert_not_called()
+    assert save.path == "saves/carol_7.json"
+
+
+def test_update_rejects_unknown_player(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    save_repository.get = AsyncMock(
+        return_value=Save(id=7, name="Boss", path="saves/alice_7.json", player1=1)
+    )
+
+    with pytest.raises(ValueError):
+        run(service.update(7, SaveDTOIn(name="Boss", player1=99, data="x")))
+
+    file_repository.update.assert_not_called()
 
 
 def test_delete_rejects_unknown_save(
@@ -281,7 +380,7 @@ def test_delete_rejects_save_without_path(
     file_repository.get.assert_not_called()
 
 
-def test_delete_rejects_missing_file(
+def test_delete_keeps_the_row_when_the_file_is_missing(
     service: SaveService,
     save_repository: MagicMock,
     file_repository: MagicMock,
@@ -289,12 +388,35 @@ def test_delete_rejects_missing_file(
     save_repository.get = AsyncMock(
         return_value=Save(id=7, name="Boss", path="7-Boss")
     )
-    file_repository.get = AsyncMock(return_value=None)
+    file_repository.delete = AsyncMock(return_value=False)
 
-    with pytest.raises(RuntimeError):
-        run(service.delete(7))
+    assert run(service.delete(7)) is False
 
-    file_repository.delete.assert_not_called()
+    file_repository.get.assert_not_called()
+    save_repository.delete.assert_not_called()
+
+
+def test_players_of_reads_sql_only(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+) -> None:
+    save_repository.get = AsyncMock(
+        return_value=Save(id=7, name="Boss", path="7-Boss", player1=1, player2=2)
+    )
+
+    assert run(service.players_of(7)) == (1, 2)
+
+    file_repository.get.assert_not_called()
+
+
+def test_players_of_unknown_save(
+    service: SaveService,
+    save_repository: MagicMock,
+) -> None:
+    save_repository.get = AsyncMock(return_value=None)
+
+    assert run(service.players_of(7)) is None
 
 
 def test_delete_returns_false_when_file_delete_fails(

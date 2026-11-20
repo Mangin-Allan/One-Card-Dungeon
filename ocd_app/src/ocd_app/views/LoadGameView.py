@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
 
 import pygame
 from ocd_app.components.Button import Button
@@ -168,17 +167,17 @@ class LoadGameView(AbcView):
             save_index = self.view_model.scroll_offset + row
             if save_index >= len(self.view_model.saved_files):
                 break
-            path, timestamp = self.view_model.saved_files[save_index]
+            save = self.view_model.saved_files[save_index]
             hovered = row == self.view_model.hovered_row
             fill = self.theme.CUIVRE if hovered else self.theme.BOIS_SOMBRE
             border = self.theme.CUIVRE_CLAIR if hovered else self.theme.CUIVRE
             self._draw_pixel_frame(rect, fill, border, decorative_corners=False)
-            name = self._truncate(path.stem, self.theme.GRID * 3, rect.width - 240)
+            name = self._truncate(save.name, self.theme.GRID * 3, rect.width - 240)
             name_surface = self._render(name, self.theme.GRID * 3, self.theme.OS_CLAIR)
             self.screen.blit(name_surface, (rect.left + 18, rect.top + 13))
             save_surface = self._render("SAVE", self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
             self.screen.blit(save_surface, (rect.left + 18, rect.top + 43))
-            date = datetime.fromtimestamp(timestamp).strftime("%d/%m/%y")
+            date = save.saved_at.astimezone().strftime("%d/%m/%y")
             date_surface = self._render(date, self.theme.GRID * 2, self.theme.GRIS_TEXTE)
             delete_button = self.delete_buttons[row]
             date_right = delete_button.rect.left - 12
@@ -321,7 +320,7 @@ class LoadGameView(AbcView):
         pygame.draw.rect(self.screen, self.theme.GRIS_BORD, popup, 2)
         pygame.draw.rect(self.screen, self.theme.ROUILLE, (popup.left + 32, popup.top, popup.width - 64, 2))
         self.screen.blit(self._delete_title, self._delete_title.get_rect(center=(popup.centerx, popup.top + 36)))
-        name = self._truncate(pending.stem, self.theme.GRID * 2, popup.width - 48)
+        name = self._truncate(pending.name, self.theme.GRID * 2, popup.width - 48)
         name_surface = self._render(name, self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
         self.screen.blit(name_surface, name_surface.get_rect(center=(popup.centerx, popup.top + 72)))
         self.cancel_delete_button.draw(self.screen)

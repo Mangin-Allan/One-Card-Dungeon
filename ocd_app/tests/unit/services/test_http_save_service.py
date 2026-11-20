@@ -1,0 +1,175 @@
+import json
+import threading
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import Any, ClassVar
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from ocd_app.services.ApiClient import ApiClient
+from ocd_app.services.HttpSaveService import HttpSaveService
+from ocd_app.services.SaveSummary import SaveSummary
+from ocd_app.services.Session import Session
+
+TOKEN = "token-alice"
+
+
+class FakeApiHandler(BaseHTTPRequestHandler):
+    """A tiny API for /saves and /players, the token of alice only, like the real one."""
+
+    saves: ClassVar[dict[int, dict[str, Any]]] = {}
+    players: ClassVar[dict[str, int]] = {}
+    requests: ClassVar[list[tuple[str, str, Any]]] = []
+
+    def do_GET(self) -> None:
+        self._handle("GET")
+
+    def do_POST(self) -> None:
+        self._handle("POST")
+
+    def do_PUT(self) -> None:
+        self._handle("PUT")
+
+    def do_DELETE(self) -> None:
+        self._handle("DELETE")
+
+    def _handle(self, method: str) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length)) if length else None
+        self.requests.append((method, self.path, body))
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            self._answer(401, {"detail": "Not authenticated"})
+            return
+        url = urlsplit(self.path)
+        parts = [part for part in url.path.split("/") if part]
+        if parts == ["players"]:
+            username = parse_qs(url.query)["username"][0]
+            if username in self.players:
+                self._answer(200, {"id": self.players[username], "username": username})
+            else:
+                self._answer(404, {"detail": "Player not found"})
+        elif parts == ["saves", "search"] and method == "POST":
+            listed = [{**save, "data": None} for save in self.saves.values()]
+            self._answer(200, {"data": listed, "page": 1, "total_page": 1})
+        elif parts == ["saves"] and method == "POST":
+            save_id = len(self.saves) + 1
+            self.saves[save_id] = self._row(save_id, body)
+            self._answer(200, self.saves[save_id])
+        elif len(parts) == 2 and parts[1].isdigit() and int(parts[1]) in self.saves:
+            save_id = int(parts[1])
+            if method == "GET":
+                self._answer(200, self.saves[save_id])
+            elif method == "PUT":
+                self.saves[save_id] = self._row(save_id, body)
+                self._answer(200, self.saves[save_id])
+            else:
+                del self.saves[save_id]
+                self._answer(200, True)
+        else:
+            self._answer(404, {"detail": "Save not found"})
+
+    @staticmethod
+    def _row(save_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": save_id,
+            "name": body["name"],
+            "player1": 1,
+            "player2": body["player2"],
+            "data": body["data"],
+            "saved_at": "2026-11-20T10:00:00+00:00",
+        }
+
+    def _answer(self, status: int, body: object) -> None:
+        data = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """Keep the test output quiet."""
+
+
+@pytest.fixture
+def client() -> Iterator[ApiClient]:
+    FakeApiHandler.saves = {}
+    FakeApiHandler.players = {"alice": 1, "bob": 2}
+    FakeApiHandler.requests = []
+    server = HTTPServer(("127.0.0.1", 0), FakeApiHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield ApiClient(f"http://localhost:{server.server_port}")
+    server.shutdown()
+    server.server_close()
+
+
+def make(client: ApiClient, partner: str | None = None, token: str | None = TOKEN) -> HttpSaveService:
+    return HttpSaveService(Session(player="alice", partner=partner, token=token), client)
+
+
+def test_a_new_game_is_created_then_listed_and_read(client: ApiClient) -> None:
+    service = make(client)
+
+    save_id = service.save(None, "game_3f9a1c2e", '{"lvl": 1}')
+
+    assert save_id == 1
+    assert service.list_saves() == [
+        SaveSummary(1, "game_3f9a1c2e", datetime(2026, 11, 20, 10, tzinfo=UTC))
+    ]
+    assert service.load(1) == '{"lvl": 1}'
+
+
+def test_the_list_asks_the_newest_saves_first(client: ApiClient) -> None:
+    make(client).list_saves()
+
+    method, path, body = FakeApiHandler.requests[-1]
+    assert (method, path) == ("POST", "/saves/search")
+    assert body["order"] == {"saved_at": "DEC"}
+
+
+def test_saving_a_saved_game_again_replaces_it(client: ApiClient) -> None:
+    service = make(client)
+    save_id = service.save(None, "game", "v1")
+
+    assert service.save(save_id, "game", "v2") == save_id
+    assert service.load(save_id) == "v2"
+    assert len(service.list_saves()) == 1
+
+
+def test_the_partner_is_sent_as_player_2(client: ApiClient) -> None:
+    make(client, partner="bob").save(None, "game", "{}")
+
+    assert FakeApiHandler.saves[1]["player2"] == 2
+
+
+def test_an_unknown_partner_fails_the_save(client: ApiClient) -> None:
+    assert make(client, partner="ghost").save(None, "game", "{}") is None
+    assert FakeApiHandler.saves == {}
+
+
+def test_a_save_can_be_deleted(client: ApiClient) -> None:
+    service = make(client)
+    save_id = service.save(None, "game", "{}")
+    assert save_id is not None
+
+    assert service.delete(save_id) is True
+    assert service.list_saves() == []
+    assert service.delete(save_id) is False
+
+
+def test_without_a_valid_token_nothing_works(client: ApiClient) -> None:
+    service = make(client, token=None)
+
+    assert service.save(None, "game", "{}") is None
+    assert service.list_saves() == []
+    assert service.load(1) is None
+    assert service.delete(1) is False
+
+
+def test_an_api_that_does_not_answer_is_reported() -> None:
+    service = make(ApiClient("http://127.0.0.1:9"))
+
+    assert service.list_saves() == []
+    assert service.save(None, "game", "{}") is None

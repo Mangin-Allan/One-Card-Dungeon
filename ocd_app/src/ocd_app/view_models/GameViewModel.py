@@ -2,13 +2,13 @@
 
 from ctypes import ArgumentError
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, cast
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.IPartyService import IPartyService
+from ocd_app.services.ISaveService import ISaveService
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
@@ -78,8 +78,8 @@ class GameViewModel:
             Whether the game is in a state.
         can_save (property) -> bool:
             Whether the game can be saved now.
-        save_game(self, folder: Path) -> Path | None:
-            Save the game.
+        save_game(self) -> bool:
+            Save the game in the API.
         roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
             The actions of the turn, in their order.
         can_use_skill (property) -> bool, use_skill(self) -> bool:
@@ -96,6 +96,7 @@ class GameViewModel:
         game_manager: IGameManagerService,
         audio: AudioManager | None = None,
         navigation_manager: NavigationManager | None = None,
+        save_service: ISaveService | None = None,
     ) -> None:
         """
         Prepare the state of the screen from the current map of the game.
@@ -104,12 +105,14 @@ class GameViewModel:
             game_manager (IGameManagerService): The game.
             audio (AudioManager | None): The sounds of the game (the shared manager if not given).
             navigation_manager (NavigationManager | None): Used to open the end of game popup (None in some tests).
+            save_service (ISaveService | None): Where the game is saved (the shared service if not given).
 
         Raises:
             ValueError: If the game has no current map, or the map has no monster or no player.
         """
         self.game_manager = game_manager
         self.navigation_manager = navigation_manager
+        self.save_service = ISaveService.instance() if save_service is None else save_service
         self.audio = AudioManager.instance() if audio is None else audio
         game_map = game_manager.board().current_map
         level = game_manager.board().current_map_index
@@ -261,13 +264,12 @@ class GameViewModel:
         """Open the pause popup."""
         if self.navigation_manager is None or not self.can_save:
             return
-        from ocd_app.services.Config import Config
         from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
         from ocd_app.views.PauseMenuView import PauseMenuView
 
         pause_menu = PauseMenuViewModel(
             self.navigation_manager,
-            on_save=lambda: self.save_game(Path(Config.SAVED_GAME_FOLDER)),
+            on_save=self.save_game,
             resume_view=resume_view,
         )
         self.navigation_manager.goto(
@@ -456,24 +458,27 @@ class GameViewModel:
         """The game is saved between two turns only, before the dice are rolled."""
         return self.is_state_active(StateRollDice)
 
-    def save_game(self, folder: Path) -> Path | None:
+    def save_game(self) -> bool:
         """
-        Save the game in the folder, in the file named after the game.
+        Save the game in the API, under the identifier of the game.
 
-        The same game always goes to the same file: saving it again replaces its previous save.
-
-        Args:
-            folder (Path): The folder of the saves, created if it doesn't exist.
+        The same game always goes to the same save: saving it again replaces its previous save.
 
         Returns:
-            Path | None: The save file, or None if the game can't be saved now (the dice are rolled).
+            bool: True if saved, False if the game can't be saved now (the dice are rolled),
+                the game server didn't give the game in time (multiplayer), or the API refused it.
         """
         if not self.can_save:
-            return None
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{self.game_manager.game_id()}.json"
-        self.game_manager.save(path)
-        return path
+            return False
+        try:
+            data = self.game_manager.serialise()
+        except TimeoutError:
+            return False
+        save_id = self.save_service.save(self.game_manager.save_id, self.game_manager.game_id(), data)
+        if save_id is None:
+            return False
+        self.game_manager.save_id = save_id
+        return True
 
     def roll_dice(self) -> bool:
         """Roll player dice if currently in StateMonster (advancing to StateRollDice) or StateRollDice."""
