@@ -123,13 +123,7 @@ cache:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
       when: always
     - if: '$CI_COMMIT_BRANCH'
-      when: manual
-
-.api-job:
-  image: python:3.11
-  extends: .python-job
-  before_script:
-    - pip install -r ocd_api_rest/requirements.txt
+      when: manual   
 
 
 # ---------- lint ----------
@@ -156,10 +150,11 @@ ocd_app_fast_lint:
 
 ocd_api_rest_fast_lint:
   extends:
-    - .api-job
+    - .python-job
     - .lint-rules
   stage: lint
   script:
+    - pip install -r ocd_api_rest/requirements.txt
     - pip install ruff pyright pytest httpx2
     - ruff check ocd_api_rest/
     - pyright --warnings -p ocd_api_rest/pyproject.toml
@@ -233,9 +228,10 @@ ocd_api_websocket_run_tests:
 
 
 ocd_api_rest_run_tests:
-  extends: .api-job
+  extends: .python-job
   stage: test
   script:
+    - pip install -r ocd_api_rest/requirements.txt
     - pip install pytest pytest-cov httpx2
     - cd ocd_api_rest/
     - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
@@ -282,12 +278,13 @@ build_wheels:
       when: on_success
 
 build_api:
-  extends: .api-job
+  extends: .python-job
   stage: build
   needs: []
   variables:
     API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
   script:
+    - pip install -r ocd_api_rest/requirements.txt
     - mkdir -p docs
     - cd ocd_api_rest/src
     - python -c "import json; from ocd_api_rest.main import app; json.dump(app.openapi(), open('../../docs/openapi.json', 'w'), indent=2)"
