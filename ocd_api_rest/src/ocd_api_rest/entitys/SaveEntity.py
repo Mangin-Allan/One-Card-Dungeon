@@ -1,5 +1,6 @@
 """SQL entity representing save metadata."""
 
+from sqlalchemy import BigInteger
 from sqlmodel import Field, SQLModel
 
 
@@ -18,5 +19,9 @@ class Save(SQLModel, table=True):
     name: str
     path: str | None
 
-    player1: int | None = Field(default=None, foreign_key="player.id")
-    player2: int | None = Field(default=None, foreign_key="player.id")
+    player1: int | None = Field(
+        default=None, foreign_key="player.id", sa_type=BigInteger
+    )
+    player2: int | None = Field(
+        default=None, foreign_key="player.id", sa_type=BigInteger
+    )

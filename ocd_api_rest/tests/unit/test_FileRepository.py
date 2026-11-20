@@ -66,29 +66,12 @@ def test_get_reads_file_from_s3() -> None:
 def test_create_uploads_file_to_s3() -> None:
     files: dict[str, bytes] = {}
     repository, _s3 = make_repository(files)
-    file = FileEntity(path="save.txt", data="content")
+    file = FileEntity(path="saves/7.json", data="content")
 
     created = run(repository.create(file))
 
-    assert created.path == "save1.txt"
-    assert files["save1.txt"] == b"content"
-
-
-def test_create_increments_save_name_until_path_is_available() -> None:
-    repository, s3 = make_repository(
-        {
-            "save1.txt": b"first",
-            "save2.txt": b"second",
-        }
-    )
-
-    created = run(
-        repository.create(FileEntity(path="save.txt", data="third"))
-    )
-
-    assert created.path == "save3.txt"
-    assert s3.get_object.call_count >= 3
-    assert s3.put_object.call_args.kwargs["Key"] == "save3.txt"
+    assert created.path == "saves/7.json"
+    assert files["saves/7.json"] == b"content"
 
 
 def test_get_all_filters_and_paginates_files() -> None:

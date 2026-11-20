@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from botocore.exceptions import ClientError
 from ocd_api_rest.shared.S3Engine import S3Engine
 
 
@@ -37,3 +38,39 @@ def test_s3_engine_creates_client_lazily() -> None:
         assert engine.get_client() is client
         assert engine.get_client() is client
         session.return_value.client.assert_called_once()
+
+
+def _client_error(code: str) -> ClientError:
+    return ClientError({"Error": {"Code": code}}, "HeadBucket")
+
+
+def test_ensure_bucket_keeps_existing_bucket() -> None:
+    client = MagicMock()
+    engine = S3Engine(bucket_name="saves", s3_client=client)
+
+    engine.ensure_bucket()
+
+    client.head_bucket.assert_called_once_with(Bucket="saves")
+    client.create_bucket.assert_not_called()
+
+
+@pytest.mark.parametrize("code", ["404", "NoSuchBucket"])
+def test_ensure_bucket_creates_missing_bucket(code: str) -> None:
+    client = MagicMock()
+    client.head_bucket.side_effect = _client_error(code)
+    engine = S3Engine(bucket_name="saves", s3_client=client)
+
+    engine.ensure_bucket()
+
+    client.create_bucket.assert_called_once_with(Bucket="saves")
+
+
+def test_ensure_bucket_raises_other_errors() -> None:
+    client = MagicMock()
+    client.head_bucket.side_effect = _client_error("403")
+    engine = S3Engine(bucket_name="saves", s3_client=client)
+
+    with pytest.raises(ClientError):
+        engine.ensure_bucket()
+
+    client.create_bucket.assert_not_called()
