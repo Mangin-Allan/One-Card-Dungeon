@@ -92,6 +92,46 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         """
         return "saves/" + "_".join([*names, str(id)]) + ".json"
 
+    @staticmethod
+    def _to_dto(save: Save, data: str | None = None) -> SaveDTOOut:
+        """Builds the public representation of a SQL save.
+
+        Args:
+            save (Save): Persisted save, with its identifier.
+            data (str | None): File content, or ``None`` when it is not read.
+
+        Returns:
+            SaveDTOOut: The DTO sent to the client.
+
+        Raises:
+            RuntimeError: If the save has no identifier.
+        """
+        if save.id is None:
+            raise RuntimeError(f"The id of the save {save.name} is None")
+        return SaveDTOOut(
+            id=save.id,
+            name=save.name,
+            player1=save.player1,
+            player2=save.player2,
+            saved_at=save.saved_at,
+            data=data,
+        )
+
+    async def players_of(self, id: int) -> tuple[int | None, int | None] | None:
+        """Reads the players of a save from SQL only, without its file.
+
+        Args:
+            id (int): Save identifier.
+
+        Returns:
+            tuple[int | None, int | None] | None: ``(player1, player2)``, or
+                ``None`` if the save does not exist.
+        """
+        save = await self._saveRepository.get(id)
+        if save is None:
+            return None
+        return (save.player1, save.player2)
+
     async def get(self, id: int) -> SaveDTOOut | None:
         """Loads metadata and associated content from S3.
 
@@ -115,14 +155,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         if file is None:
             raise FileNotFoundError(f"The entry {id} named {save.path} was found in the database but not in the file server")
 
-        return SaveDTOOut(
-            id=id,
-            name=save.name,
-            player1=save.player1,
-            player2=save.player2,
-            saved_at=save.saved_at,
-            data=file.data
-        )
+        return self._to_dto(save, file.data)
 
     
     async def getAll(self, filters: FilterOption) -> ResponcePage[SaveDTOOut]:
@@ -140,27 +173,11 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         """
         saves = await self._saveRepository.getAll(filters)
 
-        ret: ResponcePage[SaveDTOOut] = ResponcePage(
-            page = saves.page,
-            total_page= saves.total_page,
-            data=[]
+        return ResponcePage[SaveDTOOut](
+            page=saves.page,
+            total_page=saves.total_page,
+            data=[self._to_dto(save) for save in saves.data],
         )
-
-        for save in saves.data:
-            if save.id is None:
-                raise RuntimeError(f"The id of the save {save.name} is None")
-            ret.data.append(
-                SaveDTOOut(
-                    id=save.id,
-                    name=save.name,
-                    player1=save.player1,
-                    player2=save.player2,
-            saved_at=save.saved_at,
-                    data=None
-                )
-            )
-        
-        return ret
 
     async def create(self, data: SaveDTOIn) -> SaveDTOOut:
         """Creates the SQL row, then its S3 file, and updates its path.
@@ -193,18 +210,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         ))
 
         save.path = file.path
-        save = await self._saveRepository.update(save.id,save)
-        if save.id is None:
-                raise RuntimeError(f"The id of the save {save.name} is None")
-
-        return SaveDTOOut(
-            id=save.id,
-            name=save.name,
-            player1=save.player1,
-            player2=save.player2,
-            saved_at=save.saved_at,
-            data=None
-        )
+        return self._to_dto(await self._saveRepository.update(save.id, save))
         
 
 
@@ -252,19 +258,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         save.player1 = data.player1
         save.player2 = data.player2
         save.saved_at = datetime.now(UTC)
-        save = await self._saveRepository.update(id,save)
-
-        if save.id is None:
-                raise RuntimeError(f"The id of the save {save.name} is None")
-
-        return SaveDTOOut(
-            id=save.id,
-            name=save.name,
-            player1=save.player1,
-            player2=save.player2,
-            saved_at=save.saved_at,
-            data=None
-        )
+        return self._to_dto(await self._saveRepository.update(id, save))
         
     
     async def delete(self, id: int) -> bool:
@@ -276,9 +270,12 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         Returns:
             bool: ``True`` if the file and SQL row were deleted.
 
+        Returns ``False`` and keeps the SQL row when the file can't be deleted
+        (e.g. it is already missing from the file server).
+
         Raises:
             ValueError: If no metadata matches the identifier.
-            RuntimeError: If the path is absent or the S3 file cannot be found.
+            RuntimeError: If the path is absent.
         """
         save = await self._saveRepository.get(id)
         if save is None:
@@ -286,12 +283,6 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         if save.path is None:
             raise RuntimeError(f"Save {id} have no path")
         
-        file = await self._fileRepositry.get(save.path)
-        if file is None:
-            raise RuntimeError(f"Save {id} with path {save.path} doesn't exist in the file server")
-
-        idDeleted = await self._fileRepositry.delete(save.path)
-        if not idDeleted:
+        if not await self._fileRepositry.delete(save.path):
             return False
-        
         return await self._saveRepository.delete(id)

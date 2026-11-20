@@ -380,7 +380,7 @@ def test_delete_rejects_save_without_path(
     file_repository.get.assert_not_called()
 
 
-def test_delete_rejects_missing_file(
+def test_delete_keeps_the_row_when_the_file_is_missing(
     service: SaveService,
     save_repository: MagicMock,
     file_repository: MagicMock,
@@ -388,12 +388,35 @@ def test_delete_rejects_missing_file(
     save_repository.get = AsyncMock(
         return_value=Save(id=7, name="Boss", path="7-Boss")
     )
-    file_repository.get = AsyncMock(return_value=None)
+    file_repository.delete = AsyncMock(return_value=False)
 
-    with pytest.raises(RuntimeError):
-        run(service.delete(7))
+    assert run(service.delete(7)) is False
 
-    file_repository.delete.assert_not_called()
+    file_repository.get.assert_not_called()
+    save_repository.delete.assert_not_called()
+
+
+def test_players_of_reads_sql_only(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+) -> None:
+    save_repository.get = AsyncMock(
+        return_value=Save(id=7, name="Boss", path="7-Boss", player1=1, player2=2)
+    )
+
+    assert run(service.players_of(7)) == (1, 2)
+
+    file_repository.get.assert_not_called()
+
+
+def test_players_of_unknown_save(
+    service: SaveService,
+    save_repository: MagicMock,
+) -> None:
+    save_repository.get = AsyncMock(return_value=None)
+
+    assert run(service.players_of(7)) is None
 
 
 def test_delete_returns_false_when_file_delete_fails(

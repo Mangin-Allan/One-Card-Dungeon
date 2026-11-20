@@ -125,9 +125,12 @@ compatibilite, mais les noms ci-dessus sont recommandes.
 Pour le stockage des fichier s3, dans le cas où docker n'est pas accessible mais que vdn est présent (pc de l'iut),
 il faut utiliser vdn pour contourner la restriction et executer le code dans un "back à sable".
 
-Lancer la machine virtuel :
+Lancer la machine virtuel, puis la remettre a l'heure de l'hote : son horloge a
+souvent une heure d'avance, et SeaweedFS refuse alors les requetes signees
+(`403` / `RequestTimeTooSkewed`) :
 ```bash
 vdn-start debian-1
+vdn-ssh root@debian-1 "date -u -s '$(date -u +%Y-%m-%dT%H:%M:%S)'"
 ```
 
 Sur la VM `debian-1`, la version Docker utilise `docker-compose` plutot que
@@ -225,12 +228,16 @@ Le token s'envoie ensuite dans l'en-tete `Authorization: Bearer <token>`.
 
 ## Ressources HTTP
 
-Toutes les routes de sauvegarde sont prefixees par `/saves`.
+Toutes les routes de sauvegarde sont prefixees par `/saves` et demandent
+l'en-tete `Authorization: Bearer <token>` (bouton « Authorize » dans Swagger).
+Un joueur ne voit que les saves ou il est `player1` ou `player2` (les autres
+repondent `404`), et `player1` est toujours le joueur du token.
 
 | Methode | Route | Description |
 |---|---|---|
 | `GET` | `/saves/{id}` | Lit une sauvegarde et son contenu |
-| `GET` | `/saves/` | Liste les sauvegardes filtrees et paginees |
+| `POST` | `/saves/search` | Liste les sauvegardes filtrees et paginees (corps `FilterOption`; POST car un navigateur n'envoie pas de corps avec un GET) |
+| `GET` | `/players/?username=` | Donne `{id, username}` d'un joueur, pour remplir `player2` |
 | `POST` | `/saves/` | Cree une sauvegarde |
 | `PUT` | `/saves/{id}` | Remplace les metadonnees et le contenu |
 | `DELETE` | `/saves/{id}` | Supprime les donnees puis les metadonnees |

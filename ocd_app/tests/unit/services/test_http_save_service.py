@@ -49,14 +49,14 @@ class FakeApiHandler(BaseHTTPRequestHandler):
                 self._answer(200, {"id": self.players[username], "username": username})
             else:
                 self._answer(404, {"detail": "Player not found"})
-        elif parts == ["saves"] and method == "GET":
+        elif parts == ["saves", "search"] and method == "POST":
             listed = [{**save, "data": None} for save in self.saves.values()]
             self._answer(200, {"data": listed, "page": 1, "total_page": 1})
         elif parts == ["saves"] and method == "POST":
             save_id = len(self.saves) + 1
             self.saves[save_id] = self._row(save_id, body)
             self._answer(200, self.saves[save_id])
-        elif len(parts) == 2 and int(parts[1]) in self.saves:
+        elif len(parts) == 2 and parts[1].isdigit() and int(parts[1]) in self.saves:
             save_id = int(parts[1])
             if method == "GET":
                 self._answer(200, self.saves[save_id])
@@ -125,7 +125,7 @@ def test_the_list_asks_the_newest_saves_first(client: ApiClient) -> None:
     make(client).list_saves()
 
     method, path, body = FakeApiHandler.requests[-1]
-    assert (method, path) == ("GET", "/saves/")
+    assert (method, path) == ("POST", "/saves/search")
     assert body["order"] == {"saved_at": "DEC"}
 
 

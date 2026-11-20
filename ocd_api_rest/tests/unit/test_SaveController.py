@@ -130,7 +130,7 @@ def test_update_forces_player1_to_the_player_of_the_token(
     save_input: SaveDTOIn,
     save_output: SaveDTOOut,
 ) -> None:
-    service.get = AsyncMock(return_value=save_output)
+    service.players_of = AsyncMock(return_value=(ME, 2))
     service.update = AsyncMock(return_value=save_output)
 
     assert run(SaveController.update(7, save_input, ME)) == save_output
@@ -138,17 +138,17 @@ def test_update_forces_player1_to_the_player_of_the_token(
     sent_id, sent = service.update.await_args.args
     assert sent_id == 7
     assert sent.player1 == ME
+    service.get.assert_not_called()
 
 
-def test_delete_delegates_to_service(
-    service: MagicMock, save_output: SaveDTOOut
-) -> None:
-    service.get = AsyncMock(return_value=save_output)
+def test_delete_delegates_to_service(service: MagicMock) -> None:
+    service.players_of = AsyncMock(return_value=(5, ME))
     service.delete = AsyncMock(return_value=True)
 
     assert run(SaveController.delete(7, ME)) is True
 
     service.delete.assert_awaited_once_with(7)
+    service.get.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -163,6 +163,7 @@ def test_the_save_of_other_players_returns_not_found(
     service: MagicMock, method: str, args: tuple[object, ...]
 ) -> None:
     service.get = AsyncMock(return_value=make_output(player1=5, player2=6))
+    service.players_of = AsyncMock(return_value=(5, 6))
     service.update = AsyncMock()
     service.delete = AsyncMock()
 
@@ -187,7 +188,7 @@ def test_the_save_of_other_players_returns_not_found(
 def test_none_result_returns_not_found(
     service: MagicMock, method: str, args: tuple[object, ...]
 ) -> None:
-    for name in ("get", "getAll", "create", "update", "delete"):
+    for name in ("get", "players_of", "getAll", "create", "update", "delete"):
         setattr(service, name, AsyncMock(return_value=None))
 
     with pytest.raises(HTTPException) as exception:
@@ -210,6 +211,7 @@ def test_value_error_returns_bad_request(
     service: MagicMock, method: str, args: tuple[object, ...]
 ) -> None:
     service.get = AsyncMock(return_value=make_output())
+    service.players_of = AsyncMock(return_value=(ME, 2))
     setattr(service, method, AsyncMock(side_effect=ValueError("invalid save")))
 
     with pytest.raises(HTTPException) as exception:

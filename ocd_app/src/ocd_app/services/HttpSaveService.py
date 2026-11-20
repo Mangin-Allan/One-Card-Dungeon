@@ -43,7 +43,7 @@ class HttpSaveService(ISaveService):
             list[SaveSummary]: The saves; empty if the API can't be reached.
         """
         status, body = self.client.request(
-            "GET", "/saves/", {"order": {"saved_at": "DEC"}, "count": self.MAX_SAVES}, self.session.token
+            "POST", "/saves/search", {"order": {"saved_at": "DEC"}, "count": self.MAX_SAVES}, self.session.token
         )
         if status != 200:
             return []

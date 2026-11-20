@@ -4,6 +4,8 @@ from io import BytesIO
 from typing import Any, TypeVar
 from unittest.mock import MagicMock
 
+import pytest
+from botocore.exceptions import ClientError
 from ocd_api_rest.entitys.FileEntity import FileEntity
 from ocd_api_rest.repositorys.FileRepository import FileRepository
 from ocd_api_rest.shared.FilterOption import FilterCondition, FilterOption
@@ -40,7 +42,13 @@ def make_s3(files: dict[str, bytes]) -> MagicMock:
     def delete_object(Bucket: str, Key: str) -> None:
         files.pop(Key, None)
 
+    def head_object(Bucket: str, Key: str) -> dict[str, Any]:
+        if Key not in files:
+            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
+        return {"ContentLength": len(files[Key])}
+
     s3.get_object.side_effect = get_object
+    s3.head_object.side_effect = head_object
     s3.put_object.side_effect = put_object
     s3.list_objects_v2.side_effect = list_objects_v2
     s3.delete_object.side_effect = delete_object
@@ -92,3 +100,49 @@ def test_get_all_filters_and_paginates_files() -> None:
     assert page.page == 1
     assert page.total_page == 1
     assert page.data == [FileEntity(path="alpha.txt", data="same")]
+
+
+def test_update_replaces_the_content_without_downloading_it() -> None:
+    files = {"saves/7.json": b"old"}
+    repository, s3 = make_repository(files)
+
+    updated = run(repository.update("saves/7.json", FileEntity(path="saves/7.json", data="new")))
+
+    assert updated == FileEntity(path="saves/7.json", data="new")
+    assert files["saves/7.json"] == b"new"
+    s3.get_object.assert_not_called()
+
+
+def test_update_rejects_a_missing_file() -> None:
+    repository, s3 = make_repository({})
+
+    with pytest.raises(ValueError):
+        run(repository.update("saves/7.json", FileEntity(path="saves/7.json", data="new")))
+
+    s3.put_object.assert_not_called()
+
+
+def test_delete_removes_the_file_without_downloading_it() -> None:
+    files = {"saves/7.json": b"data"}
+    repository, s3 = make_repository(files)
+
+    assert run(repository.delete("saves/7.json")) is True
+
+    assert files == {}
+    s3.get_object.assert_not_called()
+
+
+def test_delete_of_a_missing_file_returns_false() -> None:
+    repository, s3 = make_repository({})
+
+    assert run(repository.delete("saves/7.json")) is False
+
+    s3.delete_object.assert_not_called()
+
+
+def test_exists_lets_other_s3_errors_through() -> None:
+    repository, s3 = make_repository({})
+    s3.head_object.side_effect = ClientError({"Error": {"Code": "403"}}, "HeadObject")
+
+    with pytest.raises(ClientError):
+        run(repository.delete("saves/7.json"))

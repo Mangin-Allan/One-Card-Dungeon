@@ -60,23 +60,19 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         return result
 
     @staticmethod
-    def _require_owned(save: SaveDTOOut | None, player_id: int) -> SaveDTOOut:
+    def _require_owned(players: tuple[int | None, int | None] | None, player_id: int) -> None:
         """Converts an absent save, or the save of other players, into a 404.
 
         Args:
-            save (SaveDTOOut | None): Save found by the service.
+            players (tuple[int | None, int | None] | None): ``(player1, player2)``
+                of the save, or ``None`` if it does not exist.
             player_id (int): Identifier of the authenticated player.
-
-        Returns:
-            SaveDTOOut: The save, which belongs to the player.
 
         Raises:
             HTTPException: With status 404 if the save is absent or not theirs.
         """
-        save = SaveController._require_result(save)
-        if player_id not in (save.player1, save.player2):
+        if players is None or player_id not in players:
             raise HTTPException(status_code=404, detail="Save not found")
-        return save
 
     @router.get("/{id}")
     @staticmethod
@@ -95,9 +91,9 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
                 or 500 for another internal error.
         """
         try:
-            return SaveController._require_owned(
-                await SaveController._get_service().get(id), player_id
-            )
+            save = SaveController._require_result(await SaveController._get_service().get(id))
+            SaveController._require_owned((save.player1, save.player2), player_id)
+            return save
         except HTTPException:
             raise
         except ValueError as error:
@@ -108,13 +104,14 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         #         status_code=500, detail="Internal server error"
         #     ) from error
 
-    @router.get("/")
+    # POST, not GET: the filters are a body, and browsers (Swagger) can't send a body with a GET.
+    @router.post("/search")
     @staticmethod
     async def getAll(
         player_id: CurrentPlayer,
         filters: FilterOption | None = None,
     ) -> ResponcePage[SaveDTOOut]:
-        """GET ``/saves/`` returns a filtered and ordered page of the player's saves.
+        """POST ``/saves/search`` returns a filtered and ordered page of the player's saves.
 
         Args:
             player_id (int): Identifier of the authenticated player.
@@ -206,7 +203,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         """
         try:
             service = SaveController._get_service()
-            SaveController._require_owned(await service.get(id), player_id)
+            SaveController._require_owned(await service.players_of(id), player_id)
             return SaveController._require_result(
                 await service.update(id, data.model_copy(update={"player1": player_id}))
             )
@@ -237,7 +234,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         """
         try:
             service = SaveController._get_service()
-            SaveController._require_owned(await service.get(id), player_id)
+            SaveController._require_owned(await service.players_of(id), player_id)
             return SaveController._require_result(await service.delete(id))
         except HTTPException:
             raise

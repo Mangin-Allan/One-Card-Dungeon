@@ -176,6 +176,24 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         )
         return FileEntity(path=key, data=data.data)
 
+    async def _exists(self, key: str) -> bool:
+        """Checks that an object exists, reading its metadata only (not its content).
+
+        Args:
+            key (str): Complete S3 key of the object.
+
+        Returns:
+            bool: ``True`` if the object exists.
+        """
+        try:
+            self.engine.get_client().head_object(Bucket=self.engine.get_bucket(), Key=key)
+        except ClientError as error:
+            code = str(error.response.get("Error", {}).get("Code", ""))
+            if code in {"404", "NoSuchKey", "NoSuchObject"}:
+                return False
+            raise
+        return True
+
     async def update(self, id: int | str, data: FileEntity) -> FileEntity:
         """Replaces the content of an existing S3 object.
 
@@ -189,12 +207,11 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         Raises:
             ValueError: If no object exists at this key.
         """
-        existing = await self.get(id)
-        if existing is None:
+        key = self._key(id)
+        if not await self._exists(key):
             raise ValueError(f"File with path {id} not found")
         s3 = self.engine.get_client()
         bucket = self.engine.get_bucket()
-        key = self._key(id)
         s3.put_object(
             Bucket=bucket,
             Key=key,
@@ -214,8 +231,7 @@ class FileRepository(IRepo[FileEntity, FileEntity]):
         s3 = self.engine.get_client()
         bucket = self.engine.get_bucket()
         key = self._key(id)
-        existing = await self.get(key)
-        if existing is None:
+        if not await self._exists(key):
             return False
         s3.delete_object(Bucket=bucket, Key=key)
         return True
