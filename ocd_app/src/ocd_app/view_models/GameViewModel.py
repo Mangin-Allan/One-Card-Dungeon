@@ -5,8 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from ocd_app.managers.NavigationManager import ViewFactory
-from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.IPartyService import IPartyService

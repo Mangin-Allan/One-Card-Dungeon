@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from ocd_api_websocket.rest.rooms import router as rooms_router
 from ocd_api_websocket.realtime.lobby_manager import DifficultyMode, LaunchMode, Party
+from ocd_api_websocket.rest.rooms import router as rooms_router
 
 
 def _create_test_app() -> tuple[FastAPI, MagicMock, MagicMock]:

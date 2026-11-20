@@ -6,7 +6,10 @@ from ocd_app.services.FakePartyService import FakePartyService
 from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Session import Session
-from ocd_app.view_models.ProfilePopupViewModel import INVITE_MESSAGES, ProfilePopupViewModel
+from ocd_app.view_models.ProfilePopupViewModel import (
+    INVITE_MESSAGES,
+    ProfilePopupViewModel,
+)
 
 
 def make(players: list[str] | None = None, player: str | None = "testplayer") -> tuple[ProfilePopupViewModel, Session]:

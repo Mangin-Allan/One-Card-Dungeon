@@ -4,10 +4,10 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from ocd_api_websocket.ws.game_ws import _next_alive_player_index, router as game_ws_router
+from ocd_api_websocket.ws.game_ws import _next_alive_player_index
+from ocd_api_websocket.ws.game_ws import router as game_ws_router
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StatePlayer import StatePlayer
