@@ -8,6 +8,8 @@ from ocd_app.view_models.LoginField import LoginField
 _MESSAGES: dict[AuthResult, str] = {
     AuthResult.WRONG_CREDENTIALS: "WRONG PSEUDO OR PASSWORD",
     AuthResult.PSEUDO_TAKEN: "PSEUDO ALREADY TAKEN",
+    AuthResult.INVALID_PSEUDO: "NO _ IN THE PSEUDO",
+    AuthResult.SERVER_UNREACHABLE: "SERVER UNREACHABLE",
 }
 
 

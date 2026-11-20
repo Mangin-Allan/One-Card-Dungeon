@@ -33,8 +33,8 @@ def test_activate_profile_opens_the_profile_popup() -> None:
     assert view_model.message == ""
 
 
-def test_a_guest_has_a_single_profile() -> None:
-    assert HomeViewModel(session=Session()).profiles == ("GUEST",)
+def test_nobody_logged_shows_no_profile() -> None:
+    assert HomeViewModel(session=Session()).profiles == ()
 
 
 def test_a_logged_player_shows_his_pseudo() -> None:

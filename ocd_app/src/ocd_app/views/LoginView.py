@@ -1,4 +1,4 @@
-"""The Login / Register screen: a pseudo and a password sent to the server (a fake one for now)."""
+"""The Login / Register screen: a pseudo and a password sent to the API."""
 
 import pygame
 from ocd_app.components.Button import Button
@@ -20,17 +20,17 @@ _TOGGLE_LABELS: dict[AuthMode, str] = {
 
 class LoginView(AbcView):
     """
-    The Login / Register screen: two text fields, a button to send them, one to switch
-    between login and registration, and one to play without an account.
+    The Login / Register screen: two text fields, a button to send them and one to switch
+    between login and registration. An account is needed to play.
 
-    Keys: Tab changes the field, Enter sends, Backspace erases, Escape plays without an account.
+    Keys: Tab changes the field, Enter sends, Backspace erases.
 
     Attributes:
         FIELD_WIDTH, FIELD_HEIGHT, TITLE_Y, PSEUDO_Y, PASSWORD_Y, SUBMIT_Y, MESSAGE_Y (int): The layout, in pixels.
         theme (Theme): The graphic charter, shared through the navigation manager.
         view_model (LoginViewModel): The typed texts and the result of the last sending.
         field_rects (dict[LoginField, Rect]): Where each text field is drawn (a click focuses it).
-        submit_button, toggle_button, skip_button (Button): The actions of the screen.
+        submit_button, toggle_button (Button): The actions of the screen.
         buttons (list[Button]): Every button of the screen.
 
     Methods:
@@ -58,7 +58,7 @@ class LoginView(AbcView):
         """
         self.theme: Theme = navigation_manager.theme
         self.view_model = LoginViewModel()
-        width, height = screen.get_size()
+        width = screen.get_width()
         theme = self.theme
         left = (width - self.FIELD_WIDTH) // 2
 
@@ -72,10 +72,7 @@ class LoginView(AbcView):
         self.toggle_button = Button(
             Rect(left, self.MESSAGE_Y + 3 * theme.GRID, self.FIELD_WIDTH, 5 * theme.GRID), theme, "", self._toggle
         )
-        skip_rect = Rect(0, 0, 220, 5 * theme.GRID)
-        skip_rect.midbottom = (width // 2, height - 2 * theme.GRID)
-        self.skip_button = Button(skip_rect, theme, "PLAY OFFLINE", self._skip)
-        self.buttons: list[Button] = [self.submit_button, self.toggle_button, self.skip_button]
+        self.buttons: list[Button] = [self.submit_button, self.toggle_button]
 
         self._title_area = Rect(0, self.TITLE_Y, width, theme.GRID * 6)
         self._message_area = Rect(0, self.MESSAGE_Y, width, theme.GRID * 3)
@@ -126,8 +123,6 @@ class LoginView(AbcView):
             self.refresh_rects(self.field_rects.values())
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             self._submit()
-        elif key == pygame.K_ESCAPE:
-            self._skip()
 
     # --- actions -----------------------------------------------------------------
 
@@ -143,10 +138,6 @@ class LoginView(AbcView):
         self.view_model.toggle_mode()
         self._sync_buttons()
         self.refresh_rects([self._title_area, self._message_area, self.submit_button.rect, self.toggle_button.rect])
-
-    def _skip(self) -> None:
-        """Play without an account."""
-        self._go_home()
 
     def _go_home(self) -> None:
         """Open the home screen, which draws the whole screen."""

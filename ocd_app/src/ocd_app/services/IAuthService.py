@@ -1,4 +1,4 @@
-"""Log in and register the players. The real service will call the API, which keeps the accounts in its database."""
+"""Log in and register the players, through the API which keeps the accounts in its database."""
 
 from abc import ABC, abstractmethod
 from typing import ClassVar
@@ -18,9 +18,9 @@ class IAuthService(ABC):
         instance(cls) -> IAuthService:
             The shared service.
         login(self, pseudo: str, password: str) -> AuthResult:
-            Check the pseudo and the password of an account (OK or WRONG_CREDENTIALS).
+            Check the pseudo and the password of an account (OK, WRONG_CREDENTIALS or SERVER_UNREACHABLE).
         register(self, pseudo: str, password: str) -> AuthResult:
-            Create an account (OK or PSEUDO_TAKEN).
+            Create an account (OK, PSEUDO_TAKEN, INVALID_PSEUDO or SERVER_UNREACHABLE).
     """
 
     _instance: ClassVar["IAuthService | None"] = None
@@ -38,10 +38,9 @@ class IAuthService(ABC):
             IAuthService: The shared service.
         """
         if IAuthService._instance is None:
-            # the fake service until the API exists
-            from ocd_app.services.FakeAuthService import FakeAuthService
+            from ocd_app.services.HttpAuthService import HttpAuthService
 
-            IAuthService._instance = FakeAuthService()
+            IAuthService._instance = HttpAuthService()
         return IAuthService._instance
 
     @abstractmethod
@@ -54,7 +53,8 @@ class IAuthService(ABC):
             password (str): The password typed by the player.
 
         Returns:
-            AuthResult: OK, or WRONG_CREDENTIALS if the pseudo or the password is wrong.
+            AuthResult: OK, WRONG_CREDENTIALS if the pseudo or the password is wrong,
+                or SERVER_UNREACHABLE if the API can't be reached.
         """
 
     @abstractmethod
@@ -67,5 +67,6 @@ class IAuthService(ABC):
             password (str): The password of the new account.
 
         Returns:
-            AuthResult: OK, or PSEUDO_TAKEN if an account already has this pseudo.
+            AuthResult: OK, PSEUDO_TAKEN if an account already has this pseudo, INVALID_PSEUDO
+                if the API refuses it, or SERVER_UNREACHABLE if the API can't be reached.
         """

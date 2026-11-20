@@ -9,3 +9,5 @@ class AuthResult(Enum):
     OK = "ok"
     WRONG_CREDENTIALS = "wrong_credentials"
     PSEUDO_TAKEN = "pseudo_taken"
+    INVALID_PSEUDO = "invalid_pseudo"
+    SERVER_UNREACHABLE = "server_unreachable"
