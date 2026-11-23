@@ -11,42 +11,61 @@ class ApiPartyService(IPartyService):
     def __init__(
         self,
         pseudo: str,
-        http_base: str = "http://127.0.0.1:8000",
-        ws_base: str = "ws://127.0.0.1:8000",
+        http_base: str = "https://codefirst.iut.uca.fr/kubernetes/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
+        ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
     ) -> None:
         self.pseudo = pseudo
-        self.http_base = http_base
+        self.http_base = http_base.rstrip("/")
+        self.ws_base = ws_base.rstrip("/")
         self.party: dict[str, Any] = {}
         self.pending_invites: list[dict[str, Any]] = []
         self.game_ready_event: dict[str, Any] | None = None
         self.last_error: str = ""
         self.invite_status: str = "IDLE"  # "IDLE" | "PENDING" | "ACCEPTED" | "ERROR"
 
-        self.bridge = WebSocketBridge(f"{ws_base}/ws/lobby/{pseudo}", on_message=self._handle_message)
+        self.bridge = WebSocketBridge(
+            base_url=self.ws_base,
+            auth={"channel": "lobby", "pseudo": pseudo},
+            on_message=self._handle_message,
+        )
         self.bridge.start()
 
     def _handle_message(self, msg: dict[str, Any]) -> None:
         msg_type = msg.get("type")
 
-        if msg_type == "PARTY_UPDATED":
-            self.party = msg["party"]
-            if len(self.party.get("members", [])) > 1:
+        match msg_type:
+            case "PARTY_UPDATED":
+                self.party = msg["party"]
+                if len(self.party.get("members", [])) > 1:
+                    self.last_error = ""
+                    self.invite_status = "ACCEPTED"
+
+            case "INVITE_SENT":
                 self.last_error = ""
-                self.invite_status = "ACCEPTED"
 
-        elif msg_type == "INVITE_DECLINED":
-            self.last_error = "INVITE_DECLINED"
-            self.invite_status = "ERROR"
+            case "INVITE_DECLINED":
+                self.last_error = "INVITE_DECLINED"
+                self.invite_status = "ERROR"
 
-        elif msg_type == "INVITE_ERROR":
-            self.last_error = msg.get("reason", "PLAYER_OFFLINE")
-            self.invite_status = "ERROR"
+            case "INVITE_ERROR":
+                self.last_error = msg.get("reason", "PLAYER_OFFLINE")
+                self.invite_status = "ERROR"
 
-        elif msg_type == "PARTY_INVITE":
-            self.pending_invites.append(msg)
+            case "PARTY_INVITE":
+                self.pending_invites.append(msg)
 
-        elif msg_type == "GAME_READY":
-            self.game_ready_event = msg
+            case "GAME_READY":
+                self.game_ready_event = msg
+
+            case "SEARCH_RESULTS":
+                pass
+
+            case "ERROR":
+                self.last_error = msg.get("message", "PLAYER_OFFLINE")
+                self.invite_status = "ERROR"
+
+            case _:
+                self.last_error = f"Unknown message type: {msg_type}"
 
     def invite(self, sender: str, receiver: str) -> bool:
         """Envoie l'invitation de manière non-bloquante (0 freeze Pygame)."""
@@ -54,7 +73,7 @@ class ApiPartyService(IPartyService):
         self.invite_status = "PENDING"
         self.bridge.send({"type": "SEND_INVITE", "to": receiver})
         return True
-    
+
     # --- Méthodes du salon collaboratif ---
     def accept_invite(self, invite_id: str) -> None:
         self.bridge.send({"type": "ACCEPT_INVITE", "invite_id": invite_id})

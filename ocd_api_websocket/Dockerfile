@@ -16,7 +16,7 @@ COPY ocd_lib/ ./ocd_lib/
 COPY ocd_api_websocket/ ./ocd_api_websocket/
 
 RUN pip install --upgrade pip \
-    && pip install -r packages.txt -r ocd_api_websocket/requirement.txt \
+    && pip install -r ocd_api_websocket/requirements.txt \
     && pip install ./ocd_lib ./ocd_api_websocket
 
 EXPOSE 8000

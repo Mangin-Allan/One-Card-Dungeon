@@ -1,0 +1,374 @@
+"""Unit tests for the Socket.IO server handlers (lobby and game channels)."""
+
+import asyncio
+from collections.abc import Callable
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from ocd_api_websocket.realtime import sio_server
+from ocd_api_websocket.realtime.lobby_manager import LobbyManager
+from ocd_api_websocket.realtime.RoomManager import RoomManager
+from ocd_lib.interfaces.IActionError import IActionError
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+
+
+class FakeSocketIOServer:
+    """In-memory stub replacing `sio_server.sio` for deterministic handler testing."""
+
+    def __init__(self) -> None:
+        self.handlers: dict[str, Callable[..., Any]] = {}
+        self.sessions: dict[str, dict[str, Any]] = {}
+        self.emitted: list[tuple[str | None, str, dict[str, Any]]] = []
+
+    def on(
+        self,
+        event: str,
+        handler: Callable[..., Any] | None = None,
+        namespace: str | None = None,
+    ) -> Any:
+        if handler is not None:
+            self.handlers[event] = handler
+        return handler
+
+    async def emit(
+        self,
+        event: str,
+        data: Any = None,
+        to: str | None = None,
+        room: str | None = None,
+        skip_sid: str | list[str] | None = None,
+        namespace: str | None = None,
+        callback: Callable[..., Any] | None = None,
+        ignore_queue: bool = False,
+    ) -> None:
+        self.emitted.append((to, event, data))
+
+    async def save_session(
+        self,
+        sid: str,
+        session: dict[str, Any],
+        namespace: str | None = None,
+    ) -> None:
+        self.sessions[sid] = dict(session)
+
+    async def get_session(
+        self,
+        sid: str,
+        namespace: str | None = None,
+    ) -> dict[str, Any] | None:
+        return self.sessions.get(sid)
+
+    def messages_for(self, sid: str) -> list[dict[str, Any]]:
+        return [payload for target, evt, payload in self.emitted if target == sid and evt == "server_message"]
+
+    def clear_emitted(self) -> None:
+        self.emitted.clear()
+
+
+@pytest.fixture
+def sio_env(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeSocketIOServer, LobbyManager, RoomManager]:
+    fake_sio = FakeSocketIOServer()
+    monkeypatch.setattr(sio_server, "sio", fake_sio)
+
+    lobby_manager = LobbyManager()
+    room_manager = RoomManager()
+    app_state = SimpleNamespace(lobby_manager=lobby_manager, room_manager=room_manager)
+
+    sio_server.register_sio_handlers(app_state)
+    return fake_sio, lobby_manager, room_manager
+
+
+def _run(coro: Any) -> Any:
+    return asyncio.run(coro)
+
+
+# ---------------------------------------------------------------------------
+# 1. TESTS DE CONNEXION & DÉCONNEXION
+# ---------------------------------------------------------------------------
+
+
+def test_connect_rejects_missing_or_invalid_auth(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    connect = fake_sio.handlers["connect"]
+
+    assert _run(connect("sid-1", {}, None)) is False
+    assert _run(connect("sid-1", {}, {})) is False
+    assert _run(connect("sid-1", {}, {"channel": "unknown"})) is False
+    assert _run(connect("sid-1", {}, {"channel": "lobby"})) is False
+    assert _run(connect("sid-1", {}, {"channel": "game"})) is False
+    assert _run(connect("sid-1", {}, {"channel": "game", "room_id": "missing", "player_index": 0})) is False
+
+
+def test_lobby_connect_and_disconnect_lifecycle(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, _ = sio_env
+    connect = fake_sio.handlers["connect"]
+    disconnect = fake_sio.handlers["disconnect"]
+
+    accepted = _run(connect("sid-alice", {}, {"channel": "lobby", "pseudo": "Alice"}))
+    assert accepted is True
+    assert "Alice" in lobby_manager.online_players
+    assert fake_sio.sessions["sid-alice"] == {"channel": "lobby", "pseudo": "Alice"}
+
+    msgs = fake_sio.messages_for("sid-alice")
+    assert len(msgs) == 1
+    assert msgs[0]["type"] == "PARTY_UPDATED"
+    assert msgs[0]["party"]["leader"] == "Alice"
+
+    _run(disconnect("sid-alice"))
+    assert "Alice" not in lobby_manager.online_players
+
+
+def test_game_connect_invalid_player_index_and_valid_lifecycle(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    connect = fake_sio.handlers["connect"]
+    disconnect = fake_sio.handlers["disconnect"]
+
+    party = _run(lobby_manager.connect("Alice", "sid-lobby-alice"))
+    room = room_manager.create_room(party)
+
+    # Index invalide
+    assert _run(connect("sid-bad", {}, {"channel": "game", "room_id": room.room_id, "player_index": 5})) is False
+
+    # Connexion valide au slot 0
+    assert _run(connect("sid-game-0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0})) is True
+    assert room.sids[0] == "sid-game-0"
+
+    msgs = fake_sio.messages_for("sid-game-0")
+    assert len(msgs) == 1
+    assert msgs[0]["type"] == "FULL_STATE"
+    assert msgs[0]["room_id"] == room.room_id
+    assert msgs[0]["player_pseudos"] == ["Alice"]
+
+    # Déconnexion
+    _run(disconnect("sid-game-0"))
+    assert 0 not in room.sids
+
+
+# ---------------------------------------------------------------------------
+# 2. TESTS DES MESSAGES DU LOBBY
+# ---------------------------------------------------------------------------
+
+
+def test_lobby_invites_and_party_configuration(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, _ = sio_env
+    connect = fake_sio.handlers["connect"]
+    on_msg = fake_sio.handlers["client_message"]
+
+    _run(connect("sid-a", {}, {"channel": "lobby", "pseudo": "Alice"}))
+    _run(connect("sid-b", {}, {"channel": "lobby", "pseudo": "Bob"}))
+    fake_sio.clear_emitted()
+
+    # Recherche de joueurs
+    _run(on_msg("sid-a", {"type": "SEARCH_PLAYERS", "text": "bo"}))
+    search_msgs = fake_sio.messages_for("sid-a")
+    assert search_msgs[-1] == {"type": "SEARCH_RESULTS", "players": ["Bob"]}
+
+    # Envoi d'invitation
+    _run(on_msg("sid-a", {"type": "SEND_INVITE", "to": "Bob"}))
+    alice_msgs = fake_sio.messages_for("sid-a")
+    bob_msgs = fake_sio.messages_for("sid-b")
+    assert alice_msgs[-1]["type"] == "INVITE_SENT"
+    assert bob_msgs[-1]["type"] == "PARTY_INVITE"
+    invite_id = bob_msgs[-1]["invite_id"]
+
+    # Acceptation de l'invitation
+    fake_sio.clear_emitted()
+    _run(on_msg("sid-b", {"type": "ACCEPT_INVITE", "invite_id": invite_id}))
+    party = lobby_manager.get_party_by_player("Alice")
+    assert party is not None
+    assert party.members == ["Alice", "Bob"]
+
+    # Sélection de classe et difficulté
+    available = LobbyManager.available_classes()
+    _run(on_msg("sid-b", {"type": "SELECT_CLASS", "player_class": available[0]}))
+    assert party.selected_classes["Bob"] == available[0]
+
+    _run(on_msg("sid-a", {"type": "SET_DIFFICULTY", "difficulty": "MEDIUM"}))
+    assert party.difficulty.value == "MEDIUM"
+
+    _run(on_msg("sid-a", {"type": "SET_LAUNCH_MODE", "launch_mode": "newGame"}))
+    assert party.in_setup is True
+
+
+def test_lobby_decline_invite_and_errors(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    connect = fake_sio.handlers["connect"]
+    on_msg = fake_sio.handlers["client_message"]
+
+    _run(connect("sid-a", {}, {"channel": "lobby", "pseudo": "Alice"}))
+    _run(connect("sid-b", {}, {"channel": "lobby", "pseudo": "Bob"}))
+
+    # Invitation refusée
+    _run(on_msg("sid-a", {"type": "SEND_INVITE", "to": "Bob"}))
+    invite_id = fake_sio.messages_for("sid-b")[-1]["invite_id"]
+    fake_sio.clear_emitted()
+    _run(on_msg("sid-b", {"type": "DECLINE_INVITE", "invite_id": invite_id}))
+    assert fake_sio.messages_for("sid-a")[-1]["type"] == "INVITE_DECLINED"
+
+    # Type inconnu, KeyError et ValueError
+    _run(on_msg("sid-a", {"type": "UNKNOWN_CMD"}))
+    assert fake_sio.messages_for("sid-a")[-1]["type"] == "ERROR"
+
+    _run(on_msg("sid-a", {"type": "SEND_INVITE"}))  # manque "to"
+    assert "Champ obligatoire manquant" in fake_sio.messages_for("sid-a")[-1]["message"]
+
+    _run(on_msg("sid-a", {"type": "SEND_INVITE", "to": "Alice"}))  # auto-invitation
+    assert fake_sio.messages_for("sid-a")[-1]["message"] == "CANNOT_INVITE_SELF"
+
+
+# ---------------------------------------------------------------------------
+# 3. TESTS DU GAMEPLAY TEMPS RÉEL (SOLO & COOP)
+# ---------------------------------------------------------------------------
+
+
+def test_game_save_and_dice_phases_coop(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    connect = fake_sio.handlers["connect"]
+    on_msg = fake_sio.handlers["client_message"]
+
+    # Préparation d'une partie coop à 2 joueurs
+    _run(lobby_manager.connect("Alice", "sid-la"))
+    _run(lobby_manager.connect("Bob", "sid-lb"))
+    inv = _run(lobby_manager.send_invite("Alice", "Bob"))
+    party = _run(lobby_manager.accept_invite(inv.invite_id, "Bob"))
+    room = room_manager.create_room(party)
+
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0}))
+    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1}))
+    fake_sio.clear_emitted()
+
+    # 1. Sauvegarde
+    _run(on_msg("sid-g0", {"action": "SAVE_GAME"}))
+    save_msgs = fake_sio.messages_for("sid-g0")
+    assert save_msgs[-1]["type"] == "GAME_SAVED"
+    assert save_msgs[-1]["save_data"]["player_pseudos"] == ["Alice", "Bob"]
+
+    # 2. Phase ROLL_DICE : il faut que les 2 joueurs lancent avant de passer à StateAssignDice
+    assert isinstance(room.game_manager.state, StateRollDice)
+    _run(on_msg("sid-g0", {"action": "ROLL_DICE"}))
+    assert room.rolled_players == {0}
+    assert isinstance(room.game_manager.state, StateRollDice)
+
+    # Doublon ignoré
+    _run(on_msg("sid-g0", {"action": "ROLL_DICE"}))
+    assert room.rolled_players == {0}
+
+    # Joueur 2 lance -> transition automatique vers StateAssignDice
+    _run(on_msg("sid-g1", {"action": "ROLL_DICE"}))
+    assert isinstance(room.game_manager.state, StateAssignDice)
+
+    # 3. Phase ASSIGN_DICE : les 2 joueurs assignent leurs dés -> transition vers StatePlayer
+    assign_payload = {
+        "action": "ASSIGN_DICE",
+        "move_dice_index": 0,
+        "attack_dice_index": 1,
+        "defense_dice_index": 2,
+    }
+    _run(on_msg("sid-g0", assign_payload))
+    assert isinstance(room.game_manager.state, StateAssignDice)
+
+    _run(on_msg("sid-g1", assign_payload))
+    assert isinstance(room.game_manager.state, StatePlayer)
+    assert room.active_player_index == 0
+
+
+def test_game_turn_order_rewards_and_error_handling(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    connect = fake_sio.handlers["connect"]
+    on_msg = fake_sio.handlers["client_message"]
+
+    _run(lobby_manager.connect("Alice", "sid-la"))
+    _run(lobby_manager.connect("Bob", "sid-lb"))
+    inv = _run(lobby_manager.send_invite("Alice", "Bob"))
+    party = _run(lobby_manager.accept_invite(inv.invite_id, "Bob"))
+    room = room_manager.create_room(party)
+
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0}))
+    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1}))
+
+    gm = room.game_manager
+    assert gm.board.current_map is not None
+
+    # Passage manuel en StatePlayer pour tester l'alternance des tours
+    gm.state = StatePlayer(gm.board)
+    room.active_player_index = 0
+    fake_sio.clear_emitted()
+
+    # Joueur 1 tente d'agir pendant le tour de Joueur 0 -> ERROR
+    _run(on_msg("sid-g1", {"action": "MOVE", "new_x": 0, "new_y": 0}))
+    assert fake_sio.messages_for("sid-g1")[-1]["type"] == "ERROR"
+    assert "pas votre tour" in fake_sio.messages_for("sid-g1")[-1]["message"]
+
+    # Joueur 1 tente NEXT_PHASE hors de son tour -> ERROR
+    _run(on_msg("sid-g1", {"action": "NEXT_PHASE"}))
+    assert fake_sio.messages_for("sid-g1")[-1]["type"] == "ERROR"
+
+    # Joueur 0 termine son tour -> passe à Joueur 1
+    _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
+    assert room.active_player_index == 1
+    assert isinstance(gm.state, StatePlayer)
+
+    # Joueur 1 termine son tour -> passe à StateMonster
+    _run(on_msg("sid-g1", {"action": "NEXT_PHASE"}))
+    assert isinstance(gm.state, StateMonster)
+
+    # Test de fin de niveau (StateEndLvl) et récompenses
+    gm.state = StateEndLvl(gm.board)
+    _run(on_msg("sid-g0", {"action": "REWARD_HP"}))
+    assert room.rewarded_players == {0}
+
+    # NEXT_PHASE bloqué tant que Joueur 1 n'a pas pris sa récompense
+    _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
+    assert isinstance(gm.state, StateEndLvl)
+
+    _run(on_msg("sid-g1", {"action": "REWARD_HP"}))
+    _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
+    assert room.rewarded_players == set()
+    assert not isinstance(gm.state, StateEndLvl)
+
+
+def test_game_action_error_and_missing_room(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    connect = fake_sio.handlers["connect"]
+    on_msg = fake_sio.handlers["client_message"]
+
+    party = _run(lobby_manager.connect("Alice", "sid-la"))
+    room = room_manager.create_room(party)
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0}))
+
+    gm = room.game_manager
+    gm.state = StatePlayer(gm.board)
+    room.active_player_index = 0
+    fake_sio.clear_emitted()
+
+    # Déplacement invalide (hors plateau) -> capture IActionError / MoveNotValid / ArgumentError
+    _run(on_msg("sid-g0", {"action": "MOVE", "new_x": -99, "new_y": -99}))
+    err_msg = fake_sio.messages_for("sid-g0")[-1]
+    assert err_msg["type"] == "ERROR"
+    assert err_msg["error_code"] in (IActionError.__name__, "MoveNotValid", "ArgumentError")
+
+    # Suppression de la salle en cours de partie
+    room_manager.rooms.pop(room.room_id, None)
+    _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
+    assert "introuvable" in fake_sio.messages_for("sid-g0")[-1]["message"]

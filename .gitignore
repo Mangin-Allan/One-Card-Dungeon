@@ -199,3 +199,5 @@ pyrightconfig.json
 
 # Player preferences (language, sound), written by the game
 preferences.json
+
+typings/
