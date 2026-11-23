@@ -45,7 +45,7 @@ def test_an_unknown_username_returns_not_found(service: MagicMock) -> None:
 def test_service_get_by_username_hides_the_password_hash() -> None:
     repository = MagicMock()
     repository.get_by_username = AsyncMock(
-        return_value=Player(id=2, username="bob", pw_hash="hash")
+        return_value=Player(id=2, username="bob", pwd_hash="hash")
     )
     service = UserAuthService(repository=repository, auth_manager=MagicMock())
 

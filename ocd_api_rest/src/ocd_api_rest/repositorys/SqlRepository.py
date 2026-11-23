@@ -10,6 +10,7 @@ from ocd_api_rest.shared.FilterOption import FilterCondition, FilterGroup, Filte
 from ocd_api_rest.shared.ResponcePage import ResponcePage
 from ocd_api_rest.shared.SqlEngine import SqlEngine
 from sqlalchemy import and_, asc, desc, func, or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Session, SQLModel, select
 
@@ -90,17 +91,21 @@ class SqlRepository(ABC, Generic[ModelT]):
         count_statement = select(func.count()).select_from(self.model)
         if condition is not None:
             count_statement = count_statement.where(condition)
-        total = self.session.exec(count_statement).one()
-        total_page = ceil(total / filters.count)
-        statement = statement.offset(
-            (filters.page - 1) * filters.count
-        ).limit(filters.count)
+        try:
+            total = self.session.exec(count_statement).one()
+            total_page = ceil(total / filters.count)
+            statement = statement.offset(
+                (filters.page - 1) * filters.count
+            ).limit(filters.count)
 
-        return ResponcePage[ModelT](
-            data=list(self.session.exec(statement).all()),
-            page=filters.page,
-            total_page=total_page,
-        )
+            return ResponcePage[ModelT](
+                data=list(self.session.exec(statement).all()),
+                page=filters.page,
+                total_page=total_page,
+            )
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
 
     def _build_condition(
         self, expression: FilterCondition | FilterGroup | None

@@ -41,7 +41,7 @@ def test_register_hashes_password_and_returns_player(
 ) -> None:
     repository.get_by_username = AsyncMock(return_value=None)
     repository.create = AsyncMock(
-        return_value=Player(id=5, username="alice", pw_hash="hashed")
+        return_value=Player(id=5, username="alice", pwd_hash="hashed")
     )
 
     result = run(service.register(UserAuthDTOIn(username="alice", password="pw")))
@@ -49,14 +49,14 @@ def test_register_hashes_password_and_returns_player(
     assert result == PlayerDTOOut(id=5, username="alice")
     created: Player = repository.create.await_args.args[0]
     assert created.username == "alice"
-    assert created.pw_hash == "hashed"
+    assert created.pwd_hash == "hashed"
 
 
 def test_register_rejects_taken_username(
     service: UserAuthService, repository: MagicMock
 ) -> None:
     repository.get_by_username = AsyncMock(
-        return_value=Player(id=5, username="alice", pw_hash="hashed")
+        return_value=Player(id=5, username="alice", pwd_hash="hashed")
     )
     repository.create = AsyncMock()
 
@@ -71,7 +71,7 @@ def test_register_raises_when_id_missing(
 ) -> None:
     repository.get_by_username = AsyncMock(return_value=None)
     repository.create = AsyncMock(
-        return_value=Player(id=None, username="alice", pw_hash="hashed")
+        return_value=Player(id=None, username="alice", pwd_hash="hashed")
     )
 
     with pytest.raises(RuntimeError):
@@ -82,7 +82,7 @@ def test_get_token_with_right_credentials(
     service: UserAuthService, repository: MagicMock, auth_manager: MagicMock
 ) -> None:
     repository.get_by_username = AsyncMock(
-        return_value=Player(id=5, username="alice", pw_hash="hashed")
+        return_value=Player(id=5, username="alice", pwd_hash="hashed")
     )
     auth_manager.verify_password.return_value = True
 
@@ -96,7 +96,7 @@ def test_get_token_with_wrong_password(
     service: UserAuthService, repository: MagicMock, auth_manager: MagicMock
 ) -> None:
     repository.get_by_username = AsyncMock(
-        return_value=Player(id=5, username="alice", pw_hash="hashed")
+        return_value=Player(id=5, username="alice", pwd_hash="hashed")
     )
     auth_manager.verify_password.return_value = False
 

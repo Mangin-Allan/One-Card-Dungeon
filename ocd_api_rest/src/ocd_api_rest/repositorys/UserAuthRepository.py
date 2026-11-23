@@ -5,6 +5,7 @@ from typing import ClassVar
 from ocd_api_rest.entitys.PlayerEntity import Player
 from ocd_api_rest.interfaces.IRepo import IRepo
 from ocd_api_rest.repositorys.SqlRepository import SqlRepository
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
 
@@ -13,7 +14,7 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
 
     Attributes:
         _FIELD_NAMES (set[str]): SQL fields allowed for filtering and ordering.
-            ``pw_hash`` is excluded on purpose.
+            ``pwd_hash`` is excluded on purpose.
     """
 
     _FIELD_NAMES: ClassVar = {"id", "username"}
@@ -37,7 +38,12 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
             Player | None: Found row, or ``None`` if it does not exist.
         """
         statement = select(Player).where(Player.id == id)
-        return self.session.exec(statement).first()
+
+        try:
+            return self.session.exec(statement).first()
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
 
     async def get_by_username(self, username: str) -> Player | None:
         """Searches for a player by username.
@@ -49,7 +55,11 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
             Player | None: Found row, or ``None`` if it does not exist.
         """
         statement = select(Player).where(Player.username == username)
-        return self.session.exec(statement).first()
+        try:
+            return self.session.exec(statement).first()
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
 
     async def create(self, data: Player) -> Player:
         """Inserts a new player and reloads its generated identifier.
@@ -60,9 +70,13 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
         Returns:
             Player: Inserted row with its generated identifier.
         """
-        self.session.add(data)
-        self.session.commit()
-        self.session.refresh(data)
+        try:
+            self.session.add(data)
+            self.session.commit()
+            self.session.refresh(data)
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
         return data
 
     def _convert_filter_value(self, key: str, value: str) -> str | int:
@@ -105,9 +119,13 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
             raise ValueError(f"Player with id {id} not found")
 
         player.username = data.username
-        player.pw_hash = data.pw_hash
-        self.session.commit()
-        self.session.refresh(player)
+        player.pwd_hash = data.pwd_hash
+        try:
+            self.session.commit()
+            self.session.refresh(player)
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
         return player
 
     async def delete(self, id: int) -> bool:
@@ -123,6 +141,10 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
         if player is None:
             return False
 
-        self.session.delete(player)
-        self.session.commit()
+        try:
+            self.session.delete(player)
+            self.session.commit()
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
         return True

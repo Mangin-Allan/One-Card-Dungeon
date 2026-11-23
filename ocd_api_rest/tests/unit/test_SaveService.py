@@ -43,9 +43,9 @@ def file_repository(service: SaveService) -> MagicMock:
 @pytest.fixture
 def user_repository(service: SaveService) -> MagicMock:
     players = {
-        1: Player(id=1, username="alice", pw_hash="x"),
-        2: Player(id=2, username="bob", pw_hash="x"),
-        3: Player(id=3, username="carol", pw_hash="x"),
+        1: Player(id=1, username="alice", pwd_hash="x"),
+        2: Player(id=2, username="bob", pwd_hash="x"),
+        3: Player(id=3, username="carol", pwd_hash="x"),
     }
     repository = cast(MagicMock, service._userRepository)
     repository.get = AsyncMock(side_effect=players.get)

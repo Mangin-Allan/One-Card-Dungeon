@@ -4,6 +4,7 @@ from typing import ClassVar
 
 from ocd_api_rest.entitys.SaveEntity import Save
 from ocd_api_rest.repositorys.SqlRepository import SqlRepository
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
 
@@ -38,7 +39,11 @@ class SaveRepository(SqlRepository[Save]):
             Save | None: Found row, or ``None`` if it does not exist.
         """
         statement = select(Save).where(Save.id == id)
-        results = self.session.exec(statement)
+        try:
+            results = self.session.exec(statement)
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
         return results.first()
 
     async def create(self, data: Save) -> Save:
@@ -100,8 +105,12 @@ class SaveRepository(SqlRepository[Save]):
         save.player1 = data.player1
         save.player2 = data.player2
         save.saved_at = data.saved_at
-        self.session.commit()
-        self.session.refresh(save)
+        try:
+            self.session.commit()
+            self.session.refresh(save)
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
         return save
 
     async def delete(self, id: int) -> bool:
@@ -116,7 +125,10 @@ class SaveRepository(SqlRepository[Save]):
         save = await self.get(id)
         if save is None:
             return False
-
-        self.session.delete(save)
-        self.session.commit()
+        try:
+            self.session.delete(save)
+            self.session.commit()
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
         return True
