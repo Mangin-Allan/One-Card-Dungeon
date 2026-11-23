@@ -74,8 +74,8 @@ class FakeApiHandler(BaseHTTPRequestHandler):
         return {
             "id": save_id,
             "name": body["name"],
-            "player1": 1,
-            "player2": body["player2"],
+            "id_player_1": 1,
+            "id_player_2": body["id_player_2"],
             "data": body["data"],
             "saved_at": "2026-11-20T10:00:00+00:00",
         }
@@ -141,7 +141,7 @@ def test_saving_a_saved_game_again_replaces_it(client: ApiClient) -> None:
 def test_the_partner_is_sent_as_player_2(client: ApiClient) -> None:
     make(client, partner="bob").save(None, "game", "{}")
 
-    assert FakeApiHandler.saves[1]["player2"] == 2
+    assert FakeApiHandler.saves[1]["id_player_2"] == 2
 
 
 def test_an_unknown_partner_fails_the_save(client: ApiClient) -> None:

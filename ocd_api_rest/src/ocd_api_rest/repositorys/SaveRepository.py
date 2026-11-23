@@ -18,7 +18,7 @@ class SaveRepository(SqlRepository[Save]):
         _FIELD_NAMES (set[str]): SQL fields allowed for filtering and ordering.
     """
 
-    _FIELD_NAMES: ClassVar = {"id", "name", "path", "player1", "player2", "saved_at"}
+    _FIELD_NAMES: ClassVar = {"id", "name", "path", "id_player_1", "id_player_2", "saved_at"}
 
     @property
     def model(self) -> type[Save]:
@@ -68,13 +68,13 @@ class SaveRepository(SqlRepository[Save]):
             value (str): Textual value received in the filter.
 
         Returns:
-            str | int: Integer for ``id``, ``player1``, and ``player2``;
+            str | int: Integer for ``id``, ``id_player_1``, and ``id_player_2``;
                 text otherwise.
 
         Raises:
             ValueError: If an expected numeric value is not an integer.
         """
-        if key in {"id", "player1", "player2"}:
+        if key in {"id", "id_player_1", "id_player_2"}:
             try:
                 return int(value)
             except ValueError as error:
@@ -102,8 +102,8 @@ class SaveRepository(SqlRepository[Save]):
 
         save.name = data.name
         save.path = data.path
-        save.player1 = data.id_player_1
-        save.player2 = data.id_player_2
+        save.id_player_1 = data.id_player_1
+        save.id_player_2 = data.id_player_2
         save.saved_at = data.saved_at
         try:
             self.session.commit()

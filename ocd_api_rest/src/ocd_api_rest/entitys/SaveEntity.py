@@ -13,8 +13,8 @@ class Save(SQLModel, table=True):
         id (int | None): Automatically generated primary key; ``None`` before insertion.
         name (str): Save name.
         path (str | None): Object path in S3 storage, or ``None`` before creation.
-        player1 (int | None): Optional identifier of the associated first player.
-        player2 (int | None): Optional identifier of the associated second player.
+        id_player_1 (int | None): Optional identifier of the associated first player.
+        id_player_2 (int | None): Optional identifier of the associated second player.
         saved_at (datetime): Time of the last write of the save, in UTC.
     """
 

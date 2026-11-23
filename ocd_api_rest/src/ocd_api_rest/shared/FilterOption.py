@@ -37,7 +37,7 @@ class FilterOption(BaseModel):
     """Filtering, logical grouping, ordering and pagination options.
 
     A group can contain conditions or other groups, which allows expressions
-    such as ``(player1 = 1 OR player2 = 1) AND name = "save"``.
+    such as ``(id_player_1 = 1 OR id_player_2 = 1) AND name = "save"``.
 
     Attributes:
         filters (FilterCondition | FilterGroup | None): Optional condition or

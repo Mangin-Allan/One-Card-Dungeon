@@ -5,7 +5,7 @@ from sqlmodel import Field, SQLModel
 
 
 class Player(SQLModel, table=True):
-    """Base user associated with the ``player1`` and ``player2`` fields.
+    """Base user associated with the ``id_player_1`` and ``id_player_2`` fields.
 
     Attributes:
         id (int | None): Automatically generated BIGINT primary key; ``None``

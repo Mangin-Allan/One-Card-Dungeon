@@ -94,7 +94,7 @@ class HttpSaveService(ISaveService):
                 return None
             partner_id = int(body["id"])
 
-        save: dict[str, str | int | None] = {"name": name, "player2": partner_id, "data": data}
+        save: dict[str, str | int | None] = {"name": name, "id_player_2": partner_id, "data": data}
         if save_id is None:
             status, body = self.client.request("POST", "/saves/", save, self.session.token)
         else:
