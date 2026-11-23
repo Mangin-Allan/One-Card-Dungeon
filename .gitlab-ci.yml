@@ -49,6 +49,7 @@ include:
       container_http_port: "3000"
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
+      container_cpu: "0.05"
       job_name: deploy-api-rest
 
   - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
@@ -98,6 +99,7 @@ include:
       is_websocket: "true"
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
+      container_cpu: "0.05"
       job_name: deploy-api-websocket
 
 cache:

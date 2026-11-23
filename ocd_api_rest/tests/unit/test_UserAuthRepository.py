@@ -27,7 +27,7 @@ def repository(session: MagicMock) -> UserAuthRepository:
 
 @pytest.fixture
 def player() -> Player:
-    return Player(id=3, username="alice", pw_hash="hash")
+    return Player(id=3, username="alice", pwd_hash="hash")
 
 
 def test_model_property(repository: UserAuthRepository) -> None:
@@ -69,11 +69,11 @@ def test_update_replaces_fields(
 ) -> None:
     session.exec.return_value.first.return_value = player
 
-    result = run(repository.update(3, Player(username="bob", pw_hash="new")))
+    result = run(repository.update(3, Player(username="bob", pwd_hash="new")))
 
     assert result is player
     assert player.username == "bob"
-    assert player.pw_hash == "new"
+    assert player.pwd_hash == "new"
     session.commit.assert_called_once_with()
 
 
@@ -83,7 +83,7 @@ def test_update_missing_player_raises(
     session.exec.return_value.first.return_value = None
 
     with pytest.raises(ValueError):
-        run(repository.update(3, Player(username="bob", pw_hash="new")))
+        run(repository.update(3, Player(username="bob", pwd_hash="new")))
 
 
 def test_delete_existing_player(
@@ -117,7 +117,7 @@ def test_filter_rejects_invalid_id(repository: UserAuthRepository) -> None:
 def test_get_all_cannot_filter_on_password_hash(
     repository: UserAuthRepository,
 ) -> None:
-    filters = FilterOption(filters=FilterCondition(field="pw_hash", value="x"))
+    filters = FilterOption(filters=FilterCondition(field="pwd_hash", value="x"))
 
     with pytest.raises(ValueError):
         run(repository.getAll(filters))

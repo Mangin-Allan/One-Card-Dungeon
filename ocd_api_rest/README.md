@@ -205,7 +205,7 @@ variables d'environnement et un client peut etre injecte dans les tests avec
 ## Authentification
 
 Les joueurs sont stockes dans la table `player` (`id`, `username` unique,
-`pw_hash`). Le mot de passe est hashe en Argon2 (bibliotheque `pwdlib`)
+`pwd_hash`). Le mot de passe est hashe en Argon2 (bibliotheque `pwdlib`)
 par `AuthManager`, qui signe aussi les tokens JWT (HS256, valables 24 h, avec
 l'id du joueur dans `sub`).
 

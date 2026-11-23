@@ -11,11 +11,11 @@ class Player(SQLModel, table=True):
         id (int | None): Automatically generated BIGINT primary key; ``None``
             before insertion.
         username (str): Unique application username.
-        pw_hash (str): Secure password hash of the user.
+        pwd_hash (str): Secure password hash of the user.
     """
 
     id: int | None = Field(
         default=None, primary_key=True, sa_type=BigInteger
     )
     username: str = Field(unique=True, index=True)
-    pw_hash: str
+    pwd_hash: str

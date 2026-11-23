@@ -53,7 +53,7 @@ class UserAuthService:
 
         player = await self._repository.create(Player(
             username=data.username,
-            pw_hash=self._authManager.hash_password(data.password),
+            pwd_hash=self._authManager.hash_password(data.password),
         ))
         if player.id is None:
             raise RuntimeError(f"The id of the player {player.username} is None")
@@ -88,6 +88,6 @@ class UserAuthService:
         player = await self._repository.get_by_username(username)
         if player is None or player.id is None:
             return None
-        if not self._authManager.verify_password(password, player.pw_hash):
+        if not self._authManager.verify_password(password, player.pwd_hash):
             return None
         return self._authManager.create_acces_token(str(player.id))
