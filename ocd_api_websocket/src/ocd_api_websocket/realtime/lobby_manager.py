@@ -1,11 +1,11 @@
 """Lobby presence, cooperative invitations, and pre-game party configuration management."""
 
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-from fastapi import WebSocket
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 
 
@@ -101,6 +101,7 @@ class Party:
             "can_start": self.can_start(),
         }
 
+EmitFn = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 class LobbyManager:
     """
@@ -114,10 +115,12 @@ class LobbyManager:
     """
     def __init__(self) -> None:
         """Initialize empty registries for online players, invites, and parties."""
-        self.online_players: dict[str, WebSocket] = {}
+        self.online_players: dict[str, str] = {}
+        self.sid_to_pseudo: dict[str, str] = {}
         self.pending_invites: dict[str, PendingInvite] = {}
         self.parties: dict[str, Party] = {}
         self.player_party: dict[str, str] = {}
+        self._emit: EmitFn | None = None
 
     @staticmethod
     def available_classes() -> list[str]:
@@ -135,19 +138,18 @@ class LobbyManager:
     # ---------------------------------------------------------
     # 1. CONNEXION & PRÉSENCE
     # ---------------------------------------------------------
-    async def connect(self, pseudo: str, websocket: WebSocket) -> Party:
-        """
-        Accept a player's WebSocket connection, register them online, and create a default solo party.
+    
+    def set_emitter(self, emit_fn: EmitFn) -> None:
+        self._emit = emit_fn
 
-        Args:
-            pseudo (str): Username of the connecting player.
-            websocket (WebSocket): Incoming FastAPI WebSocket connection.
-
-        Returns:
-            Party: Newly created solo party with `pseudo` as leader.
-        """
-        await websocket.accept()
-        self.online_players[pseudo] = websocket
+    async def disconnect_by_sid(self, sid: str) -> None:
+        pseudo = self.sid_to_pseudo.pop(sid, None)
+        if pseudo:
+            await self.disconnect(pseudo)
+    
+    async def connect(self, pseudo: str, sid: str) -> Party:
+        self.online_players[pseudo] = sid
+        self.sid_to_pseudo[sid] = pseudo
         return self._ensure_solo_party(pseudo)
 
     def _ensure_solo_party(self, pseudo: str) -> Party:
@@ -280,7 +282,7 @@ class LobbyManager:
         invite = PendingInvite(invite_id=invite_id, sender=sender, receiver=receiver)
         self.pending_invites[invite_id] = invite
 
-        await receiver_ws.send_json({
+        await self.notify_player(receiver,{
             "type": "PARTY_INVITE",
             "invite_id": invite_id,
             "from": sender,
@@ -490,12 +492,11 @@ class LobbyManager:
 
     async def notify_player(self, pseudo: str, payload: dict[str, Any]) -> None:
         """
-        Send a JSON message to a specific online player if their WebSocket is connected.
 
         Args:
             pseudo (str): Target player username.
             payload (dict[str, Any]): JSON-serializable message to send.
         """
-        ws = self.online_players.get(pseudo)
-        if ws:
-            await ws.send_json(payload)
+        sid = self.online_players.get(pseudo)
+        if sid and self._emit:
+            await self._emit(sid, payload)

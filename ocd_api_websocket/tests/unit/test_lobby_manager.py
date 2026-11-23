@@ -50,13 +50,13 @@ class TestLobbyManager:
     def test_connect_search_and_disconnect(self) -> None:
         async def run() -> None:
             lobby = LobbyManager()
-            ws_alice = AsyncMock()
-            ws_bob = AsyncMock()
+            emit_mock = AsyncMock()
+            lobby.set_emitter(emit_mock)
 
-            party_a = await lobby.connect("Alice", ws_alice)
-            await lobby.connect("Bob", ws_bob)
+            party_a = await lobby.connect("Alice", "sid-alice")
+            await lobby.connect("Bob", "sid-bob")
 
-            ws_alice.accept.assert_awaited_once()
+            assert lobby.online_players["Alice"] == "sid-alice"
             assert party_a.leader == "Alice"
             assert party_a.selected_classes == {"Alice": "Warrior"}
             assert lobby.search_online("al", exclude="Bob") == ["Alice"]
@@ -75,20 +75,19 @@ class TestLobbyManager:
             assert bob_party is not None
             assert bob_party.members == ["Bob"]
             assert bob_party.leader == "Bob"
-            assert ws_bob.send_json.await_count >= 2
+            assert emit_mock.await_count >= 2
 
         asyncio.run(run())
 
     def test_invite_errors_and_decline(self) -> None:
         async def run() -> None:
             lobby = LobbyManager()
-            ws_alice = AsyncMock()
-            ws_bob = AsyncMock()
-            ws_charlie = AsyncMock()
+            emit_mock = AsyncMock()
+            lobby.set_emitter(emit_mock)
 
-            await lobby.connect("Alice", ws_alice)
-            await lobby.connect("Bob", ws_bob)
-            await lobby.connect("Charlie", ws_charlie)
+            await lobby.connect("Alice", "sid-alice")
+            await lobby.connect("Bob", "sid-bob")
+            await lobby.connect("Charlie", "sid-charlie")
 
             with pytest.raises(ValueError, match="CANNOT_INVITE_SELF"):
                 await lobby.send_invite("Alice", "Alice")
@@ -98,7 +97,7 @@ class TestLobbyManager:
 
             inv_decline = await lobby.send_invite("Alice", "Bob")
             await lobby.decline_invite(inv_decline.invite_id, "Bob")
-            ws_alice.send_json.assert_awaited_with({
+            emit_mock.assert_awaited_with("sid-alice", {
                 "type": "INVITE_DECLINED",
                 "invite_id": inv_decline.invite_id,
                 "by": "Bob",
@@ -119,11 +118,11 @@ class TestLobbyManager:
     def test_lobby_configuration_new_game_and_load(self) -> None:
         async def run() -> None:
             lobby = LobbyManager()
-            ws_alice = AsyncMock()
-            ws_bob = AsyncMock()
+            emit_mock = AsyncMock()
+            lobby.set_emitter(emit_mock)
 
-            await lobby.connect("Alice", ws_alice)
-            await lobby.connect("Bob", ws_bob)
+            await lobby.connect("Alice", "sid-alice")
+            await lobby.connect("Bob", "sid-bob")
             inv = await lobby.send_invite("Alice", "Bob")
             await lobby.accept_invite(inv.invite_id, "Bob")
 

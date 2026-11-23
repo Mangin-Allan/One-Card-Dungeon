@@ -42,7 +42,7 @@ class TestRoomsRouter:
             difficulty=DifficultyMode.MEDIUM,
             player_pseudos=["Alice", "Bob"],
             player_classes=["Warrior", "Witch"],
-            sockets={0: MagicMock()},
+            sids={0: "sid-alice"},
             game_manager=SimpleNamespace(state=type("StateRollDice", (), {})()),
         )
         room_mgr.create_room.return_value = fake_room
@@ -88,7 +88,7 @@ class TestRoomsRouter:
             difficulty=DifficultyMode.EASY,
             player_pseudos=["Alice"],
             player_classes=["Ranger"],
-            sockets={},
+            sids={},
             game_manager=SimpleNamespace(state=type("StatePlayer", (), {})()),
         )
         room_mgr.list_rooms.return_value = [fake_room]

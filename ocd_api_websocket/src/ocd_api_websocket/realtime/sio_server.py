@@ -1,0 +1,375 @@
+"""Socket.IO server handling lobby presence, party setup, and real-time gameplay."""
+
+import json
+from collections.abc import Callable
+from ctypes import ArgumentError
+from typing import Any, Protocol, cast
+
+from ocd_api_websocket.realtime.ActionFactory import ActionFactory
+from ocd_api_websocket.realtime.lobby_manager import EmitFn, LobbyManager
+from ocd_api_websocket.realtime.RoomManager import RoomManager
+from ocd_lib.interfaces.IActionError import IActionError
+from ocd_lib.models.entities.AbcPlayer import AbcPlayer
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+from socketio.async_server import AsyncServer
+
+
+class _SocketIOServerProtocol(Protocol):
+    def on(
+        self,
+        event: str,
+        handler: Callable[..., Any] | None = None,
+        namespace: str | None = None,
+    ) -> Any: ...
+
+    async def emit(
+        self,
+        event: str,
+        data: Any = None,
+        to: str | None = None,
+        room: str | None = None,
+        skip_sid: str | list[str] | None = None,
+        namespace: str | None = None,
+        callback: Callable[..., Any] | None = None,
+        ignore_queue: bool = False,
+    ) -> None: ...
+
+    async def save_session(
+        self,
+        sid: str,
+        session: dict[str, Any],
+        namespace: str | None = None,
+    ) -> None: ...
+
+    async def get_session(
+        self,
+        sid: str,
+        namespace: str | None = None,
+    ) -> dict[str, Any] | None: ...
+
+
+raw_sio = AsyncServer(
+    async_mode="asgi",
+    cors_allowed_origins="*",
+)
+sio: _SocketIOServerProtocol = cast(_SocketIOServerProtocol, raw_sio)
+
+
+def _next_alive_player_index(players: list[AbcPlayer], start_index: int) -> int | None:
+    for idx in range(start_index, len(players)):
+        if players[idx].hp > 0:
+            return idx
+    return None
+
+
+def register_sio_handlers(app_state: Any) -> None:
+    lobby_manager: LobbyManager = app_state.lobby_manager
+    room_manager: RoomManager = app_state.room_manager
+
+    async def emit_to_sid(sid: str, payload: dict[str, Any]) -> None:
+        await sio.emit("server_message", payload, to=sid)
+
+    lobby_manager.set_emitter(emit_to_sid)
+
+    async def connect(sid: str, environ: dict[str, Any], auth: dict[str, Any] | None) -> bool:
+        if not auth or "channel" not in auth:
+            return False
+
+        channel = str(auth["channel"])
+
+        if channel == "lobby":
+            pseudo_raw = auth.get("pseudo")
+            if not pseudo_raw:
+                return False
+            pseudo = str(pseudo_raw)
+            party = await lobby_manager.connect(pseudo, sid)
+            await sio.save_session(sid, {"channel": "lobby", "pseudo": pseudo})
+            await emit_to_sid(sid, {
+                "type": "PARTY_UPDATED",
+                "party": party.to_dict(),
+            })
+            return True
+
+        if channel == "game":
+            room_id_raw = auth.get("room_id")
+            if room_id_raw is None or "player_index" not in auth:
+                return False
+
+            room_id = str(room_id_raw)
+            player_index = int(auth["player_index"])
+            room = room_manager.get_room(room_id)
+            if not room:
+                return False
+
+            gm = room.game_manager
+            if gm.board.current_map is None or player_index < 0 or player_index >= len(gm.board.current_map.players):
+                return False
+
+            room.set_emitter(emit_to_sid)
+            room.sids[player_index] = sid
+            await sio.save_session(sid, {
+                "channel": "game",
+                "room_id": room_id,
+                "player_index": player_index,
+            })
+
+            async with room.lock:
+                full_snapshot = room.serializer.build_full_snapshot(gm, room)
+                await emit_to_sid(sid, {
+                    "type": "FULL_STATE",
+                    "room_id": room.room_id,
+                    "player_pseudos": room.player_pseudos,
+                    "state": full_snapshot,
+                })
+            return True
+
+        return False
+
+    async def disconnect(sid: str) -> None:
+        session = await sio.get_session(sid)
+        if not session:
+            await lobby_manager.disconnect_by_sid(sid)
+            return
+
+        if session.get("channel") == "lobby":
+            await lobby_manager.disconnect_by_sid(sid)
+        elif session.get("channel") == "game":
+            room_id = str(session["room_id"])
+            player_index = int(session["player_index"])
+            room = room_manager.get_room(room_id)
+            if room and room.sids.get(player_index) == sid:
+                room.sids.pop(player_index, None)
+
+    async def on_client_message(sid: str, data: dict[str, Any]) -> None:
+        session = await sio.get_session(sid)
+        if not session:
+            return
+
+        if session.get("channel") == "lobby":
+            await _handle_lobby_message(
+                sid=sid,
+                pseudo=str(session["pseudo"]),
+                data=data,
+                lobby_manager=lobby_manager,
+                emit_to_sid=emit_to_sid,
+            )
+        elif session.get("channel") == "game":
+            await _handle_game_message(
+                sid=sid,
+                room_id=str(session["room_id"]),
+                player_index=int(session["player_index"]),
+                data=data,
+                room_manager=room_manager,
+                emit_to_sid=emit_to_sid,
+            )
+
+    sio.on("connect", connect)
+    sio.on("disconnect", disconnect)
+    sio.on("client_message", on_client_message)
+
+
+async def _handle_lobby_message(
+    sid: str,
+    pseudo: str,
+    data: dict[str, Any],
+    lobby_manager: LobbyManager,
+    emit_to_sid: EmitFn,
+) -> None:
+    msg_type: str | None = data.get("type")
+
+    try:
+        match msg_type:
+            case "SEND_INVITE":
+                invite = await lobby_manager.send_invite(
+                    sender=pseudo,
+                    receiver=data["to"],
+                )
+                await emit_to_sid(sid, {
+                    "type": "INVITE_SENT",
+                    "invite_id": invite.invite_id,
+                    "to": invite.receiver,
+                })
+
+            case "ACCEPT_INVITE":
+                await lobby_manager.accept_invite(
+                    invite_id=data["invite_id"],
+                    receiver=pseudo,
+                )
+
+            case "DECLINE_INVITE":
+                await lobby_manager.decline_invite(
+                    invite_id=data["invite_id"],
+                    receiver=pseudo,
+                )
+
+            case "SET_LAUNCH_MODE":
+                await lobby_manager.set_launch_mode(
+                    pseudo=pseudo,
+                    launch_mode=data["launch_mode"],
+                    save_id=data.get("save_id"),
+                    save_data=data.get("save_data"),
+                )
+
+            case "SELECT_CLASS":
+                await lobby_manager.select_class(
+                    pseudo=pseudo,
+                    player_class=data["player_class"],
+                )
+
+            case "SET_DIFFICULTY":
+                await lobby_manager.set_difficulty(
+                    pseudo=pseudo,
+                    difficulty=data["difficulty"],
+                    custom_map_data=data.get("custom_map_data"),
+                )
+
+            case "SEARCH_PLAYERS":
+                results = lobby_manager.search_online(
+                    text=data.get("text", ""),
+                    exclude=pseudo,
+                )
+                await emit_to_sid(sid, {
+                    "type": "SEARCH_RESULTS",
+                    "players": results,
+                })
+
+            case _:
+                await emit_to_sid(sid, {
+                    "type": "ERROR",
+                    "message": f"Type de message lobby inconnu : '{msg_type}'",
+                })
+
+    except KeyError as e:
+        await emit_to_sid(sid, {
+            "type": "ERROR",
+            "message": f"Champ obligatoire manquant : {e.args[0]}",
+        })
+    except ValueError as e:
+        await emit_to_sid(sid, {
+            "type": "ERROR",
+            "message": str(e),
+        })
+
+
+async def _handle_game_message(
+    sid: str,
+    room_id: str,
+    player_index: int,
+    data: dict[str, Any],
+    room_manager: RoomManager,
+    emit_to_sid: EmitFn,
+) -> None:
+    room = room_manager.get_room(room_id)
+    if not room:
+        await emit_to_sid(sid, {"type": "ERROR", "message": f"Salle '{room_id}' introuvable."})
+        return
+
+    gm = room.game_manager
+    if gm.board.current_map is None:
+        return
+
+    action_type = data.get("action")
+    num_players = len(gm.board.current_map.players)
+
+    async with room.lock:
+        try:
+            # 1. Sauvegarde
+            if action_type == "SAVE_GAME":
+                save_dict = json.loads(gm.serialise())
+                save_dict["player_pseudos"] = room.player_pseudos
+                await emit_to_sid(sid, {
+                    "type": "GAME_SAVED",
+                    "save_data": save_dict,
+                })
+                return
+
+            # 2. Phase de dés
+            if action_type == "ROLL_DICE":
+                if player_index in room.rolled_players:
+                    return
+                action = ActionFactory.build_action(player_index, data)
+                gm.execute(action)
+                room.rolled_players.add(player_index)
+                alive_indices = {i for i, p in enumerate(gm.board.current_map.players) if p.hp > 0}
+                if alive_indices.issubset(room.rolled_players) and isinstance(gm.state, StateRollDice):
+                    gm.next()
+
+            elif action_type == "ASSIGN_DICE":
+                if player_index in room.assigned_players:
+                    return
+                action = ActionFactory.build_action(player_index, data)
+                gm.execute(action)
+                room.assigned_players.add(player_index)
+                alive_indices = {i for i, p in enumerate(gm.board.current_map.players) if p.hp > 0}
+                if alive_indices.issubset(room.assigned_players) and isinstance(gm.state, StateAssignDice):
+                    first_alive = _next_alive_player_index(gm.board.current_map.players, 0)
+                    room.active_player_index = first_alive if first_alive is not None else 0
+                    gm.next()
+
+            # 3. Fin de phase / tour
+            elif action_type == "NEXT_PHASE":
+                if isinstance(gm.state, (StateRollDice, StateAssignDice)):
+                    return
+
+                if isinstance(gm.state, StatePlayer):
+                    if player_index != room.active_player_index:
+                        await room.send_to_player(player_index, {
+                            "type": "ERROR",
+                            "message": "Ce n'est pas votre tour.",
+                        })
+                        return
+
+                    next_alive = _next_alive_player_index(
+                        gm.board.current_map.players, room.active_player_index + 1
+                    )
+                    if next_alive is not None:
+                        room.active_player_index = next_alive
+                    else:
+                        room.active_player_index = 0
+                        room.rolled_players.clear()
+                        room.assigned_players.clear()
+                        gm.next()
+                elif isinstance(gm.state, StateEndLvl):
+                    all_indices = set(range(num_players))
+                    if all_indices.issubset(room.rewarded_players):
+                        room.active_player_index = 0
+                        room.rolled_players.clear()
+                        room.assigned_players.clear()
+                        room.rewarded_players.clear()
+                        gm.next()
+                else:
+                    gm.next()
+
+            # 4. Récompenses de fin de niveau
+            elif action_type in ("REWARD_HP", "REWARD_STAT"):
+                if player_index in room.rewarded_players:
+                    return
+                action = ActionFactory.build_action(player_index, data)
+                gm.execute(action)
+                room.rewarded_players.add(player_index)
+
+            # 5. Actions sur le plateau
+            else:
+                if isinstance(gm.state, StatePlayer) and player_index != room.active_player_index:
+                    await room.send_to_player(player_index, {
+                        "type": "ERROR",
+                        "message": "Ce n'est pas votre tour.",
+                    })
+                    return
+
+                action = ActionFactory.build_action(player_index, data)
+                gm.execute(action)
+
+            # 6. Diffusion du delta aux joueurs
+            delta_payload = room.serializer.compute_delta(gm, room)
+            await room.broadcast(delta_payload)
+
+        except (IActionError, ArgumentError, RuntimeError) as e:
+            await room.send_to_player(player_index, {
+                "type": "ERROR",
+                "error_code": type(e).__name__,
+                "message": str(e),
+            })

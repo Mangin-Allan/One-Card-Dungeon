@@ -39,8 +39,8 @@ class RemoteGameManagerService(IGameManagerService):
         room_id: str,
         player_index: int,
         initial_board: Board,
-        ws_base: str = "ws://127.0.0.1:8000",
-    ) -> None:
+        # ws_base: str = "http://127.0.0.1:8000",
+        ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",) -> None:     
         self._room_id = room_id
         self._player_index = player_index
         self._board = initial_board
@@ -52,13 +52,19 @@ class RemoteGameManagerService(IGameManagerService):
         self._active_player_index: int = 0
         self._rolled_players: list[int] = []
         self._assigned_players: list[int] = []
+        self._on_state_updated: Callable[[], None] | None = None
 
         self.bridge = WebSocketBridge(
-            f"{ws_base}/ws/game/{room_id}/{player_index}",
+            base_url=ws_base,
+            auth={
+                "channel": "game",
+                "room_id": room_id,
+                "player_index": player_index,
+            },
             on_message=self._on_server_message,
         )
         self.bridge.start()
-        self._on_state_updated: Callable[[], None] | None = None
+        
 
     @property
     def is_multiplayer(self) -> bool:

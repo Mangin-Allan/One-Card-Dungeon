@@ -169,13 +169,14 @@ def _build_room_response(room: GameRoom, request: Request) -> RoomResponse:
     """
     host = request.url.netloc or "localhost:8000"
     ws_scheme = "wss" if request.url.scheme == "https" else "ws"
+    
 
     slots = [
         PlayerSlotInfo(
             player_index=idx,
             pseudo=room.player_pseudos[idx],
             player_class=room.player_classes[idx],
-            connected=(idx in room.sockets),
+            connected=(idx in room.sids),
             ws_url=f"{ws_scheme}://{host}/ws/game/{room.room_id}/{idx}",
         )
         for idx in range(len(room.player_pseudos))

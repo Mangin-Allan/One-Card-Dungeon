@@ -4,7 +4,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastapi import WebSocketDisconnect
 from ocd_api_websocket.realtime.GameRoom import GameRoom
 from ocd_api_websocket.realtime.lobby_manager import DifficultyMode, LaunchMode, Party
 
@@ -137,14 +136,15 @@ class TestGameRoom:
         assert room.get_player_index_by_pseudo("Bob") == 1
         assert room.get_player_index_by_pseudo("Unknown") is None
 
-        ws_ok = AsyncMock()
-        ws_dead = AsyncMock()
-        ws_dead.send_json.side_effect = WebSocketDisconnect()
-        room.sockets = {0: ws_ok, 1: ws_dead}
+        emit_mock = AsyncMock()
+        room.set_emitter(emit_mock)
+        room.sids = {0: "sid-alice", 1: "sid-bob"}
 
         asyncio.run(room.broadcast({"type": "PING"}))
-        ws_ok.send_json.assert_awaited_once_with({"type": "PING"})
-        assert 1 not in room.sockets
+        assert emit_mock.await_count == 2
+        emit_mock.assert_any_await("sid-alice", {"type": "PING"})
+        emit_mock.assert_any_await("sid-bob", {"type": "PING"})
 
+        emit_mock.reset_mock()
         asyncio.run(room.send_to_player(0, {"type": "PRIVATE"}))
-        ws_ok.send_json.assert_awaited_with({"type": "PRIVATE"})
+        emit_mock.assert_awaited_once_with("sid-alice", {"type": "PRIVATE"})

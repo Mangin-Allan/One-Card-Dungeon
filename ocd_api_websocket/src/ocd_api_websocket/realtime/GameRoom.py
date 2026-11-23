@@ -7,8 +7,12 @@ import tempfile
 from importlib.resources import files
 from typing import Any
 
-from fastapi import WebSocket, WebSocketDisconnect
-from ocd_api_websocket.realtime.lobby_manager import DifficultyMode, LaunchMode, Party
+from ocd_api_websocket.realtime.lobby_manager import (
+    DifficultyMode,
+    EmitFn,
+    LaunchMode,
+    Party,
+)
 from ocd_api_websocket.realtime.StateSerializer import StateSerializer
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.managers.GameManager import GameManager
@@ -67,8 +71,9 @@ class GameRoom:
         else:
             self._init_new_game(party)
 
-        # Réseau & Concurrence : player_index (0 ou 1) -> WebSocket actif
-        self.sockets: dict[int, WebSocket] = {}
+        # Réseau & Concurrence : player_index (0 ou 1) -> sid Socket.IO actif
+        self.sids: dict[int, str] = {}
+        self._emit: EmitFn | None = None
         self.lock = asyncio.Lock()
 
         self.active_player_index: int = 0
@@ -76,6 +81,8 @@ class GameRoom:
         self.assigned_players: set[int] = set()
         self.rewarded_players: set[int] = set()
 
+    def set_emitter(self, emit_fn: EmitFn) -> None:
+        self._emit = emit_fn
 
     def _init_new_game(self, party: Party) -> None:
         """
@@ -203,32 +210,12 @@ class GameRoom:
             return None
 
     async def broadcast(self, payload: dict[str, Any]) -> None:
-        """
-        Send a JSON payload to all players currently connected to this room[cite: 25].
-
-        Disconnected or broken sockets are automatically pruned from `self.sockets`[cite: 25].
-
-        Args:
-            payload (dict[str, Any]): JSON-serializable message to broadcast[cite: 25].
-        """
-        disconnected: list[int] = []
-        for idx, ws in self.sockets.items():
-            try:
-                await ws.send_json(payload)
-            except (WebSocketDisconnect, RuntimeError, OSError):
-                disconnected.append(idx)
-
-        for idx in disconnected:
-            self.sockets.pop(idx, None)
+        if not self._emit:
+            return
+        for sid in list(self.sids.values()):
+            await self._emit(sid, payload)
 
     async def send_to_player(self, player_index: int, payload: dict[str, Any]) -> None:
-        """
-        Send a JSON payload to a single connected player (e.g., an action error)[cite: 25].
-
-        Args:
-            player_index (int): Target player slot index[cite: 25].
-            payload (dict[str, Any]): JSON-serializable message to send[cite: 25].
-        """
-        ws = self.sockets.get(player_index)
-        if ws:
-            await ws.send_json(payload)
+        sid = self.sids.get(player_index)
+        if sid and self._emit:
+            await self._emit(sid, payload)

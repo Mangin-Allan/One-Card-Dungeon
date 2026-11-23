@@ -17,7 +17,9 @@ include:
       has_persistence: true
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
+      container_ram: "100M"
       job_name: deploy-db
+
   - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy-adminer@main
     inputs:
       stage: deploy
@@ -32,6 +34,7 @@ include:
       destination_image_name: $CI_REGISTRY_IMAGE/ocd_api_rest
       stage: push
       job_name: push-api-rest
+
   - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/documentation-build@main
     inputs:
       doc_type: SWAGGER
@@ -72,16 +75,17 @@ include:
       container_image_path: $CI_REGISTRY_IMAGE/ocd_storage:$CI_COMMIT_REF_SLUG
       container_http_port: "8333"
       is_public: false
-      has_persistence: true
+      has_persistence: "true"
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
+      container_ram: "100M"
       job_name: deploy-storage
 
   - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/docker-build@main
     inputs:
       dockerfile_relative_path: /ocd_api_websocket/Dockerfile
       dockerfile_context_path: ${CI_PROJECT_DIR}/
-      destination_image_name: $CI_REGISTRY_IMAGE/ocd_api_websocket:$CI_COMMIT_REF_SLUG
+      destination_image_name: $CI_REGISTRY_IMAGE/ocd_api_websocket
       stage: push
       job_name: push-api-websocket
 
@@ -91,6 +95,7 @@ include:
       container_name: api-websocket
       container_image_path: $CI_REGISTRY_IMAGE/ocd_api_websocket:$CI_COMMIT_REF_SLUG
       container_http_port: "8000"
+      is_websocket: "true"
       namespace_name: $KUBE_NAMESPACE
       namespace_token: $KUBE_TOKEN
       job_name: deploy-api-websocket
@@ -145,6 +150,7 @@ ocd_app_fast_lint:
   stage: lint
   script:
     - ruff check ocd_app/
+    - pyright --createstub socketio
     - pyright --warnings -p ocd_app/pyproject.toml
   allow_failure: false
 
@@ -168,6 +174,7 @@ ocd_api_websocket_fast_lint:
   script:
     - pip install -r ocd_api_websocket/requirements.txt
     - ruff check ocd_api_websocket/
+    - pyright --createstub socketio
     - pyright --warnings -p ocd_api_websocket/pyproject.toml
   allow_failure: false
 
