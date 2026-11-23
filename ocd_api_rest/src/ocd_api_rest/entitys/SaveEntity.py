@@ -22,10 +22,10 @@ class Save(SQLModel, table=True):
     name: str
     path: str | None
 
-    player1: int | None = Field(
+    id_player_1: int | None = Field(
         default=None, foreign_key="player.id", sa_type=BigInteger
     )
-    player2: int | None = Field(
+    id_player_2: int | None = Field(
         default=None, foreign_key="player.id", sa_type=BigInteger
     )
     saved_at: datetime = Field(

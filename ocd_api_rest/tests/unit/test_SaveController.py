@@ -31,15 +31,15 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 @pytest.fixture
 def save_input() -> SaveDTOIn:
-    return SaveDTOIn(name="Boss", player1=99, player2=2, data='{"level": 3}')
+    return SaveDTOIn(name="Boss", id_player_1=99, id_player_2=2, data='{"level": 3}')
 
 
-def make_output(player1: int | None = ME, player2: int | None = 2) -> SaveDTOOut:
+def make_output(id_player_1: int | None = ME, id_player_2: int | None = 2) -> SaveDTOOut:
     return SaveDTOOut(
         id=7,
         name="Boss",
-        player1=player1,
-        player2=player2,
+        id_player_1=id_player_1,
+        id_player_2=id_player_2,
         data='{"level": 3}',
         saved_at=datetime(2026, 11, 20, tzinfo=UTC),
     )
@@ -60,8 +60,8 @@ def test_get_delegates_to_service(
     service.get.assert_awaited_once_with(7)
 
 
-def test_player2_can_read_the_save(service: MagicMock) -> None:
-    save = make_output(player1=5, player2=ME)
+def test_id_player_2_can_read_the_save(service: MagicMock) -> None:
+    save = make_output(id_player_1=5, id_player_2=ME)
     service.get = AsyncMock(return_value=save)
 
     assert run(SaveController.get(7, ME)) == save
@@ -79,8 +79,8 @@ def test_get_all_only_lists_the_saves_of_the_player(service: MagicMock) -> None:
     assert sent.filters == FilterGroup(
         operator="OR",
         conditions=[
-            FilterCondition(field="player1", value="1"),
-            FilterCondition(field="player2", value="1"),
+            FilterCondition(field="id_player_1", value="1"),
+            FilterCondition(field="id_player_2", value="1"),
         ],
     )
 
@@ -111,7 +111,7 @@ def test_get_all_without_filters_uses_defaults(service: MagicMock) -> None:
     assert isinstance(sent.filters, FilterGroup)
 
 
-def test_create_forces_player1_to_the_player_of_the_token(
+def test_create_forces_id_player_1_to_the_player_of_the_token(
     service: MagicMock,
     save_input: SaveDTOIn,
     save_output: SaveDTOOut,
@@ -121,11 +121,11 @@ def test_create_forces_player1_to_the_player_of_the_token(
     assert run(SaveController.create(save_input, ME)) == save_output
 
     sent: SaveDTOIn = service.create.await_args.args[0]
-    assert sent.player1 == ME
-    assert sent.player2 == 2
+    assert sent.id_player_1 == ME
+    assert sent.id_player_2 == 2
 
 
-def test_update_forces_player1_to_the_player_of_the_token(
+def test_update_forces_id_player_1_to_the_player_of_the_token(
     service: MagicMock,
     save_input: SaveDTOIn,
     save_output: SaveDTOOut,
@@ -137,7 +137,7 @@ def test_update_forces_player1_to_the_player_of_the_token(
 
     sent_id, sent = service.update.await_args.args
     assert sent_id == 7
-    assert sent.player1 == ME
+    assert sent.id_player_1 == ME
     service.get.assert_not_called()
 
 
@@ -162,7 +162,7 @@ def test_delete_delegates_to_service(service: MagicMock) -> None:
 def test_the_save_of_other_players_returns_not_found(
     service: MagicMock, method: str, args: tuple[object, ...]
 ) -> None:
-    service.get = AsyncMock(return_value=make_output(player1=5, player2=6))
+    service.get = AsyncMock(return_value=make_output(id_player_1=5, id_player_2=6))
     service.players_of = AsyncMock(return_value=(5, 6))
     service.update = AsyncMock()
     service.delete = AsyncMock()
@@ -180,8 +180,8 @@ def test_the_save_of_other_players_returns_not_found(
     [
         ("get", (7, ME)),
         ("getAll", (ME, FilterOption(page=1, count=10))),
-        ("create", (SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
-        ("update", (7, SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
+        ("create", (SaveDTOIn(name="Boss", id_player_2=2, data="data"), ME)),
+        ("update", (7, SaveDTOIn(name="Boss", id_player_2=2, data="data"), ME)),
         ("delete", (7, ME)),
     ],
 )
@@ -202,8 +202,8 @@ def test_none_result_returns_not_found(
     [
         ("get", (7, ME)),
         ("getAll", (ME, FilterOption(page=1, count=10))),
-        ("create", (SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
-        ("update", (7, SaveDTOIn(name="Boss", player2=2, data="data"), ME)),
+        ("create", (SaveDTOIn(name="Boss", id_player_2=2, data="data"), ME)),
+        ("update", (7, SaveDTOIn(name="Boss", id_player_2=2, data="data"), ME)),
         ("delete", (7, ME)),
     ],
 )

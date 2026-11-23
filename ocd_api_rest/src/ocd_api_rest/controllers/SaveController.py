@@ -18,8 +18,8 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
     """Exposes CRUD operations for ``/saves`` resources.
 
     Every route needs the ``Authorization: Bearer <token>`` header. A player
-    only sees and changes the saves where they are ``player1`` or ``player2``;
-    the others answer 404, as if they didn't exist. On a write, ``player1`` is
+    only sees and changes the saves where they are ``id_player_1`` or ``id_player_2``;
+    the others answer 404, as if they didn't exist. On a write, ``id_player_1`` is
     always the player of the token.
 
     Attributes:
@@ -64,7 +64,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         """Converts an absent save, or the save of other players, into a 404.
 
         Args:
-            players (tuple[int | None, int | None] | None): ``(player1, player2)``
+            players (tuple[int | None, int | None] | None): ``(id_player_1, id_player_2)``
                 of the save, or ``None`` if it does not exist.
             player_id (int): Identifier of the authenticated player.
 
@@ -92,7 +92,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         """
         try:
             save = SaveController._require_result(await SaveController._get_service().get(id))
-            SaveController._require_owned((save.player1, save.player2), player_id)
+            SaveController._require_owned((save.id_player_1, save.id_player_2), player_id)
             return save
         except HTTPException:
             raise
@@ -116,7 +116,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         Args:
             player_id (int): Identifier of the authenticated player.
             filters (FilterOption | None): Filter, ordering, and pagination options; uses defaults
-                when absent. They are combined with "the player is player1 or player2".
+                when absent. They are combined with "the player is id_player_1 or id_player_2".
 
         Returns:
             ResponcePage[SaveDTOOut]: Save page without content.
@@ -130,8 +130,8 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             owned = FilterGroup(
                 operator="OR",
                 conditions=[
-                    FilterCondition(field="player1", value=str(player_id)),
-                    FilterCondition(field="player2", value=str(player_id)),
+                    FilterCondition(field="id_player_1", value=str(player_id)),
+                    FilterCondition(field="id_player_2", value=str(player_id)),
                 ],
             )
             filter_option = filter_option.model_copy(update={
@@ -158,7 +158,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
 
         Args:
             data (SaveDTOIn): Name, second player, and content of the new save;
-                ``player1`` is replaced by the authenticated player.
+                ``id_player_1`` is replaced by the authenticated player.
             player_id (int): Identifier of the authenticated player.
 
         Returns:
@@ -171,7 +171,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         try:
             return SaveController._require_result(
                 await SaveController._get_service().create(
-                    data.model_copy(update={"player1": player_id})
+                    data.model_copy(update={"id_player_1": player_id})
                 )
             )
         except HTTPException:
@@ -190,7 +190,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
 
         Args:
             id (int): Identifier of the save to update.
-            data (SaveDTOIn): New metadata and content; ``player1`` is replaced
+            data (SaveDTOIn): New metadata and content; ``id_player_1`` is replaced
                 by the authenticated player.
             player_id (int): Identifier of the authenticated player.
 
@@ -205,7 +205,7 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
             service = SaveController._get_service()
             SaveController._require_owned(await service.players_of(id), player_id)
             return SaveController._require_result(
-                await service.update(id, data.model_copy(update={"player1": player_id}))
+                await service.update(id, data.model_copy(update={"id_player_1": player_id}))
             )
         except HTTPException:
             raise

@@ -126,8 +126,8 @@ def test_create_propagates_refresh_error_after_commit(
     ("key", "value", "expected"),
     [
         ("id", "12", 12),
-        ("player1", "-3", -3),
-        ("player2", "0", 0),
+        ("id_player_1", "-3", -3),
+        ("id_player_2", "0", 0),
         ("name", "Alpha", "Alpha"),
         ("path", "/tmp/save.json", "/tmp/save.json"),
     ],
@@ -141,7 +141,7 @@ def test_convert_filter_value(
     assert repository._convert_filter_value(key, value) == expected
 
 
-@pytest.mark.parametrize("key", ["id", "player1", "player2"])
+@pytest.mark.parametrize("key", ["id", "id_player_1", "id_player_2"])
 def test_convert_filter_value_rejects_non_integer_fields(
     repository: SaveRepository,
     key: str,
@@ -157,8 +157,8 @@ def test_update_updates_found_save_and_persists_it(
     repository: SaveRepository,
     session: MagicMock,
 ) -> None:
-    existing = Save(id=5, name="Old", path="/old", player1=1, player2=2)
-    incoming = Save(name="New", path="/new", player1=3, player2=None)
+    existing = Save(id=5, name="Old", path="/old", id_player_1=1, id_player_2=2)
+    incoming = Save(name="New", path="/new", id_player_1=3, id_player_2=None)
     repository.get = AsyncMock(return_value=existing)
 
     result = run(repository.update(5, incoming))
@@ -166,8 +166,8 @@ def test_update_updates_found_save_and_persists_it(
     assert result is existing
     assert existing.name == "New"
     assert existing.path == "/new"
-    assert existing.player1 == 3
-    assert existing.player2 is None
+    assert existing.id_player_1 == 3
+    assert existing.id_player_2 is None
     repository.get.assert_called_once_with(5)
     session.commit.assert_called_once_with()
     session.refresh.assert_called_once_with(existing)

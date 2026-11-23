@@ -54,7 +54,7 @@ def user_repository(service: SaveService) -> MagicMock:
 
 @pytest.fixture
 def save_input() -> SaveDTOIn:
-    return SaveDTOIn(name="Boss", player1=1, player2=2, data='{"level": 3}')
+    return SaveDTOIn(name="Boss", id_player_1=1, id_player_2=2, data='{"level": 3}')
 
 
 def test_get_returns_none_when_save_does_not_exist(
@@ -75,7 +75,7 @@ def test_get_returns_save_with_file_data(
     save_repository: MagicMock,
     file_repository: MagicMock,
 ) -> None:
-    save = Save(id=7, name="Boss", path="7-Boss", player1=1, player2=2)
+    save = Save(id=7, name="Boss", path="7-Boss", id_player_1=1, id_player_2=2)
     save_repository.get = AsyncMock(return_value=save)
     file_repository.get = AsyncMock(
         return_value=FileEntity(path="7-Boss", data='{"level": 3}')
@@ -87,8 +87,8 @@ def test_get_returns_save_with_file_data(
     assert result.model_dump(exclude={"saved_at"}) == {
         "id": 7,
         "name": "Boss",
-        "player1": 1,
-        "player2": 2,
+        "id_player_1": 1,
+        "id_player_2": 2,
         "data": '{"level": 3}',
     }
     file_repository.get.assert_awaited_once_with("7-Boss")
@@ -134,7 +134,7 @@ def test_get_all_maps_saves_without_loading_files(
             page=1,
             total_page=1,
             data=[
-                Save(id=7, name="Boss", path="7-Boss", player1=1, player2=2),
+                Save(id=7, name="Boss", path="7-Boss", id_player_1=1, id_player_2=2),
                 Save(id=8, name="Minion", path="8-Minion"),
             ],
         )
@@ -146,12 +146,12 @@ def test_get_all_maps_saves_without_loading_files(
         "page": 1,
         "total_page": 1,
         "data": [
-            {"id": 7, "name": "Boss", "player1": 1, "player2": 2, "data": None},
+            {"id": 7, "name": "Boss", "id_player_1": 1, "id_player_2": 2, "data": None},
             {
                 "id": 8,
                 "name": "Minion",
-                "player1": None,
-                "player2": None,
+                "id_player_1": None,
+                "id_player_2": None,
                 "data": None,
             },
         ],
@@ -186,8 +186,8 @@ def test_create_persists_save_then_file_then_save_path(
     created_save = Save(
         id=7,
         name=save_input.name,
-        player1=save_input.player1,
-        player2=save_input.player2,
+        id_player_1=save_input.id_player_1,
+        id_player_2=save_input.id_player_2,
         path=None,
     )
     updated_save = created_save.model_copy(update={"path": "saves/alice_bob_7.json"})
@@ -202,8 +202,8 @@ def test_create_persists_save_then_file_then_save_path(
     assert result.model_dump(exclude={"saved_at"}) == {
         "id": 7,
         "name": "Boss",
-        "player1": 1,
-        "player2": 2,
+        "id_player_1": 1,
+        "id_player_2": 2,
         "data": None,
     }
     save_repository.create.assert_awaited_once()
@@ -220,14 +220,14 @@ def test_create_solo_save_path_has_one_name(
     file_repository: MagicMock,
     user_repository: MagicMock,
 ) -> None:
-    created_save = Save(id=7, name="Solo", player1=1, path=None)
+    created_save = Save(id=7, name="Solo", id_player_1=1, path=None)
     save_repository.create = AsyncMock(return_value=created_save)
     file_repository.create = AsyncMock(
         return_value=FileEntity(path="saves/alice_7.json", data="x")
     )
     save_repository.update = AsyncMock(return_value=created_save)
 
-    run(service.create(SaveDTOIn(name="Solo", player1=1, data="x")))
+    run(service.create(SaveDTOIn(name="Solo", id_player_1=1, data="x")))
 
     file_repository.create.assert_awaited_once_with(
         FileEntity(path="saves/alice_7.json", data="x")
@@ -243,7 +243,7 @@ def test_create_rejects_unknown_player_before_insert(
     save_repository.create = AsyncMock()
 
     with pytest.raises(ValueError):
-        run(service.create(SaveDTOIn(name="Boss", player1=1, player2=99, data="x")))
+        run(service.create(SaveDTOIn(name="Boss", id_player_1=1, id_player_2=99, data="x")))
 
     save_repository.create.assert_not_awaited()
     file_repository.create.assert_not_called()
@@ -273,7 +273,7 @@ def test_update_rejects_unknown_save(
     save_repository.get = AsyncMock(return_value=None)
 
     with pytest.raises(ValueError):
-        run(service.update(7, SaveDTOIn(name="New", player1=1, player2=2, data="x")))
+        run(service.update(7, SaveDTOIn(name="New", id_player_1=1, id_player_2=2, data="x")))
 
 
 def test_update_rejects_save_without_path(
@@ -284,7 +284,7 @@ def test_update_rejects_save_without_path(
     save_repository.get = AsyncMock(return_value=Save(id=7, name="Boss", path=None))
 
     with pytest.raises(RuntimeError):
-        run(service.update(7, SaveDTOIn(name="New", player1=1, player2=2, data="x")))
+        run(service.update(7, SaveDTOIn(name="New", id_player_1=1, id_player_2=2, data="x")))
 
     file_repository.update.assert_not_called()
 
@@ -295,12 +295,12 @@ def test_update_same_players_rewrites_same_file(
     file_repository: MagicMock,
     user_repository: MagicMock,
 ) -> None:
-    save = Save(id=7, name="Boss", path="saves/alice_bob_7.json", player1=1, player2=2)
+    save = Save(id=7, name="Boss", path="saves/alice_bob_7.json", id_player_1=1, id_player_2=2)
     save_repository.get = AsyncMock(return_value=save)
     save_repository.update = AsyncMock(return_value=save)
     file_repository.update = AsyncMock()
     file_repository.create = AsyncMock()
-    data = SaveDTOIn(name="New Boss", player1=1, player2=2, data="new data")
+    data = SaveDTOIn(name="New Boss", id_player_1=1, id_player_2=2, data="new data")
 
     result = run(service.update(7, data))
 
@@ -319,7 +319,7 @@ def test_update_new_players_moves_file(
     file_repository: MagicMock,
     user_repository: MagicMock,
 ) -> None:
-    save = Save(id=7, name="Boss", path="saves/alice_bob_7.json", player1=1, player2=2)
+    save = Save(id=7, name="Boss", path="saves/alice_bob_7.json", id_player_1=1, id_player_2=2)
     save_repository.get = AsyncMock(return_value=save)
     save_repository.update = AsyncMock(return_value=save)
     file_repository.update = AsyncMock()
@@ -327,12 +327,12 @@ def test_update_new_players_moves_file(
         return_value=FileEntity(path="saves/carol_7.json", data="new data")
     )
     file_repository.delete = AsyncMock(return_value=True)
-    data = SaveDTOIn(name="Boss", player1=3, player2=None, data="new data")
+    data = SaveDTOIn(name="Boss", id_player_1=3, id_player_2=None, data="new data")
 
     result = run(service.update(7, data))
 
-    assert result.player1 == 3
-    assert result.player2 is None
+    assert result.id_player_1 == 3
+    assert result.id_player_2 is None
     file_repository.create.assert_awaited_once_with(
         FileEntity(path="saves/carol_7.json", data="new data")
     )
@@ -348,11 +348,11 @@ def test_update_rejects_unknown_player(
     user_repository: MagicMock,
 ) -> None:
     save_repository.get = AsyncMock(
-        return_value=Save(id=7, name="Boss", path="saves/alice_7.json", player1=1)
+        return_value=Save(id=7, name="Boss", path="saves/alice_7.json", id_player_1=1)
     )
 
     with pytest.raises(ValueError):
-        run(service.update(7, SaveDTOIn(name="Boss", player1=99, data="x")))
+        run(service.update(7, SaveDTOIn(name="Boss", id_player_1=99, data="x")))
 
     file_repository.update.assert_not_called()
 
@@ -402,7 +402,7 @@ def test_players_of_reads_sql_only(
     file_repository: MagicMock,
 ) -> None:
     save_repository.get = AsyncMock(
-        return_value=Save(id=7, name="Boss", path="7-Boss", player1=1, player2=2)
+        return_value=Save(id=7, name="Boss", path="7-Boss", id_player_1=1, id_player_2=2)
     )
 
     assert run(service.players_of(7)) == (1, 2)

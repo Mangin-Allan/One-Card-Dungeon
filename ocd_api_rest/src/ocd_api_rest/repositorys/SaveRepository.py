@@ -102,8 +102,8 @@ class SaveRepository(SqlRepository[Save]):
 
         save.name = data.name
         save.path = data.path
-        save.player1 = data.player1
-        save.player2 = data.player2
+        save.player1 = data.id_player_1
+        save.player2 = data.id_player_2
         save.saved_at = data.saved_at
         try:
             self.session.commit()

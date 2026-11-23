@@ -14,15 +14,15 @@ class SaveDTOOut(BaseModel):
     Attributes:
         id (int): Generated numeric identifier of the save.
         name (str): Human-readable save name.
-        player1 (int | None): Optional identifier of the first player.
-        player2 (int | None): Optional identifier of the second player.
+        id_player_1 (int | None): Optional identifier of the first player.
+        id_player_2 (int | None): Optional identifier of the second player.
         data (str | None): Textual save content, or ``None`` in a collection.
         saved_at (datetime): Time of the last write of the save.
     """
 
     id: int
     name: str
-    player1: int | None
-    player2: int | None
+    id_player_1: int | None
+    id_player_2: int | None
     data: str | None
     saved_at: datetime

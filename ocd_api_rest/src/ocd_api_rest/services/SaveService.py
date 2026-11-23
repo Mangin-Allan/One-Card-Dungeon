@@ -54,13 +54,13 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         )
 
     async def _player_names(
-        self, player1: int | None, player2: int | None
+        self, id_player_1: int | None, id_player_2: int | None
     ) -> list[str]:
         """Returns the usernames of the save players, skipping absent ones.
 
         Args:
-            player1 (int | None): Identifier of the first player.
-            player2 (int | None): Identifier of the second player.
+            id_player_1 (int | None): Identifier of the first player.
+            id_player_2 (int | None): Identifier of the second player.
 
         Returns:
             list[str]: Usernames in player order.
@@ -69,7 +69,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             ValueError: If a player does not exist.
         """
         names: list[str] = []
-        for player_id in (player1, player2):
+        for player_id in (id_player_1, id_player_2):
             if player_id is None:
                 continue
             player = await self._userRepository.get(player_id)
@@ -80,7 +80,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
 
     @staticmethod
     def _build_path(names: list[str], id: int) -> str:
-        """Builds the S3 path ``saves/<player1>_<player2>_<id>.json``.
+        """Builds the S3 path ``saves/<id_player_1>_<id_player_2>_<id>.json``.
 
         Args:
             names (list[str]): Usernames of the players, e.g. ``["alice"]``
@@ -111,8 +111,8 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         return SaveDTOOut(
             id=save.id,
             name=save.name,
-            player1=save.player1,
-            player2=save.player2,
+            id_player_1=save.id_player_1,
+            id_player_2=save.id_player_2,
             saved_at=save.saved_at,
             data=data,
         )
@@ -124,13 +124,13 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             id (int): Save identifier.
 
         Returns:
-            tuple[int | None, int | None] | None: ``(player1, player2)``, or
+            tuple[int | None, int | None] | None: ``(id_player_1, id_player_2)``, or
                 ``None`` if the save does not exist.
         """
         save = await self._saveRepository.get(id)
         if save is None:
             return None
-        return (save.player1, save.player2)
+        return (save.id_player_1, save.id_player_2)
 
     async def get(self, id: int) -> SaveDTOOut | None:
         """Loads metadata and associated content from S3.
@@ -192,11 +192,11 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             ValueError: If a player does not exist.
             RuntimeError: If SQL or S3 does not return the expected identifier.
         """
-        names = await self._player_names(data.player1, data.player2)
+        names = await self._player_names(data.id_player_1, data.id_player_2)
         save = Save(
             name=data.name,
-            player1=data.player1,
-            player2=data.player2,
+            id_player_1=data.id_player_1,
+            id_player_2=data.id_player_2,
             path=None
         )
 
@@ -238,7 +238,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             raise RuntimeError(f"Save {id} have no path")
         
         path = self._build_path(
-            await self._player_names(data.player1, data.player2), id
+            await self._player_names(data.id_player_1, data.id_player_2), id
         )
         if path == save.path:
             await self._fileRepositry.update(save.path, FileEntity(
@@ -255,8 +255,8 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             save.path = file.path
 
         save.name = data.name
-        save.player1 = data.player1
-        save.player2 = data.player2
+        save.id_player_1 = data.id_player_1
+        save.id_player_2 = data.id_player_2
         save.saved_at = datetime.now(UTC)
         return self._to_dto(await self._saveRepository.update(id, save))
         

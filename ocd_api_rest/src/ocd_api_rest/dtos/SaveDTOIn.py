@@ -8,12 +8,12 @@ class SaveDTOIn(BaseModel):
 
     Attributes:
         name (str): Human-readable save name.
-        player1 (int | None): Optional identifier of the first player.
-        player2 (int | None): Optional identifier of the second player.
+        id_player_1 (int | None): Optional identifier of the first player.
+        id_player_2 (int | None): Optional identifier of the second player.
         data (str): Textual JSON content of the save.
     """
 
     name: str
-    player1: int | None = None
-    player2: int | None = None
+    id_player_1: int | None = None
+    id_player_2: int | None = None
     data: str
