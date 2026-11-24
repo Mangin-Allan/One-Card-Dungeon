@@ -17,7 +17,6 @@ from pygame import Surface
 from pygame.event import Event
 from pygame.font import Font
 from pygame.rect import Rect
-from ocd_app.services.ApiPartyService import ApiPartyService
 
 
 class HomeView(AbcView):
