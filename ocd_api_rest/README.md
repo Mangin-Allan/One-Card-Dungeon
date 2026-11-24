@@ -227,7 +227,7 @@ curl -X POST "http://localhost:3000/auth/token" \
 
 Le token s'envoie ensuite dans l'en-tete `Authorization: Bearer <token>`.
 `expires_in` donne sa duree de vie en secondes : le jeu le renouvelle avec
-`/auth/refresh` quand il lui reste moins d'une heure, donc la session dure tant
+`/auth/refresh` a la moitie de sa duree de vie (12 h), donc la session dure tant
 qu'on joue. Si le token a quand meme expire (jeu laisse ouvert sans rien faire),
 le jeu renvoie a l'ecran de connexion avec « SESSION EXPIRED ».
 

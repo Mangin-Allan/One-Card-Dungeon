@@ -88,4 +88,5 @@ class IAuthService(ABC):
         """End the session whose token is no longer accepted: the game goes back to the login screen."""
         self.session.token = None
         self.session.expires_at = None
+        self.session.renew_at = None
         self.session.expired = True

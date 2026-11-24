@@ -115,38 +115,46 @@ def test_an_api_that_does_not_answer_is_reported() -> None:
 # --- the token: renewed while the game is played, the session ends when it has expired ----------
 
 
-def logged(api_url: str, expires_in: timedelta) -> HttpAuthService:
+def logged(api_url: str, age: timedelta) -> HttpAuthService:
+    """alice is logged in, with a token of 24 h given `age` ago."""
     auth = HttpAuthService(ApiClient(api_url))
     auth.login("alice", "secret")
-    auth.session.expires_at = datetime.now(UTC) + expires_in
+    given_at = datetime.now(UTC) - age
+    auth.session.expires_at = given_at + timedelta(hours=24)
+    auth.session.renew_at = given_at + timedelta(hours=12)
     return auth
 
 
-def test_a_login_keeps_when_the_token_expires(api_url: str) -> None:
+def test_a_login_keeps_when_the_token_expires_and_when_to_renew_it(api_url: str) -> None:
     auth = HttpAuthService(ApiClient(api_url))
     auth.login("alice", "secret")
+    now = datetime.now(UTC)
 
-    assert auth.session.expires_at is not None
-    assert timedelta(hours=23) < auth.session.expires_at - datetime.now(UTC) <= timedelta(hours=24)
+    assert auth.session.expires_at is not None and auth.session.renew_at is not None
+    assert timedelta(hours=23) < auth.session.expires_at - now <= timedelta(hours=24)
+    assert timedelta(hours=11) < auth.session.renew_at - now <= timedelta(hours=12)
 
 
-def test_a_token_far_from_its_expiry_is_kept(api_url: str) -> None:
-    auth = logged(api_url, timedelta(hours=5))
+def test_a_young_token_is_kept(api_url: str) -> None:
+    auth = logged(api_url, timedelta(hours=1))
 
     assert auth.token() == "token-alice"
     assert FakeApiHandler.refreshed == 0
 
 
-def test_a_token_that_expires_soon_is_renewed(api_url: str) -> None:
-    auth = logged(api_url, timedelta(minutes=30))
+def test_a_token_past_half_of_its_lifetime_is_renewed(api_url: str) -> None:
+    auth = logged(api_url, timedelta(hours=13))
 
     assert auth.token() == "token-renewed"
-    assert auth.session.expires_at is not None
+    assert auth.session.expires_at is not None and auth.session.renew_at is not None
     assert auth.session.expires_at - datetime.now(UTC) > timedelta(hours=23)
+    assert auth.session.renew_at - datetime.now(UTC) > timedelta(hours=11)
+    assert auth.token() == "token-renewed"
+    assert FakeApiHandler.refreshed == 1
 
 
 def test_an_expired_token_ends_the_session(api_url: str) -> None:
-    auth = logged(api_url, timedelta(seconds=-1))
+    auth = logged(api_url, timedelta(hours=25))
 
     assert auth.token() is None
     assert auth.session.expired is True
@@ -155,7 +163,7 @@ def test_an_expired_token_ends_the_session(api_url: str) -> None:
 
 def test_a_renewal_refused_by_the_api_ends_the_session(api_url: str) -> None:
     FakeApiHandler.refresh_status = 401
-    auth = logged(api_url, timedelta(minutes=30))
+    auth = logged(api_url, timedelta(hours=13))
 
     assert auth.token() is None
     assert auth.session.expired is True
@@ -164,14 +172,15 @@ def test_a_renewal_refused_by_the_api_ends_the_session(api_url: str) -> None:
 def test_an_api_that_does_not_answer_keeps_the_valid_token() -> None:
     auth = HttpAuthService(ApiClient("http://127.0.0.1:9"))
     auth.session.token = "token-alice"
-    auth.session.expires_at = datetime.now(UTC) + timedelta(minutes=30)
+    auth.session.expires_at = datetime.now(UTC) + timedelta(hours=11)
+    auth.session.renew_at = datetime.now(UTC) - timedelta(hours=1)
 
     assert auth.token() == "token-alice"
     assert auth.session.expired is False
 
 
 def test_a_new_login_starts_a_new_session(api_url: str) -> None:
-    auth = logged(api_url, timedelta(seconds=-1))
+    auth = logged(api_url, timedelta(hours=25))
     auth.token()
 
     auth.login("alice", "secret")
