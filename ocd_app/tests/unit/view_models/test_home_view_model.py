@@ -1,8 +1,11 @@
 from unittest.mock import Mock
 
+import ocd_app.view_models.RemoteGameLauncher as remote_launcher_module
 import pytest
+from fakes.FakeLobbyService import FakeLobbyService
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.views.LeaderboardView import LeaderboardView
 from ocd_app.views.SettingsView import SettingsView
@@ -111,3 +114,65 @@ def test_the_setting_button_opens_the_settings_screen() -> None:
 
 def test_without_session_the_one_of_the_shared_auth_service_is_used() -> None:
     assert HomeViewModel().session is IAuthService.instance().session
+
+
+# --- loading a game with the party -----------------------------------------------
+
+
+@pytest.fixture
+def lobby(monkeypatch: pytest.MonkeyPatch) -> FakeLobbyService:
+    """testplayer leads a party with bob."""
+    service = FakeLobbyService("testplayer", "bob")
+    monkeypatch.setattr(IPartyService, "_instance", service)
+    return service
+
+
+@pytest.fixture
+def launcher(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Joins the game of the game server, replaced so no server is needed."""
+    launcher = Mock()
+    launcher.open_saved_game.return_value = True
+    monkeypatch.setattr(remote_launcher_module, "RemoteGameLauncher", launcher)
+    return launcher
+
+
+def test_the_leader_opens_load_game_without_moving_the_guest(lobby: FakeLobbyService) -> None:
+    navigation = Mock()
+    view_model = HomeViewModel(navigation, Session(player="testplayer", partner="bob"))
+
+    view_model.load_game()
+
+    navigation.goto.assert_called_once()
+    assert lobby.launch_modes == []
+
+
+def test_the_guest_can_not_open_load_game(lobby: FakeLobbyService) -> None:
+    lobby.party["leader"] = "bob"
+    navigation = Mock()
+    view_model = HomeViewModel(navigation, Session(player="testplayer", partner="bob"))
+
+    view_model.load_game()
+
+    navigation.goto.assert_not_called()
+    assert view_model.message == "ONLY PARTY LEADER CAN LOAD A GAME"
+
+
+def test_the_guest_joins_the_game_loaded_by_the_leader(lobby: FakeLobbyService, launcher: Mock) -> None:
+    navigation = Mock()
+    view_model = HomeViewModel(navigation, Session(player="bob", partner="testplayer"))
+    assert view_model.join_loaded_game() is False
+
+    event = {"room_id": "r2", "player_index": 1, "save_data": {"level": 0}}
+    lobby.game_ready_event = event
+
+    assert view_model.join_loaded_game() is True
+    launcher.open_saved_game.assert_called_once_with(navigation, event)
+    assert lobby.game_ready_event is None
+
+
+def test_a_new_game_ready_is_left_to_the_new_game_screen(lobby: FakeLobbyService, launcher: Mock) -> None:
+    view_model = HomeViewModel(Mock(), Session(player="bob", partner="testplayer"))
+    lobby.game_ready_event = {"room_id": "r2", "player_index": 1, "save_data": None}
+
+    assert view_model.join_loaded_game() is False
+    assert lobby.game_ready_event is not None

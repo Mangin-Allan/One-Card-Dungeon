@@ -44,11 +44,23 @@ class IPartyService(ABC):
         if IPartyService._instance is None:
             from ocd_app.services.ApiPartyService import ApiPartyService
 
-            session = IAuthService.instance().session
-            pseudo = session.player or "GUEST"
-            token = session.token or ""
-            IPartyService._instance = ApiPartyService(pseudo, token=token)
+            pseudo = IAuthService.instance().session.player or "GUEST"
+            IPartyService._instance = ApiPartyService(pseudo)
         return IPartyService._instance
+
+    @classmethod
+    def reset(cls) -> None:
+        """
+        Leave the lobby when the session ends: the next player who logs in gets a new service,
+        with their own pseudo and tokens.
+        """
+        if IPartyService._instance is not None:
+            IPartyService._instance.close()
+            IPartyService._instance = None
+
+    def close(self) -> None:
+        """Leave the lobby (close the connection); nothing to close by default."""
+        return
 
     @abstractmethod
     def invite(self, sender: str, receiver: str) -> bool:

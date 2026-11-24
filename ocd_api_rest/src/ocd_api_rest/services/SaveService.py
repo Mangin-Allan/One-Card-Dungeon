@@ -79,25 +79,29 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         return names
 
     @staticmethod
-    def _build_path(names: list[str], id: int) -> str:
+    def _build_path(names: list[str], id: int, is_crash: bool = False) -> str:
         """Builds the S3 path ``saves/<id_player_1>_<id_player_2>_<id>.json``.
 
         Args:
             names (list[str]): Usernames of the players, e.g. ``["alice"]``
                 for a solo save, which gives ``saves/alice_7.json``.
             id (int): Save identifier.
+            is_crash (bool): ``True`` for a crash save, whose file starts with
+                ``crash_``: ``saves/crash_alice_8.json``.
 
         Returns:
             str: Path of the save file in the bucket.
         """
-        return "saves/" + "_".join([*names, str(id)]) + ".json"
+        prefix = ["crash"] if is_crash else []
+        return "saves/" + "_".join([*prefix, *names, str(id)]) + ".json"
 
     @staticmethod
-    def _to_dto(save: Save, data: str | None = None) -> SaveDTOOut:
+    def _to_dto(save: Save, players: list[str], data: str | None = None) -> SaveDTOOut:
         """Builds the public representation of a SQL save.
 
         Args:
             save (Save): Persisted save, with its identifier.
+            players (list[str]): Usernames of the save players, in player order.
             data (str | None): File content, or ``None`` when it is not read.
 
         Returns:
@@ -113,7 +117,10 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             name=save.name,
             id_player_1=save.id_player_1,
             id_player_2=save.id_player_2,
+            players=players,
             saved_at=save.saved_at,
+            is_crash=save.is_crash,
+            id_base_save=save.id_base_save,
             data=data,
         )
 
@@ -155,7 +162,7 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         if file is None:
             raise FileNotFoundError(f"The entry {id} named {save.path} was found in the database but not in the file server")
 
-        return self._to_dto(save, file.data)
+        return self._to_dto(save, await self._player_names(save.id_player_1, save.id_player_2), file.data)
 
     
     async def getAll(self, filters: FilterOption) -> ResponcePage[SaveDTOOut]:
@@ -172,15 +179,27 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             RuntimeError: If a returned row has a null identifier.
         """
         saves = await self._saveRepository.getAll(filters)
+        # One lookup per player of the page, not per save: the same players come back often.
+        usernames: dict[int, str] = {}
+        for player_id in {p for save in saves.data for p in (save.id_player_1, save.id_player_2) if p is not None}:
+            player = await self._userRepository.get(player_id)
+            if player is not None:
+                usernames[player_id] = player.username
 
         return ResponcePage[SaveDTOOut](
             page=saves.page,
             total_page=saves.total_page,
-            data=[self._to_dto(save) for save in saves.data],
+            data=[
+                self._to_dto(save, [usernames[p] for p in (save.id_player_1, save.id_player_2) if p in usernames])
+                for save in saves.data
+            ],
         )
 
     async def create(self, data: SaveDTOIn) -> SaveDTOOut:
         """Creates the SQL row, then its S3 file, and updates its path.
+
+        A game has one crash save at most: the crash save of a save that already
+        has one replaces it instead of making a second one.
 
         Args:
             data (SaveDTOIn): Name, associated players, and save content.
@@ -192,11 +211,18 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             ValueError: If a player does not exist.
             RuntimeError: If SQL or S3 does not return the expected identifier.
         """
+        if data.is_crash and data.id_base_save is not None:
+            crash = await self._saveRepository.get_crash_of(data.id_base_save)
+            if crash is not None and crash.id is not None:
+                return await self.update(crash.id, data)
+
         names = await self._player_names(data.id_player_1, data.id_player_2)
         save = Save(
             name=data.name,
             id_player_1=data.id_player_1,
             id_player_2=data.id_player_2,
+            is_crash=data.is_crash,
+            id_base_save=data.id_base_save,
             path=None
         )
 
@@ -205,12 +231,12 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
                 raise RuntimeError(f"The id of the save {save.name} is None")
         
         file = await self._fileRepositry.create(FileEntity(
-            path=self._build_path(names, save.id),
+            path=self._build_path(names, save.id, data.is_crash),
             data=data.data
         ))
 
         save.path = file.path
-        return self._to_dto(await self._saveRepository.update(save.id, save))
+        return self._to_dto(await self._saveRepository.update(save.id, save), names)
         
 
 
@@ -237,16 +263,15 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         if save.path is None:
             raise RuntimeError(f"Save {id} have no path")
         
-        path = self._build_path(
-            await self._player_names(data.id_player_1, data.id_player_2), id
-        )
+        names = await self._player_names(data.id_player_1, data.id_player_2)
+        path = self._build_path(names, id, data.is_crash)
         if path == save.path:
             await self._fileRepositry.update(save.path, FileEntity(
                 path=save.path,
                 data=data.data
             ))
         else:
-            # Players changed: the file name must follow them.
+            # Players or kind (crash or not) changed: the file name must follow them.
             file = await self._fileRepositry.create(FileEntity(
                 path=path,
                 data=data.data
@@ -257,8 +282,10 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         save.name = data.name
         save.id_player_1 = data.id_player_1
         save.id_player_2 = data.id_player_2
+        save.is_crash = data.is_crash
+        save.id_base_save = data.id_base_save
         save.saved_at = datetime.now(UTC)
-        return self._to_dto(await self._saveRepository.update(id, save))
+        return self._to_dto(await self._saveRepository.update(id, save), names)
         
     
     async def delete(self, id: int) -> bool:

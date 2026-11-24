@@ -22,7 +22,7 @@ class LibGameManagerService(IGameManagerService):
     Methods:
         new_game(cls, map_path: str, players: list[AbcPlayer], game_id: str) -> LibGameManagerService:
             Start a new game.
-        from_save(cls, save_json: str, game_id: str, save_id: int) -> LibGameManagerService:
+        from_save(cls, save_json: str, game_id: str, save_id: int | None, crash_id: int | None) -> LibGameManagerService:
             Open a saved game.
         next(self) -> None:
             Advance the game state to the next turn.
@@ -67,14 +67,18 @@ class LibGameManagerService(IGameManagerService):
         return cls(GameManager.new_game(map_path, players), game_id)
 
     @classmethod
-    def from_save(cls, save_json: str, game_id: str, save_id: int) -> "LibGameManagerService":
+    def from_save(
+        cls, save_json: str, game_id: str, save_id: int | None, crash_id: int | None = None
+    ) -> "LibGameManagerService":
         """
         Open a saved game: give its JSON to the library.
 
         Args:
             save_json (str): The JSON of the saved game.
             game_id (str): The identifier of the game, the name of the save.
-            save_id (int): The save in the API, replaced when the game is saved again.
+            save_id (int | None): The save in the API, replaced when the game is saved again
+                (None for the crash copy of a game never saved).
+            crash_id (int | None): The crash copy the game was loaded from, which its autosave goes on writing.
 
         Returns:
             LibGameManagerService: The saved game, ready to be played again.
@@ -83,7 +87,9 @@ class LibGameManagerService(IGameManagerService):
             ValueError: If the text is not valid JSON.
             TypeError: If the JSON is not a valid saved game.
         """
-        return cls(GameManager.from_save(save_json), game_id, save_id)
+        game = cls(GameManager.from_save(save_json), game_id, save_id)
+        game.crash_id = crash_id
+        return game
 
     def next(self) -> None:
         """Advance the game state to the next turn."""

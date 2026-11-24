@@ -128,12 +128,9 @@ class LobbyManager:
         Retrieve playable character class names dynamically registered in `ocd_lib`.
 
         Returns:
-            list[str]: Available class identifiers excluding the abstract `PlayerBase`.
+            list[str]: Available class identifiers, `PlayerBase` included (it is playable, like in solo).
         """
-        return [
-            cls_name for cls_name in PlayerFactory.available_types()
-            if cls_name != "PlayerBase"
-        ]
+        return PlayerFactory.available_types()
 
     # ---------------------------------------------------------
     # 1. CONNEXION & PRÉSENCE

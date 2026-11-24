@@ -65,7 +65,7 @@ def test_decode_token_rejects_other_secret(manager: AuthManager) -> None:
 def test_decode_token_rejects_expired_token(
     manager: AuthManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(AuthManager, "_TOKEN_LIFETIME", timedelta(seconds=-1))
+    monkeypatch.setattr(AuthManager, "ACCESS_TOKEN_LIFETIME", timedelta(seconds=-1))
     token = manager.create_acces_token("42")
 
     with pytest.raises(ValueError):
@@ -84,3 +84,24 @@ def test_decode_token_rejects_token_without_subject(manager: AuthManager) -> Non
 def test_decode_token_rejects_garbage(manager: AuthManager) -> None:
     with pytest.raises(ValueError):
         manager.decode_token("not-a-token")
+
+
+def test_refresh_tokens_are_random_and_long() -> None:
+    first, second = AuthManager.create_refresh_token(), AuthManager.create_refresh_token()
+
+    assert first != second
+    assert len(first) >= 40
+
+
+def test_a_refresh_token_is_stored_as_a_stable_hash() -> None:
+    token = AuthManager.create_refresh_token()
+
+    hashed = AuthManager.hash_refresh_token(token)
+
+    assert hashed == AuthManager.hash_refresh_token(token)
+    assert token not in hashed
+    assert len(hashed) == 64
+
+
+def test_the_access_token_is_shorter_than_the_refresh_token() -> None:
+    assert AuthManager.ACCESS_TOKEN_LIFETIME < AuthManager.REFRESH_TOKEN_LIFETIME

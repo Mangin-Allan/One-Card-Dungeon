@@ -8,12 +8,14 @@ from typing import Any, Protocol, cast
 
 import jwt
 from ocd_api_websocket.realtime.ActionFactory import ActionFactory
+from ocd_api_websocket.realtime.GameRoom import GameRoom
 from ocd_api_websocket.realtime.lobby_manager import EmitFn, LobbyManager
 from ocd_api_websocket.realtime.RoomManager import RoomManager
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 from socketio.async_server import AsyncServer
@@ -86,6 +88,25 @@ def _verify_jwt_token(token: str) -> str | None:
     except jwt.InvalidTokenError:
         return None
 
+
+async def _send_turn_save(room: GameRoom) -> None:
+    """
+    Between two turns, send the game to player 1 (`TURN_STARTED`).
+
+    Player 1 keeps it as the crash copy of the game (autosave), left if a player crashes. It is
+    sent once the monsters have played (`StateMonster`, the game waits for Roll Dice) and before
+    the dice are rolled (`StateRollDice`, for a game which starts or is loaded): a saved game
+    starts again before the dice. Nothing is sent once every player is dead.
+    """
+    gm = room.game_manager
+    if not isinstance(gm.state, (StateMonster, StateRollDice)) or gm.state is room.turn_state:
+        return
+    if not any(player.hp > 0 for player in gm.board.players):
+        return
+    room.turn_state = gm.state
+    await room.send_to_player(0, {"type": "TURN_STARTED", "save_data": json.loads(gm.serialise())})
+
+
 def register_sio_handlers(app_state: Any) -> None:
     lobby_manager: LobbyManager = app_state.lobby_manager
     room_manager: RoomManager = app_state.room_manager
@@ -154,6 +175,9 @@ def register_sio_handlers(app_state: Any) -> None:
                     "player_pseudos": room.player_pseudos,
                     "state": full_snapshot,
                 })
+                if player_index == 0:
+                    room.turn_state = None
+                    await _send_turn_save(room)
             return True
 
         return False
@@ -171,7 +195,10 @@ def register_sio_handlers(app_state: Any) -> None:
             player_index = int(session["player_index"])
             room = room_manager.get_room(room_id)
             if room and room.sids.get(player_index) == sid:
+                # Un joueur qui quitte termine la partie pour tout le monde : l'autre est renvoyé au menu.
                 room.sids.pop(player_index, None)
+                room_manager.remove_room(room_id)
+                await room.broadcast({"type": "GAME_ENDED", "pseudo": room.player_pseudos[player_index]})
 
     async def on_client_message(sid: str, data: dict[str, Any]) -> None:
         session = await sio.get_session(sid)
@@ -306,13 +333,18 @@ async def _handle_game_message(
 
     async with room.lock:
         try:
-            # 1. Sauvegarde
+            # 1. Sauvegarde : seul le joueur 1 (le chef, qui a lancé la partie) sauvegarde,
+            # au même format qu'en solo ; l'API connaît déjà les joueurs de la sauvegarde.
             if action_type == "SAVE_GAME":
-                save_dict = json.loads(gm.serialise())
-                save_dict["player_pseudos"] = room.player_pseudos
+                if player_index != 0:
+                    await emit_to_sid(sid, {
+                        "type": "ERROR",
+                        "message": "Seul le joueur 1 peut sauvegarder la partie.",
+                    })
+                    return
                 await emit_to_sid(sid, {
                     "type": "GAME_SAVED",
-                    "save_data": save_dict,
+                    "save_data": json.loads(gm.serialise()),
                 })
                 return
 
@@ -396,6 +428,7 @@ async def _handle_game_message(
             # 6. Diffusion du delta aux joueurs
             delta_payload = room.serializer.compute_delta(gm, room)
             await room.broadcast(delta_payload)
+            await _send_turn_save(room)
 
         except (IActionError, ArgumentError, RuntimeError) as e:
             await room.send_to_player(player_index, {

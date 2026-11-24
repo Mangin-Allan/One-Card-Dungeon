@@ -58,6 +58,9 @@ class LoginViewModel:
         self.pseudo = ""
         self.password = ""
         self.message = ""
+        if self.auth.session.expired:
+            self.auth.session.expired = False
+            self.message = "SESSION EXPIRED, LOG IN AGAIN"
 
     @property
     def password_display(self) -> str:

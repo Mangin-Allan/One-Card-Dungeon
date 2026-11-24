@@ -206,13 +206,36 @@ variables d'environnement et un client peut etre injecte dans les tests avec
 
 Les joueurs sont stockes dans la table `player` (`id`, `username` unique,
 `pwd_hash`). Le mot de passe est hashe en Argon2 (bibliotheque `pwdlib`)
-par `AuthManager`, qui signe aussi les tokens JWT (HS256, valables 24 h, avec
-l'id du joueur dans `sub`).
+par `AuthManager`, qui gere aussi les tokens.
+
+Une connexion donne deux tokens :
+
+- un **access token** : JWT signe (HS256) avec l'id du joueur dans `sub`,
+  valable 15 min (`AuthManager.ACCESS_TOKEN_LIFETIME`). Il s'envoie avec chaque
+  requete, dans l'en-tete `Authorization: Bearer <access_token>` ;
+- un **refresh token** : valeur aleatoire valable 24 h
+  (`REFRESH_TOKEN_LIFETIME`), qui ne sert qu'a `/auth/refresh` et
+  `/auth/logout`. Seul son hash SHA-256 est stocke, dans la table
+  `refreshtoken` (`id_player`, `token_hash`, `expires_at`).
+
+Quand l'API repond `401` parce que l'access token a expire, le client appelle
+`/auth/refresh` avec son refresh token, recoit de nouveaux tokens et renvoie sa
+requete : la session dure tant qu'on joue. Chaque refresh token ne sert qu'une
+fois (rotation) : il est supprime et remplace par un nouveau, donc une copie volee
+cesse de marcher des que le joueur renouvelle ses tokens. Si le refresh token est
+refuse (inconnu, deja utilise ou expire), c'est un vrai `401` : le jeu renvoie a
+l'ecran de connexion avec « SESSION EXPIRED ».
+
+Supprimer la ligne d'un refresh token termine la session (`/auth/logout`, appele
+par le jeu a sa fermeture) ; l'access token reste valable jusqu'a son
+expiration, 15 min au plus.
 
 | Methode | Route | Description |
 |---|---|---|
 | `POST` | `/auth/register` | Cree un joueur, renvoie `{id, username}` (`409` si le pseudo est pris) |
-| `POST` | `/auth/token` | Renvoie `{access_token, token_type}` (`401` si identifiants faux) |
+| `POST` | `/auth/token` | Renvoie `{access_token, refresh_token, expires_in, token_type}` (`401` si identifiants faux) |
+| `POST` | `/auth/refresh` | Corps `{refresh_token}` : renvoie de nouveaux tokens (`401` si refresh token refuse) |
+| `POST` | `/auth/logout` | Corps `{refresh_token}` : termine la session (`204`) |
 
 ```bash
 curl -X POST "http://localhost:3000/auth/register" \
@@ -222,9 +245,11 @@ curl -X POST "http://localhost:3000/auth/register" \
 curl -X POST "http://localhost:3000/auth/token" \
   -H "Content-Type: application/json" \
   -d '{"username": "alice", "password": "secret"}'
-```
 
-Le token s'envoie ensuite dans l'en-tete `Authorization: Bearer <token>`.
+curl -X POST "http://localhost:3000/auth/refresh" \
+  -H "Content-Type: application/json" \
+  -d '{"refresh_token": "<refresh_token>"}'
+```
 
 ## Ressources HTTP
 
@@ -261,6 +286,23 @@ Il n'est pas interprete par le serveur. Il est stocke dans le bucket sous
 second joueur; le caractere `_` est donc interdit dans les pseudos),
 et ce chemin est enregistre dans la colonne `path`. Si les joueurs changent lors
 d'un `PUT`, le fichier est renomme. Un joueur inexistant produit une `400`.
+
+### Sauvegardes de crash (autosave)
+
+Le jeu tient a jour une copie de chaque partie, a chaque debut de tour, pour ne
+pas la perdre si le jeu crashe : c'est une sauvegarde avec `"is_crash": true`,
+stockee sous `saves/crash_<pseudoJ1>_<pseudoJ2>_<id>.json`. `id_base_save` est
+la sauvegarde d'ou vient la partie (`null` pour une partie jamais sauvegardee) ;
+elle doit appartenir au joueur (sinon `404`), et le lien est efface si elle est
+supprimee. Une partie n'a qu'une copie : un `POST` de crash pour une sauvegarde
+qui en a deja une remplace celle-ci.
+
+Le jeu supprime la copie quand on fait « Save and exit » (la partie va dans sa
+sauvegarde), « Exit » sans sauvegarder ou a la fin de la partie. Apres un crash,
+elle reste, marquee `CRASH` dans Load Game ; la charger reprend la partie au
+dernier debut de tour. En multijoueur, c'est le joueur 1 qui l'ecrit : le
+serveur de jeu lui envoie la partie a chaque debut de tour (`TURN_STARTED`), et
+la copie reste si l'un des deux joueurs crashe ou perd la connexion.
 
 ### Lire une sauvegarde
 

@@ -4,6 +4,7 @@ from typing import ClassVar
 
 from fastapi import APIRouter, HTTPException
 from ocd_api_rest.dtos.PlayerDTOOut import PlayerDTOOut
+from ocd_api_rest.dtos.RefreshDTOIn import RefreshDTOIn
 from ocd_api_rest.dtos.TokenDTOOut import TokenDTOOut
 from ocd_api_rest.dtos.UserAuthDTOIn import UserAuthDTOIn
 from ocd_api_rest.services.UserAuthService import UserAuthService
@@ -54,24 +55,57 @@ class UserAuthController:
     @router.post("/token")
     @staticmethod
     async def getToken(data: UserAuthDTOIn) -> TokenDTOOut:
-        """POST ``/auth/token`` exchanges credentials for an access token.
+        """POST ``/auth/token`` exchanges credentials for an access token and a refresh token.
 
         Args:
             data (UserAuthDTOIn): Username and password of the player.
 
         Returns:
-            TokenDTOOut: Bearer token whose subject is the player id.
+            TokenDTOOut: Short access token (Bearer) and long refresh token.
 
         Raises:
             HTTPException: 401 if the credentials are wrong.
         """
-        token = await UserAuthController._get_service().getToken(
-            data.username, data.password
-        )
-        if token is None:
+        tokens = await UserAuthController._get_service().getToken(data.username, data.password)
+        if tokens is None:
             raise HTTPException(
                 status_code=401,
                 detail="Incorrect username or password",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        return TokenDTOOut(access_token=token)
+        return tokens
+
+    @router.post("/refresh")
+    @staticmethod
+    async def refresh(data: RefreshDTOIn) -> TokenDTOOut:
+        """POST ``/auth/refresh`` exchanges a refresh token for new tokens.
+
+        Called by the client when its access token has expired. The refresh token sent is
+        used once: a new one is given with the new access token.
+
+        Args:
+            data (RefreshDTOIn): Refresh token of the session.
+
+        Returns:
+            TokenDTOOut: New access token and new refresh token.
+
+        Raises:
+            HTTPException: 401 if the refresh token is unknown, already used, or expired:
+                the player has to log in again.
+        """
+        tokens = await UserAuthController._get_service().refresh(data.refresh_token)
+        if tokens is None:
+            raise HTTPException(
+                status_code=401, detail="Session expired", headers={"WWW-Authenticate": "Bearer"}
+            )
+        return tokens
+
+    @router.post("/logout", status_code=204)
+    @staticmethod
+    async def logout(data: RefreshDTOIn) -> None:
+        """POST ``/auth/logout`` ends the session of a refresh token.
+
+        Args:
+            data (RefreshDTOIn): Refresh token of the session to end.
+        """
+        await UserAuthController._get_service().logout(data.refresh_token)

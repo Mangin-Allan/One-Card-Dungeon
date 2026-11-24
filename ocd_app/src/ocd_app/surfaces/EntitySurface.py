@@ -34,9 +34,9 @@ class EntitySurface(Surface):
 
         super().__init__(image.get_size(), image.get_flags())
         self._entity = entity
-        self._entity.add_change_listener(self.redraw)
-        self._draw(image)
         self.liste = liste
+        self._draw(image)
+        self._entity.add_change_listener(self.redraw)
 
     @property
     def entity(self) -> AbcEntity:

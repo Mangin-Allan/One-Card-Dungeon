@@ -339,17 +339,14 @@ class HomeView(AbcView):
         if dirty:
             self.refresh_rects(dirty)
 
-        # 4. Téléporte l'invité sur l'écran de configuration dès que le chef ouvre New Game / Load Game
-        if party.get("in_setup") and party.get("leader") != me:
-            mode = party.get("launch_mode")
-            if mode == "newGame":
-                from ocd_app.views.NewGameView import NewGameView
-                self.navigation_manager.goto(lambda screen, mgr: NewGameView(screen, mgr, player_count=2))
-                return
-            elif mode == "load":
-                from ocd_app.views.LoadGameView import LoadGameView
-                self.navigation_manager.goto(LoadGameView)
-                return
+        # 4. Téléporte l'invité sur l'écran de configuration dès que le chef ouvre New Game ;
+        #    pour Load Game, l'invité reste au menu et rejoint la partie quand le chef l'a chargée.
+        if self.view_model.join_loaded_game():
+            return
+        if party.get("in_setup") and party.get("leader") != me and party.get("launch_mode") == "newGame":
+            from ocd_app.views.NewGameView import NewGameView
+            self.navigation_manager.goto(lambda screen, mgr: NewGameView(screen, mgr, player_count=2))
+            return
 
 
 

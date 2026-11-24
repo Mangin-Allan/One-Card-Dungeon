@@ -135,3 +135,12 @@ def test_switching_mode_clears_the_message() -> None:
 
 def test_without_service_the_shared_one_is_used() -> None:
     assert LoginViewModel().auth is IAuthService.instance()
+
+
+def test_an_expired_session_is_told_once_on_the_login_screen() -> None:
+    auth = FakeAuthService()
+    auth.expire()
+
+    assert LoginViewModel(auth).message == "SESSION EXPIRED, LOG IN AGAIN"
+    assert auth.session.expired is False
+    assert LoginViewModel(auth).message == ""

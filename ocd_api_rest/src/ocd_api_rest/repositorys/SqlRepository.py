@@ -127,6 +127,8 @@ class SqlRepository(ABC, Generic[ModelT]):
             return None
         if isinstance(expression, FilterCondition):
             field = self._get_field(expression.field)
+            if expression.value is None:
+                return field.is_(None)
             return field == self._convert_filter_value(
                 expression.field, expression.value
             )

@@ -1,10 +1,13 @@
 import copy
 import json
+import queue
 import threading
 from collections.abc import Callable
 from typing import Any
 
+from ocd_app.services.Config import Config
 from ocd_app.services.WebSocketBridge import WebSocketBridge
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
@@ -42,16 +45,21 @@ class RemoteGameManagerService(IGameManagerService):
         room_id: str,
         player_index: int,
         initial_board: Board,
-        token: str = "",
-        # ws_base: str = "http://127.0.0.1:8000",
-        ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
+        ws_base: str = Config.GAME_SOCKET_URL,
+        auth: IAuthService | None = None,
     ) -> None:
         self._room_id = room_id
         self._player_index = player_index
-        self._token = token
         self._board = initial_board
         self._state: AbcState = StateRollDice(self._board)
         self._last_save_data: dict[str, Any] | None = None
+        # The game at the start of the current turn, sent by the server to player 1 (autosave).
+        self._turn_save: str | None = None
+        self._ended = False
+        self._left = False
+        # The states sent by the server, applied by the game loop (consume_dirty) and not by the
+        # network thread: the board is only changed while the views are not drawing it.
+        self._pending: queue.Queue[dict[str, Any]] = queue.Queue()
         self._save_event = threading.Event()
         self.dirty: bool = False
         self.synced: bool = False
@@ -59,6 +67,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._active_player_index: int = 0
         self._rolled_players: list[int] = []
         self._assigned_players: list[int] = []
+        # Set before the connection: the server sends the state as soon as it is connected.
         self._on_state_updated: Callable[[], None] | None = None
 
         self.bridge = WebSocketBridge(
@@ -67,9 +76,14 @@ class RemoteGameManagerService(IGameManagerService):
                 "channel": "game",
                 "room_id": room_id,
                 "player_index": player_index,
-                "token": token,
             },
+            # The current access token of the session, renewed if the server refuses it.
+            auth_service=IAuthService.instance() if auth is None else auth,
             on_message=self._on_server_message,
+            # Lost connection = game over: the server ends the game when a player is
+            # disconnected, so there is no point in reconnecting to it.
+            on_disconnect=self._on_connection_lost,
+            reconnection=False,
         )
         self.bridge.start()
 
@@ -94,6 +108,16 @@ class RemoteGameManagerService(IGameManagerService):
         return self._assigned_players
 
     def consume_dirty(self) -> bool:
+        """Apply the states received from the server, then return True once if the game changed."""
+        while not self._pending.empty():
+            msg = self._pending.get_nowait()
+            if msg["type"] == "FULL_STATE":
+                self._apply_snapshot(msg["state"])
+            elif msg["type"] == "TURN_STARTED":
+                self._turn_save = json.dumps(msg["save_data"])
+                self.dirty = True
+            else:
+                self._apply_delta(msg["changes"])
         if self.dirty:
             self.dirty = False
             return True
@@ -111,15 +135,26 @@ class RemoteGameManagerService(IGameManagerService):
     def _on_server_message(self, msg: dict[str, Any]) -> None:
         msg_type = msg.get("type")
 
-        if msg_type == "FULL_STATE":
-            self._apply_snapshot(msg["state"])
-
-        elif msg_type == "STATE_DELTA":
-            self._apply_delta(msg["changes"])
+        if msg_type in ("FULL_STATE", "STATE_DELTA", "TURN_STARTED"):
+            self._pending.put(msg)
+            if msg_type == "FULL_STATE":
+                self.synced = True  # the game screen can be shown: consume_dirty applies the state
+            self._notify_state_updated()
 
         elif msg_type == "GAME_SAVED":
             self._last_save_data = msg["save_data"]
             self._save_event.set()
+
+        elif msg_type == "GAME_ENDED":
+            self._ended = True
+            self._notify_state_updated()
+
+    def _on_connection_lost(self) -> None:
+        """The connection to the game server is lost (network cut, server stopped): the game is over."""
+        if self._left:
+            return
+        self._ended = True
+        self._notify_state_updated()
 
     def _sync_board_level(self, level: int) -> None:
         if self._board.current_map_index == level and self._board.current_map is not None:
@@ -133,8 +168,6 @@ class RemoteGameManagerService(IGameManagerService):
         self._state = state_cls(self._board)
         self._apply_delta(state_data)
         self.dirty = True
-        self.synced = True
-        self._notify_state_updated()
 
     def _apply_delta(self, changes: dict[str, Any]) -> None:
         if "level" in changes:
@@ -187,7 +220,6 @@ class RemoteGameManagerService(IGameManagerService):
                 if hasattr(monster, k):
                     setattr(monster, k, v)
 
-        self._notify_state_updated()
 
     # --- Implémentation de IGameManagerService ---
     def next(self) -> None:
@@ -246,3 +278,16 @@ class RemoteGameManagerService(IGameManagerService):
 
     def game_id(self) -> str:
         return self._room_id
+
+    def turn_save(self) -> str | None:
+        """The game at the start of the current turn, as the server sent it (player 1 only)."""
+        return self._turn_save
+
+    @property
+    def has_ended(self) -> bool:
+        return self._ended
+
+    def leave(self) -> None:
+        """Close the connection: the game server ends the game for the other player."""
+        self._left = True
+        self.bridge.close()

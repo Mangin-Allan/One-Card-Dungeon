@@ -1,9 +1,11 @@
+from collections.abc import Callable
 from unittest.mock import Mock
 
 import ocd_app.views.EndGameView as end_game_module
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from fakes.FakeSaveService import FakeSaveService
+from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
@@ -241,9 +243,9 @@ def test_buttons_return_false_when_next_does_not_change_the_state() -> None:
 
 @pytest.mark.parametrize(
     ("state_type", "expected"),
-    [(StateRollDice, True), (StateAssignDice, False), (StatePlayer, False), (StateMonster, False)],
+    [(StateRollDice, True), (StateAssignDice, False), (StatePlayer, False), (StateMonster, True)],
 )
-def test_game_can_be_saved_only_before_rolling_dice(state_type, expected) -> None:
+def test_game_can_be_saved_only_between_two_turns(state_type, expected) -> None:
     gm = build_game_manager()
     gm.set_state(state_type)
     vm = GameViewModel(gm)
@@ -275,6 +277,14 @@ def test_saving_the_same_game_again_replaces_its_save(save_service: FakeSaveServ
     assert list(save_service.saves) == [first]
 
 
+def test_a_dead_player_can_not_save_the_game() -> None:
+    gm = build_game_manager()
+    gm.set_state(StateMonster)
+    gm.map.players[0].hp = 0
+
+    assert GameViewModel(gm).can_save is False
+
+
 def test_save_game_is_refused_once_the_dice_are_rolled(save_service: FakeSaveService) -> None:
     gm = build_game_manager()
     gm.set_state(StatePlayer)
@@ -292,6 +302,257 @@ def test_a_failed_save_keeps_the_game_unsaved(save_service: FakeSaveService) -> 
 
     assert vm.save_game() is False
     assert gm.save_id is None
+
+
+# --- Autosave: the crash copy of the game ---------------------------------
+
+
+def crash_copies(save_service: FakeSaveService) -> list[str]:
+    """The JSON of the crash copies kept."""
+    return [save_service.saves[save.id][1] for save in save_service.crash_copies]
+
+
+def next_turn(gm: FakeGameManagerService) -> None:
+    """End the turn of the monster in the fake game: a new turn starts."""
+
+    def start_turn() -> None:
+        gm.turn += 1
+        gm.set_state(StateRollDice)
+
+    gm.set_state(StateMonster)
+    gm.on_next = start_turn
+
+
+def test_a_game_has_a_crash_copy_from_its_first_turn(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+
+    GameViewModel(gm)
+
+    assert crash_copies(save_service) == [gm.serialise()]
+    assert gm.crash_id == save_service.crash_copies[0].id
+
+
+def test_each_new_turn_replaces_the_crash_copy(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+    next_turn(gm)
+
+    # In solo, the monsters have played: rolling the dice starts the new turn.
+    vm.roll_dice()
+
+    assert len(save_service.crash_copies) == 1
+    assert '"turn": 1' in crash_copies(save_service)[0]
+
+
+def test_the_crash_copy_is_written_as_soon_as_the_monsters_have_played(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+
+    def monsters_play() -> None:
+        gm.turn += 1  # the monster killed by the player, the monsters moved...
+        gm.set_state(StateMonster)
+
+    gm.on_next = monsters_play
+
+    assert vm.end_turn() is True
+
+    assert '"turn": 1' in crash_copies(save_service)[0]
+
+
+def test_no_crash_copy_once_the_player_is_dead(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    gm.set_state(StateMonster)
+    gm.map.players[0].hp = 0
+
+    GameViewModel(gm)
+
+    assert save_service.crash_copies == []
+
+
+def test_the_crash_copy_is_written_before_the_dice_are_rolled(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+    next_turn(gm)
+    actions_done: list[int] = []
+    save_service.on_save_crash = lambda: actions_done.append(len(gm.executed))
+
+    vm.roll_dice()
+
+    assert actions_done == [0]
+    assert len(gm.executed) == 1
+
+
+def test_the_crash_copy_is_the_game_before_the_dice(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+
+    GameViewModel(gm)
+
+    assert save_service.crash_copies == []
+
+
+def test_coming_back_to_the_same_turn_does_not_write_the_copy_again(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    GameViewModel(gm)
+    written = save_service.crash_copies[0].saved_at
+
+    GameViewModel(gm)  # back from the pause menu
+
+    assert save_service.crash_copies[0].saved_at == written
+
+
+def test_save_and_exit_keeps_the_save_only(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+
+    assert vm.save_game() is True
+
+    assert save_service.crash_copies == []
+    assert gm.save_id is not None
+    assert list(save_service.saves) == [gm.save_id]
+
+
+def test_a_game_loaded_from_its_crash_copy_replaces_its_save_once_saved(save_service: FakeSaveService) -> None:
+    base = save_service.add("game_test", "turn 1")
+    crash_id = save_service.save_crash(None, base.id, "game_test", "turn 4")
+    gm = build_game_manager()
+    gm.save_id, gm.crash_id = base.id, crash_id
+    vm = GameViewModel(gm)
+    # The turns go on in the same crash copy.
+    assert [save.id for save in save_service.crash_copies] == [crash_id]
+
+    vm.save_game()
+
+    assert list(save_service.saves) == [base.id]
+    assert save_service.saves[base.id][1] == gm.serialise()
+
+
+def test_a_failed_save_keeps_the_crash_copy(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm)
+    save_service.fail = True
+
+    assert vm.save_game() is False
+
+    assert len(save_service.crash_copies) == 1
+
+
+def test_exit_without_saving_deletes_the_crash_copy_and_keeps_the_save(save_service: FakeSaveService) -> None:
+    base = save_service.add("game_test", "turn 1")
+    gm = build_game_manager()
+    gm.save_id = base.id
+    vm = GameViewModel(gm)
+
+    vm.quit_game()
+
+    assert list(save_service.saves) == [base.id]
+    assert save_service.saves[base.id][1] == "turn 1"
+    assert gm.left
+
+
+def test_a_game_cut_by_the_partner_keeps_its_crash_copy(save_service: FakeSaveService) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm, navigation_manager=Mock())
+    gm.ended = True
+
+    assert vm.leave_if_ended() is True
+
+    assert crash_copies(save_service) == [gm.serialise()]
+    assert gm.left
+    next_turn(gm)
+    vm.end_turn_monster()
+    assert '"turn": 0' in crash_copies(save_service)[0]
+
+
+@pytest.mark.parametrize("end", ["open_victory", "open_game_over"])
+def test_the_end_of_the_game_deletes_the_crash_copy(save_service: FakeSaveService, end: str) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm, navigation_manager=Mock())
+
+    getattr(vm, end)()
+
+    assert save_service.crash_copies == []
+
+
+def test_the_crash_copy_is_written_in_the_background(save_service: FakeSaveService) -> None:
+    jobs: list[Callable[[], None]] = []
+    gm = build_game_manager()
+    gm.auto_save = AutoSave(gm, save_service, run_in_background=jobs.append)
+
+    GameViewModel(gm)
+
+    assert save_service.crash_copies == []
+    jobs[0]()
+    assert len(save_service.crash_copies) == 1
+
+
+def test_a_copy_written_after_exit_is_not_kept(save_service: FakeSaveService) -> None:
+    jobs: list[Callable[[], None]] = []
+    gm = build_game_manager()
+    gm.auto_save = AutoSave(gm, save_service, run_in_background=jobs.append)
+    vm = GameViewModel(gm)
+
+    vm.quit_game()
+    jobs[0]()
+
+    assert save_service.crash_copies == []
+
+
+def build_player_2_game_manager() -> FakeGameManagerService:
+    """A multiplayer game seen by player 2."""
+    current_map = build_sample_map()
+    current_map.players.append(PlayerFactory.create_default("PlayerBase"))
+    gm = build_game_manager(current_map)
+    gm.index = 1
+    return gm
+
+
+def test_player_2_has_no_settings_and_does_not_save_a_multiplayer_game(save_service: FakeSaveService) -> None:
+    gm = build_player_2_game_manager()
+    vm = GameViewModel(gm)
+
+    assert vm.shows_settings is False
+    assert vm.can_save is False
+    assert vm.save_game() is False
+    assert save_service.saves == {}
+    assert gm.serialise_calls == 0
+
+
+def test_player_2_keeps_no_crash_copy(save_service: FakeSaveService) -> None:
+    gm = build_player_2_game_manager()
+
+    GameViewModel(gm)
+
+    assert gm.auto_save is None
+    assert save_service.saves == {}
+
+
+def test_player_2_can_not_open_the_pause_menu() -> None:
+    navigation = Mock()
+
+    GameViewModel(build_player_2_game_manager(), navigation_manager=navigation).open_pause_menu(Mock())
+
+    navigation.goto.assert_not_called()
+
+
+def test_player_1_has_the_settings() -> None:
+    assert GameViewModel(build_game_manager()).shows_settings is True
+
+
+def test_a_game_left_by_the_other_player_goes_back_to_the_main_menu() -> None:
+    from ocd_app.views.HomeView import HomeView
+
+    gm = build_game_manager()
+    navigation = Mock()
+    vm = GameViewModel(gm, navigation_manager=navigation)
+    assert vm.leave_if_ended() is False
+
+    gm.ended = True
+
+    assert vm.leave_if_ended() is True
+    assert gm.left is True
+    navigation.goto.assert_called_once_with(HomeView)
 
 
 # --- sounds ---------------------------------------------------------------------

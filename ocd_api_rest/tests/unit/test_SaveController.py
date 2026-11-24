@@ -141,6 +141,44 @@ def test_update_forces_id_player_1_to_the_player_of_the_token(
     service.get.assert_not_called()
 
 
+def test_crash_save_keeps_a_base_save_of_the_player(
+    service: MagicMock, save_output: SaveDTOOut
+) -> None:
+    service.players_of = AsyncMock(return_value=(ME, 2))
+    service.create = AsyncMock(return_value=save_output)
+    crash = SaveDTOIn(name="Boss", id_player_2=2, data="x", is_crash=True, id_base_save=7)
+
+    run(SaveController.create(crash, ME))
+
+    service.players_of.assert_awaited_once_with(7)
+    sent: SaveDTOIn = service.create.await_args.args[0]
+    assert sent.is_crash
+    assert sent.id_base_save == 7
+
+
+def test_crash_save_of_the_save_of_other_players_returns_not_found(service: MagicMock) -> None:
+    service.players_of = AsyncMock(return_value=(5, 6))
+    service.create = AsyncMock()
+    crash = SaveDTOIn(name="Boss", data="x", is_crash=True, id_base_save=7)
+
+    with pytest.raises(HTTPException) as error:
+        run(SaveController.create(crash, ME))
+
+    assert error.value.status_code == 404
+    service.create.assert_not_called()
+
+
+def test_a_normal_save_has_no_base_save(service: MagicMock, save_output: SaveDTOOut) -> None:
+    service.players_of = AsyncMock()
+    service.create = AsyncMock(return_value=save_output)
+
+    run(SaveController.create(SaveDTOIn(name="Boss", data="x", id_base_save=7), ME))
+
+    service.players_of.assert_not_called()
+    sent: SaveDTOIn = service.create.await_args.args[0]
+    assert sent.id_base_save is None
+
+
 def test_delete_delegates_to_service(service: MagicMock) -> None:
     service.players_of = AsyncMock(return_value=(5, ME))
     service.delete = AsyncMock(return_value=True)

@@ -109,6 +109,15 @@ def test_build_condition_builds_equality_expression(
     assert "samplerecord.name" in str(condition)
 
 
+def test_build_condition_matches_an_empty_field_with_none(
+    repository: SampleRepository,
+) -> None:
+    condition = repository._build_condition(FilterCondition(field="name", value=None))
+
+    assert condition is not None
+    assert str(condition) == "samplerecord.name IS NULL"
+
+
 def test_build_condition_builds_nested_and_expression(
     repository: SampleRepository,
 ) -> None:

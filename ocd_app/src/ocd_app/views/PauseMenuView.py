@@ -87,11 +87,15 @@ class PauseMenuView(AbcView):
         Args:
             event (pygame.event.Event): The event to handle.
         """
+        if self.view_model.leave_if_ended():
+            return
         if event.type == pygame.MOUSEMOTION:
             self.refresh_rects([button.rect for button in self.buttons if button.update_hover(event.pos)])
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for button in self.buttons:
                 if button.click(event.pos):
+                    if self.navigation_manager.current_view is self:
+                        self.refresh()  # the game was not saved: show why
                     break
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             self.view_model.resume()
@@ -108,5 +112,10 @@ class PauseMenuView(AbcView):
         pygame.draw.rect(self.screen, self.theme.GRIS_BORD, self.panel, 2)
         pygame.draw.rect(self.screen, self.theme.CUIVRE, (self.panel.left + 32, self.panel.top, self.panel.width - 64, 2))
         self.screen.blit(self.title, self.title_rect)
+        if self.view_model.message:
+            message = self.theme.get_font(self.theme.GRID * 2).render(
+                self.view_model.message, False, self.theme.ROUGE_HORREUR_CLAIR
+            )
+            self.screen.blit(message, message.get_rect(center=(self.panel.centerx, self.title_rect.bottom + 18)))
         for button in self.buttons:
             button.draw(self.screen)

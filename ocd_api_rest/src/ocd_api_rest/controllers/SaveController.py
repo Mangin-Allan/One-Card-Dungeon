@@ -22,6 +22,10 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
     the others answer 404, as if they didn't exist. On a write, ``id_player_1`` is
     always the player of the token.
 
+    A crash save (``is_crash``) is the copy of a game kept up to date by the autosave of
+    the game, which is left when the game crashes; its ``id_base_save`` is the save the
+    game was loaded from, and must be one of the player's saves.
+
     Attributes:
         router (ClassVar[APIRouter]): FastAPI router containing all save routes.
         _service (ClassVar[SaveService | None]): Shared service instance; created
@@ -73,6 +77,29 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         """
         if players is None or player_id not in players:
             raise HTTPException(status_code=404, detail="Save not found")
+
+    @staticmethod
+    async def _checked_input(data: SaveDTOIn, player_id: int) -> SaveDTOIn:
+        """Makes the player of the token player 1, and checks the base save of a crash save.
+
+        Only a crash save has a base save, and it must be one of the player's saves.
+
+        Args:
+            data (SaveDTOIn): Save received from the client.
+            player_id (int): Identifier of the authenticated player.
+
+        Returns:
+            SaveDTOIn: The save to write, with ``id_player_1`` set to the player.
+
+        Raises:
+            HTTPException: With status 404 if the base save is absent or not theirs.
+        """
+        base = data.id_base_save if data.is_crash else None
+        if base is not None:
+            SaveController._require_owned(
+                await SaveController._get_service().players_of(base), player_id
+            )
+        return data.model_copy(update={"id_player_1": player_id, "id_base_save": base})
 
     @router.get("/{id}")
     @staticmethod
@@ -169,10 +196,9 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
                 or 500 for another internal error.
         """
         try:
+            checked = await SaveController._checked_input(data, player_id)
             return SaveController._require_result(
-                await SaveController._get_service().create(
-                    data.model_copy(update={"id_player_1": player_id})
-                )
+                await SaveController._get_service().create(checked)
             )
         except HTTPException:
             raise
@@ -204,9 +230,8 @@ class SaveController(AbcController[SaveDTOIn,SaveDTOOut]):
         try:
             service = SaveController._get_service()
             SaveController._require_owned(await service.players_of(id), player_id)
-            return SaveController._require_result(
-                await service.update(id, data.model_copy(update={"id_player_1": player_id}))
-            )
+            checked = await SaveController._checked_input(data, player_id)
+            return SaveController._require_result(await service.update(id, checked))
         except HTTPException:
             raise
         except ValueError as error:

@@ -130,6 +130,9 @@ def test_create_propagates_refresh_error_after_commit(
         ("id_player_2", "0", 0),
         ("name", "Alpha", "Alpha"),
         ("path", "/tmp/save.json", "/tmp/save.json"),
+        ("id_base_save", "7", 7),
+        ("is_crash", "true", True),
+        ("is_crash", "false", False),
     ],
 )
 def test_convert_filter_value(
@@ -153,12 +156,31 @@ def test_convert_filter_value_rejects_non_integer_fields(
         repository._convert_filter_value(key, "not-an-integer")
 
 
+def test_convert_filter_value_rejects_non_boolean_is_crash(repository: SaveRepository) -> None:
+    with pytest.raises(ValueError, match="Invalid boolean value for Save field 'is_crash'"):
+        repository._convert_filter_value("is_crash", "yes")
+
+
+def test_get_crash_of_returns_the_crash_save_of_a_save(
+    repository: SaveRepository,
+    session: MagicMock,
+) -> None:
+    crash = Save(id=8, name="Boss", path="saves/crash_alice_8.json", is_crash=True, id_base_save=7)
+    session.exec.return_value.first.return_value = crash
+
+    assert run(repository.get_crash_of(7)) is crash
+
+    statement = str(session.exec.call_args.args[0])
+    assert "save.is_crash IS true" in statement
+    assert "save.id_base_save =" in statement
+
+
 def test_update_updates_found_save_and_persists_it(
     repository: SaveRepository,
     session: MagicMock,
 ) -> None:
     existing = Save(id=5, name="Old", path="/old", id_player_1=1, id_player_2=2)
-    incoming = Save(name="New", path="/new", id_player_1=3, id_player_2=None)
+    incoming = Save(name="New", path="/new", id_player_1=3, id_player_2=None, is_crash=True, id_base_save=4)
     repository.get = AsyncMock(return_value=existing)
 
     result = run(repository.update(5, incoming))
@@ -168,6 +190,8 @@ def test_update_updates_found_save_and_persists_it(
     assert existing.path == "/new"
     assert existing.id_player_1 == 3
     assert existing.id_player_2 is None
+    assert existing.is_crash
+    assert existing.id_base_save == 4
     repository.get.assert_called_once_with(5)
     session.commit.assert_called_once_with()
     session.refresh.assert_called_once_with(existing)
