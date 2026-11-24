@@ -5,8 +5,8 @@ from __future__ import annotations
 from enum import Enum
 
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.Session import Session
+from ocd_app.shared.IAuthService import IAuthService
 
 
 class HomeAction(Enum):
@@ -98,7 +98,7 @@ class HomeViewModel:
         """True si le joueur est dans un groupe mais n'en est pas le chef."""
         if not self.session.player or not self.session.partner:
             return False
-        from ocd_app.services.IPartyService import IPartyService
+        from ocd_app.shared.IPartyService import IPartyService
         party = getattr(IPartyService.instance(), "party", {})
         leader = party.get("leader")
         return bool(leader and leader != self.session.player)
@@ -114,7 +114,7 @@ class HomeViewModel:
             return HomeAction.NONE
 
         if self.session.player and self.session.partner:
-            from ocd_app.services.IPartyService import IPartyService
+            from ocd_app.shared.IPartyService import IPartyService
             service = IPartyService.instance()
             if hasattr(service, "set_launch_mode"):
                 service.set_launch_mode("newGame")
@@ -132,7 +132,7 @@ class HomeViewModel:
             return HomeAction.NONE
 
         if self.session.player and self.session.partner:
-            from ocd_app.services.IPartyService import IPartyService
+            from ocd_app.shared.IPartyService import IPartyService
             service = IPartyService.instance()
             if hasattr(service, "set_launch_mode"):
                 service.set_launch_mode("load")

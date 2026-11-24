@@ -1,8 +1,8 @@
 from typing import Any
 
 import httpx
-from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.WebSocketBridge import WebSocketBridge
+from ocd_app.shared.IPartyService import IPartyService
 
 
 class ApiPartyService(IPartyService):
@@ -41,6 +41,9 @@ class ApiPartyService(IPartyService):
                 if len(self.party.get("members", [])) > 1:
                     self.last_error = ""
                     self.invite_status = "ACCEPTED"
+                elif self.invite_status == "PENDING":
+                    self.last_error = "INVITE_DECLINED"
+                    self.invite_status = "ERROR"
 
             case "INVITE_SENT":
                 self.last_error = ""

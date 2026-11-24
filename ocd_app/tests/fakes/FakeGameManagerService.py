@@ -2,7 +2,7 @@ import json
 from collections.abc import Callable
 from unittest.mock import MagicMock
 
-from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Map import Map

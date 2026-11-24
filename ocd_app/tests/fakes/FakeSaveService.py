@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-from ocd_app.services.ISaveService import ISaveService
 from ocd_app.services.SaveSummary import SaveSummary
+from ocd_app.shared.ISaveService import ISaveService
 
 
 class FakeSaveService(ISaveService):

@@ -6,9 +6,9 @@ from ctypes import ArgumentError
 from enum import Enum
 
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.ISaveService import ISaveService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.SaveSummary import SaveSummary
+from ocd_app.shared.ISaveService import ISaveService
 from ocd_app.views.GameView import GameView
 
 

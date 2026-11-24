@@ -1,7 +1,7 @@
 """Accounts kept in memory, to log in and register until the API exists."""
 
 from ocd_app.services.AuthResult import AuthResult
-from ocd_app.services.IAuthService import IAuthService
+from ocd_app.shared.IAuthService import IAuthService
 
 
 class FakeAuthService(IAuthService):

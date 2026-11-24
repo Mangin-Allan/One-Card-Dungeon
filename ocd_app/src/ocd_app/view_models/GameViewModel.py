@@ -6,10 +6,10 @@ from typing import Any, cast
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
-from ocd_app.services.IGameManagerService import IGameManagerService
-from ocd_app.services.IPartyService import IPartyService
-from ocd_app.services.ISaveService import ISaveService
 from ocd_app.services.SoundEffect import SoundEffect
+from ocd_app.shared.IGameManagerService import IGameManagerService
+from ocd_app.shared.IPartyService import IPartyService
+from ocd_app.shared.ISaveService import ISaveService
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
 from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
@@ -379,7 +379,7 @@ class GameViewModel:
         if self.is_state_active(StatePlayer) and not self.is_my_action_turn():
             return True, f"{partner_name} TURN"
         return False, ""
-
+    
     def sync_network_state(self) -> tuple[bool, bool]:
         """
         Synchronize state from network server in multiplayer if dirty.

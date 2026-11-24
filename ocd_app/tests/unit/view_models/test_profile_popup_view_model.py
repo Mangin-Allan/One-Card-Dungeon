@@ -3,9 +3,9 @@ from typing import Any
 
 import pytest
 from ocd_app.services.FakePartyService import FakePartyService
-from ocd_app.services.IAuthService import IAuthService
-from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Session import Session
+from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.ProfilePopupViewModel import (
     INVITE_MESSAGES,
     ProfilePopupViewModel,

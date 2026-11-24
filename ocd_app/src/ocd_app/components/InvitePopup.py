@@ -1,8 +1,8 @@
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
-from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Themes import Color, Theme
+from ocd_app.shared.IPartyService import IPartyService
 from pygame import Rect, Surface
 from pygame.event import Event
 
@@ -18,6 +18,7 @@ class InvitePopup:
         self.invite_id: str = invite_data["invite_id"]
         self.sender: str = invite_data["from"]
         self.closed = False
+        self.accepted = False
 
         self.rect = Rect(0, 0, self.WIDTH, self.HEIGHT)
         self.rect.center = center
@@ -56,6 +57,7 @@ class InvitePopup:
         if hasattr(service, "accept_invite"):
             service.accept_invite(self.invite_id)
         self.closed = True
+        self.accepted = True
 
     def _decline(self) -> None:
         service = IPartyService.instance()

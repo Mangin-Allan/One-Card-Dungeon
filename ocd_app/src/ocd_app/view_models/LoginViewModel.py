@@ -1,7 +1,7 @@
 """State of the Login / Register screen, independent from pygame."""
 
 from ocd_app.services.AuthResult import AuthResult
-from ocd_app.services.IAuthService import IAuthService
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 

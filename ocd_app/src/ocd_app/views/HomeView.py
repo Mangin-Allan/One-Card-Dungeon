@@ -3,12 +3,13 @@
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.InvitePopup import InvitePopup
+from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.ProfilePopup import ProfilePopup
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Themes import Theme
+from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 from ocd_app.views.AbcView import AbcView
@@ -67,6 +68,7 @@ class HomeView(AbcView):
             raise FileNotFoundError("L'asset 'attack' est introuvable dans l'AssetManager.")
         self._sword_asset = pygame.transform.scale(raw_sword.convert_alpha(), (32, 32))
         self._mirrored_sword_asset = pygame.transform.flip(self._sword_asset, True, False)
+        self._loading: LoadingOverlay | None = None
         super().__init__(screen, navigation_manager)
 
     def _create_fonts(self) -> None:
@@ -255,6 +257,8 @@ class HomeView(AbcView):
     # --- events & update -----------------------------------------------------
 
     def handle_event(self, event: Event) -> None:
+        if self._loading is not None:
+            return
         if self._invite_popup is not None:
             self._handle_invite_popup_event(self._invite_popup, event)
             return
@@ -299,6 +303,15 @@ class HomeView(AbcView):
         service = IPartyService.instance()
         dirty: list[Rect] = []
 
+        if self._loading is not None:
+            if self._loading.update(dt_ms):
+                self.refresh()
+            bridge = getattr(service, "bridge", None)
+            if bridge is None or bridge.is_connected:
+                self._loading = None
+                self.refresh()
+            return
+
         # 1. Réception d'une invitation chez le Joueur 2 -> ouvre InvitePopup
         pending = getattr(service, "pending_invites", None)
         if pending and self._invite_popup is None and self._popup is None:
@@ -308,7 +321,7 @@ class HomeView(AbcView):
 
         # 2. Suivi de la réponse chez le Joueur 1 -> met à jour ou ferme ProfilePopup
         if self._popup is not None:
-            dirty.extend(self._popup.update())
+            dirty.extend(self._popup.update(dt_ms))
             if self._popup.closed:
                 dirty.extend([self._popup.rect, self._profile_area()])
                 self._popup = None
@@ -338,6 +351,8 @@ class HomeView(AbcView):
                 self.navigation_manager.goto(LoadGameView)
                 return
 
+
+
     # --- popups --------------------------------------------------------------
 
     def _open_popup(self) -> None:
@@ -362,6 +377,10 @@ class HomeView(AbcView):
         dirty = popup.handle_event(event)
         if popup.closed:
             self._invite_popup = None
+            if getattr(popup, "accepted", False):
+                self._loading = LoadingOverlay(self.theme, "JOINING PARTY")
+                self.refresh()
+                return
             dirty = [popup.rect, self._profile_area()]
         self.refresh_rects(dirty)
 

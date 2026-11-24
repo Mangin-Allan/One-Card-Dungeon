@@ -35,7 +35,7 @@ class ISaveService(ABC):
         """
         if ISaveService._instance is None:
             from ocd_app.services.HttpSaveService import HttpSaveService
-            from ocd_app.services.IAuthService import IAuthService
+            from ocd_app.shared.IAuthService import IAuthService
 
             ISaveService._instance = HttpSaveService(IAuthService.instance().session)
         return ISaveService._instance

@@ -4,8 +4,8 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from ocd_app.services.IGameManagerService import IGameManagerService
 from ocd_app.services.WebSocketBridge import WebSocketBridge
+from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
@@ -54,6 +54,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._last_save_data: dict[str, Any] | None = None
         self._save_event = threading.Event()
         self.dirty: bool = False
+        self.synced: bool = False
 
         self._active_player_index: int = 0
         self._rolled_players: list[int] = []
@@ -100,6 +101,8 @@ class RemoteGameManagerService(IGameManagerService):
 
     def set_on_state_updated(self, callback: Callable[[], None] | None) -> None:
         self._on_state_updated = callback
+        if callback is not None and self.synced:
+            callback()
 
     def _notify_state_updated(self) -> None:
         if self._on_state_updated is not None:
@@ -130,6 +133,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._state = state_cls(self._board)
         self._apply_delta(state_data)
         self.dirty = True
+        self.synced = True
         self._notify_state_updated()
 
     def _apply_delta(self, changes: dict[str, Any]) -> None:

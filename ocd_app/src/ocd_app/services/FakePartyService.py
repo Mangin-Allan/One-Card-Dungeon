@@ -1,6 +1,6 @@
 """Players kept in memory, to search and invite them until the API exists."""
 
-from ocd_app.services.IPartyService import IPartyService
+from ocd_app.shared.IPartyService import IPartyService
 
 
 class FakePartyService(IPartyService):

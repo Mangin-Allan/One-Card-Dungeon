@@ -1,6 +1,6 @@
 """The game of the application, given by the GameManager of ocd_lib."""
 
-from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.board.Board import Board

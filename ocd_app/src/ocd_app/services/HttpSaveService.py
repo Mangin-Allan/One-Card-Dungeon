@@ -4,9 +4,9 @@ from datetime import datetime
 from urllib.parse import quote
 
 from ocd_app.services.ApiClient import ApiClient
-from ocd_app.services.ISaveService import ISaveService
 from ocd_app.services.SaveSummary import SaveSummary
 from ocd_app.services.Session import Session
+from ocd_app.shared.ISaveService import ISaveService
 
 
 class HttpSaveService(ISaveService):

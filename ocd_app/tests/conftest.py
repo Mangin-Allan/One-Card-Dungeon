@@ -3,8 +3,8 @@
 import pytest
 from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.FakeAuthService import FakeAuthService
-from ocd_app.services.IAuthService import IAuthService
-from ocd_app.services.ISaveService import ISaveService
+from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.ISaveService import ISaveService
 
 
 @pytest.fixture(autouse=True)
