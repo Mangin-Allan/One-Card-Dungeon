@@ -161,7 +161,7 @@ class SqlRepository(ABC, Generic[ModelT]):
             raise ValueError(f"Unknown {self.model.__name__} filter or order field: {key}")
         return field
 
-    def _convert_filter_value(self, key: str, value: str) -> str | int:
+    def _convert_filter_value(self, key: str, value: str) -> str | int | None:
         """Converts a text value; repositories may specialize this method.
 
         Args:

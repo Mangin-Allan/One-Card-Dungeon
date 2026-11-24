@@ -2,8 +2,10 @@
 
 import pytest
 from fakes.FakeSaveService import FakeSaveService
+from fakes.FakeGameScoreService import FakeGameScoreService
 from ocd_app.services.FakeAuthService import FakeAuthService
 from ocd_app.services.IAuthService import IAuthService
+from ocd_app.services.IGameScoreService import IGameScoreService
 from ocd_app.services.ISaveService import ISaveService
 
 
@@ -20,4 +22,12 @@ def save_service(monkeypatch: pytest.MonkeyPatch) -> FakeSaveService:
     """The saves are kept in memory instead of the API."""
     service = FakeSaveService()
     monkeypatch.setattr(ISaveService, "_instance", service)
+    return service
+
+
+@pytest.fixture(autouse=True)
+def game_score_service(monkeypatch: pytest.MonkeyPatch) -> FakeGameScoreService:
+    """Keep leaderboard API calls out of app unit and functional tests."""
+    service = FakeGameScoreService()
+    monkeypatch.setattr(IGameScoreService, "_instance", service)
     return service

@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from ocd_api_rest.controllers.GameScoreController import GameScoreController
 from ocd_api_rest.controllers.PlayerController import PlayerController
 from ocd_api_rest.controllers.SaveController import SaveController
 from ocd_api_rest.controllers.UserAuthController import UserAuthController
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 
 app = FastAPI(title="One card dungeon API", lifespan=lifespan)
+app.include_router(GameScoreController.router, prefix="/game-scores")
 app.include_router(SaveController.router, prefix="/saves")
 app.include_router(UserAuthController.router, prefix="/auth")
 app.include_router(PlayerController.router, prefix="/players")

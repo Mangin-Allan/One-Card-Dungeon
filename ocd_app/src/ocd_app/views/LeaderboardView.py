@@ -62,6 +62,11 @@ class LeaderboardView(AbcView):
         self._empty_message: Surface = self._render(
             self.view_model.empty_message, self.theme.GRID * 3, self.theme.GRIS_TEXTE
         )
+        self._entry_surfaces: list[Surface] = []
+        self._category_surface: Surface = self._render(
+            self.view_model.category_name, self.theme.GRID * 2, self.theme.OS_CLAIR
+        )
+        self._refresh_entries()
         super().__init__(screen, navigation_manager)
 
     def handle_event(self, event: Event) -> None:
@@ -78,6 +83,23 @@ class LeaderboardView(AbcView):
             self.back_button.click(event.pos)
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             self._back()
+        elif event.type == pygame.KEYDOWN and event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+            if event.key == pygame.K_LEFT:
+                self.view_model.select_category(self.view_model.category_index - 1)
+            else:
+                self.view_model.next_category()
+            self._refresh_entries()
+
+    def _refresh_entries(self) -> None:
+        """Refresh the category title and rendered leaderboard rows."""
+        self._category_surface = self._render(
+            self.view_model.category_name, self.theme.GRID * 2, self.theme.OS_CLAIR
+        )
+        self._entry_surfaces = [
+            self._render(entry, self.theme.GRID * 2, self.theme.OS_CLAIR)
+            for entry in self.view_model.entries
+        ]
+        self.refresh_rects([self.table_rect])
 
     def _back(self) -> None:
         """Go back to the main menu. The new view draws the whole screen: nothing to redraw here."""
@@ -94,8 +116,18 @@ class LeaderboardView(AbcView):
         PixelFrame(
             self.table_rect, theme, fill=theme.BOIS_SOMBRE, border=theme.CUIVRE, decorative_corners=False
         ).draw(self.screen)
+        category_rect = self._category_surface.get_rect(
+            midtop=(self.table_rect.centerx, self.table_rect.top + 16)
+        )
+        self.screen.blit(self._category_surface, category_rect)
         if not self.view_model.entries:
             self.screen.blit(self._empty_message, self._empty_message.get_rect(center=self.table_rect.center))
+        else:
+            top = self.table_rect.top + 56
+            for entry_surface in self._entry_surfaces[:12]:
+                entry_rect = entry_surface.get_rect(midtop=(self.table_rect.centerx, top))
+                self.screen.blit(entry_surface, entry_rect)
+                top += entry_surface.get_height() + 8
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
         """Render a text with the pixel font of the theme."""

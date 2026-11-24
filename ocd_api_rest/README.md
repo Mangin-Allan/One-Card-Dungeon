@@ -1,6 +1,6 @@
 # API REST One Card Dungeon
 
-Cette API REST gere les sauvegardes du jeu. Elle expose les ressources HTTP,
+Cette API REST gere les sauvegardes et les scores du jeu. Elle expose les ressources HTTP,
 persiste les metadonnees des sauvegardes dans une base SQL et place le contenu
 JSON des sauvegardes dans un stockage S3-compatible.
 
@@ -289,6 +289,24 @@ curl -X DELETE "http://localhost:3000/saves/7"
 
 Une sauvegarde inexistante produit une reponse `404`. Une option invalide produit
 une reponse `400`; une erreur interne produit une reponse `500`.
+
+
+### Scores de partie
+
+Les routes `/game-scores` demandent un token Bearer valide. Un joueur ne voit
+que les scores ou il est `player1` ou `player2`. Lors de la creation ou de la
+modification, `player1` est toujours remplace par le joueur authentifie.
+
+| Methode | Route | Description |
+|---|---|---|
+| `GET` | `/game-scores/{id}` | Lire un score appartenant au joueur |
+| `POST` | `/game-scores/search` | Rechercher les scores du joueur |
+| `POST` | `/game-scores/` | Creer un score |
+| `PUT` | `/game-scores/{id}` | Modifier un score appartenant au joueur |
+| `DELETE` | `/game-scores/{id}` | Supprimer un score appartenant au joueur |
+
+Une ressource inexistante ou appartenant a un autre joueur produit une reponse
+`404`. Une option invalide produit une reponse `400`.
 
 ## DTO
 

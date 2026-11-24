@@ -3,12 +3,13 @@
 from typing import ClassVar
 
 from ocd_api_rest.entitys.SaveEntity import Save
+from ocd_api_rest.interfaces.IRepo import IRepo
 from ocd_api_rest.repositorys.SqlRepository import SqlRepository
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
 
-class SaveRepository(SqlRepository[Save]):
+class SaveRepository(SqlRepository[Save], IRepo[Save,Save]):
     """SQL repository for ``Save`` records.
 
     It declares the model and the filterable fields, and converts integer
