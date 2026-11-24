@@ -2,7 +2,7 @@
 
 from typing import ClassVar
 
-from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.view_models.BarbarianPlayerViewModel import BarbarianPlayerViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
 from ocd_app.view_models.RangerPlayerViewModel import RangerPlayerViewModel

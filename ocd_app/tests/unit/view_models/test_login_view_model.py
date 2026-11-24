@@ -1,6 +1,6 @@
 from ocd_app.services.FakeAuthService import FakeAuthService
-from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.Session import Session
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 from ocd_app.view_models.LoginViewModel import LoginViewModel

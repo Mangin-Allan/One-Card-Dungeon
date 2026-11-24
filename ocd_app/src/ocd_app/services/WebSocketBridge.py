@@ -91,10 +91,13 @@ class WebSocketBridge:
         socketio_path = f"{subpath}/socket.io" if subpath else "/socket.io"
         return origin, socketio_path
 
+    @property
+    def is_connected(self) -> bool:
+        return bool(self.sio.connected)
+
     def start(self) -> None:
         thread = threading.Thread(target=self._run, daemon=True)
         thread.start()
-        self._ready.wait(timeout=5.0)
 
     def _run(self) -> None:
         origin, socketio_path = self._compute_origin_and_path()

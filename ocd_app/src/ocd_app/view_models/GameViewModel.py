@@ -6,10 +6,10 @@ from typing import Any, cast
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
-from ocd_app.services.IGameManagerService import IGameManagerService
-from ocd_app.services.IPartyService import IPartyService
-from ocd_app.services.ISaveService import ISaveService
 from ocd_app.services.SoundEffect import SoundEffect
+from ocd_app.shared.IGameManagerService import IGameManagerService
+from ocd_app.shared.IPartyService import IPartyService
+from ocd_app.shared.ISaveService import ISaveService
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
 from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
@@ -379,7 +379,7 @@ class GameViewModel:
         if self.is_state_active(StatePlayer) and not self.is_my_action_turn():
             return True, f"{partner_name} TURN"
         return False, ""
-
+    
     def sync_network_state(self) -> tuple[bool, bool]:
         """
         Synchronize state from network server in multiplayer if dirty.
@@ -480,6 +480,12 @@ class GameViewModel:
         self.game_manager.save_id = save_id
         return True
 
+    def run_end_turn_async(self) -> bool:
+        """Exécute la fin de tour (et le tour des monstres en solo) sans son Pygame."""
+        if not self.is_state_active(StatePlayer):
+            return False
+        return self.is_state_changed()
+
     def roll_dice(self) -> bool:
         """Roll player dice if currently in StateMonster (advancing to StateRollDice) or StateRollDice."""
         if self.is_state_active(StateMonster):
@@ -556,6 +562,10 @@ class GameViewModel:
         if not self.is_state_active(StateMonster):
             return False
         return self.is_state_changed()
+
+    def play_monster_attack_sound(self, hp_before: int) -> None:
+        """Play the hit or block sound after monster resolution on the main thread."""
+        self._play_monster_attack_sound(hp_before)
 
     def _play_monster_attack_sound(self, hp_before: int) -> None:
         """Play the hit sound if the player lost hp, the block sound if a monster attacked for nothing."""

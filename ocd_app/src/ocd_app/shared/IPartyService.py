@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from typing import Any, ClassVar
 
-from ocd_app.services.IAuthService import IAuthService
+from ocd_app.shared.IAuthService import IAuthService
 
 
 class IPartyService(ABC):

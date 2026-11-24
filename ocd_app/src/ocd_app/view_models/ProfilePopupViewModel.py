@@ -1,8 +1,8 @@
 """State of the profile popup of the home screen: invite a player by exact pseudo."""
 
-from ocd_app.services.IAuthService import IAuthService
-from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.Session import Session
+from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.IPartyService import IPartyService
 
 INVITE_MESSAGES: dict[str, str] = {
     "PLAYER_OFFLINE": "PLAYER IS OFFLINE",

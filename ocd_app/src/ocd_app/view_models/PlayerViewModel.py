@@ -1,6 +1,6 @@
 """What the game screen does with the player, depending on their character, independent from pygame."""
 
-from ocd_app.services.IGameManagerService import IGameManagerService
+from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 

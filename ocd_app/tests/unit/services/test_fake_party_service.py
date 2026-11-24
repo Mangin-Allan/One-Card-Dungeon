@@ -1,7 +1,7 @@
 import pytest
 from ocd_app.services.FakePartyService import FakePartyService
-from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.WebSocketBridge import WebSocketBridge
+from ocd_app.shared.IPartyService import IPartyService
 
 
 def test_search_finds_the_players_whose_pseudo_contains_the_text() -> None:

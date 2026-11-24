@@ -2,7 +2,7 @@
 
 from ocd_app.services.ApiClient import ApiClient
 from ocd_app.services.AuthResult import AuthResult
-from ocd_app.services.IAuthService import IAuthService
+from ocd_app.shared.IAuthService import IAuthService
 
 
 class HttpAuthService(IAuthService):

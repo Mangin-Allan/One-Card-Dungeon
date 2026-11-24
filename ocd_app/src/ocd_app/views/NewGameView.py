@@ -5,17 +5,20 @@ from collections.abc import Callable
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
+from typing import Any
 
 import pygame
 from ocd_app.components.Button import Button
+from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
 from ocd_app.services.GameId import new_game_id
-from ocd_app.services.IAuthService import IAuthService
-from ocd_app.services.IPartyService import IPartyService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
 from ocd_app.services.Themes import Color, Theme
+from ocd_app.shared.AsyncTaskRunner import AsyncTask
+from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.NewGameViewModel import (
     Difficulty,
     NewGameConfig,
@@ -79,6 +82,8 @@ class NewGameView(AbcView):
                 my_class = self.view_model.characters[self._my_slot_index()]
                 service.select_class(my_class)
 
+        self._loading: LoadingOverlay | None = None
+        self._launch_task: AsyncTask[dict[str, Any]] | None = None
         super().__init__(screen, navigation_manager)
 
     # --- multiplayer helpers -------------------------------------------------
@@ -111,6 +116,8 @@ class NewGameView(AbcView):
     # --- events & update -----------------------------------------------------
 
     def handle_event(self, event: Event) -> None:
+        if self._loading is not None:
+            return
         if event.type == FILE_DIALOG_CLOSED:
             self._dialog_open = False
             if event.path is not None:
@@ -137,8 +144,18 @@ class NewGameView(AbcView):
     def update(self, dt_ms: int) -> None:
         """Synchronise les choix du salon en temps réel et bascule vers GameView au lancement."""
         if not self._is_multiplayer():
-            return
-
+                    return
+        if self._loading is not None:
+            if self._loading.update(dt_ms):
+                self.refresh()
+            if self._launch_task is not None and self._launch_task.done:
+                err = self._launch_task.error
+                self._launch_task = None
+                if err is not None:
+                    self._loading = None
+                    self.message = str(err)
+                    self.refresh()
+        
         service = IPartyService.instance()
         party = getattr(service, "party", {})
         dirty: list[Rect] = []
@@ -237,6 +254,9 @@ class NewGameView(AbcView):
             if button.enabled:
                 button.draw(self.screen)
 
+        if self._loading is not None:
+            self._loading.draw(self.screen)
+
     # --- buttons -------------------------------------------------------------
 
     def _add_character_buttons(self) -> None:
@@ -321,12 +341,11 @@ class NewGameView(AbcView):
             if not self._is_leader():
                 self.message = "ONLY LEADER CAN START"
                 return
-            try:
-                service = IPartyService.instance()
-                if hasattr(service, "launch_game"):
-                    service.launch_game()
-            except (RuntimeError, ValueError, OSError) as e:
-                self.message = str(e)
+            service = IPartyService.instance()
+            if hasattr(service, "launch_game"):
+                self._loading = LoadingOverlay(self.theme, "CREATING ROOM")
+                self._launch_task = AsyncTask(service.launch_game)
+                self.refresh()
             return
 
         # --- Mode Solo local ---

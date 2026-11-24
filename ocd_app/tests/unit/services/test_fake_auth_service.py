@@ -1,6 +1,6 @@
 from ocd_app.services.AuthResult import AuthResult
 from ocd_app.services.FakeAuthService import FakeAuthService
-from ocd_app.services.IAuthService import IAuthService
+from ocd_app.shared.IAuthService import IAuthService
 
 
 def test_the_test_account_can_log_in() -> None:

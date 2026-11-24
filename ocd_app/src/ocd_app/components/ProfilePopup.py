@@ -16,16 +16,6 @@ class ProfilePopup:
     """
     A popup drawn over the home screen. It does not draw on the display itself:
     handle_event returns the regions that changed, and the view redraws them.
-
-    Attributes:
-        WIDTH, HEIGHT (int): The layout, in pixels.
-        rect (Rect): Where the popup is drawn.
-        theme (Theme): The graphic charter.
-        view_model (ProfilePopupViewModel): The typed pseudo and invite status.
-        closed (bool): Set when the popup has to close (X, Escape, or a player invited).
-        search_rect (Rect): The pseudo input field.
-        invite_button (Button): Send the invite to the typed pseudo.
-        close_button (Button): Close the popup.
     """
 
     WIDTH: int = 400
@@ -35,6 +25,8 @@ class ProfilePopup:
         self.theme = theme
         self.view_model = view_model
         self.closed = False
+        self._elapsed_ms = 0
+        self._last_dots = 0
         self.rect = Rect(0, 0, self.WIDTH, self.HEIGHT)
         self.rect.center = center
 
@@ -58,17 +50,15 @@ class ProfilePopup:
         )
         self._message_pos = (self.rect.centerx, self.invite_button.rect.bottom + 2 * grid)
 
+    def _is_pending(self) -> bool:
+        return getattr(self.view_model.party_service, "invite_status", "IDLE") == "PENDING"
+
     def handle_event(self, event: Event) -> list[Rect]:
-        """
-        Change the state from an event.
+        """Change the state from an event."""
+        pending = self._is_pending()
+        self.invite_button.enabled = not pending
+        buttons = [self.close_button, *( [self.invite_button] if not pending else [] )]
 
-        Args:
-            event (Event): The Pygame event to process.
-
-        Returns:
-            list[Rect]: The regions to redraw.
-        """
-        buttons = [self.close_button, self.invite_button]
         if event.type == pygame.MOUSEMOTION:
             return [button.rect for button in buttons if button.update_hover(event.pos)]
 
@@ -76,6 +66,11 @@ class ProfilePopup:
             for button in buttons:
                 if button.click(event.pos):
                     return [self.rect]
+            return []
+
+        if pending:
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self._close()
             return []
 
         if event.type == pygame.TEXTINPUT and self.view_model.type_text(event.text):
@@ -93,35 +88,47 @@ class ProfilePopup:
         return []
 
     def _invite(self) -> None:
-        """Invite the typed player: the popup closes once the party is created."""
-        self.closed = self.view_model.invite()
+        """Send the invite and keep the popup open in PENDING state until a reply arrives."""
+        if self._is_pending():
+            return
+        self._elapsed_ms = 0
+        self._last_dots = 0
+        self.view_model.invite()
+        # La popup reste ouverte tant que invite_status == "PENDING"
+        self.closed = False
 
     def _close(self) -> None:
         """Ask the view to close the popup."""
+        if self._is_pending():
+            self.view_model.party_service.invite_status = "IDLE"
         self.closed = True
 
     def draw(self, surface: Surface) -> None:
-        """
-        Draw the popup from its state.
-
-        Args:
-            surface (Surface): Where the popup is drawn.
-        """
+        """Draw the popup from its state."""
         theme = self.theme
+        pending = self._is_pending()
+        self.invite_button.enabled = not pending
+
         PixelFrame(self.rect, theme, theme.FER_NOIR, theme.CUIVRE_CLAIR).draw(surface)
         surface.blit(self._render("INVITE A PLAYER", theme.GRID * 3, theme.CUIVRE_TEXTE), self._title_pos)
 
         # Champ de saisie du pseudo exact
         PixelFrame(self.search_rect, theme, theme.CHARBON, theme.CUIVRE, decorative_corners=False).draw(surface)
-        query = self._render(self.view_model.query + "_", theme.GRID * 2, theme.OS_CLAIR)
+        cursor = "" if pending else "_"
+        query = self._render(self.view_model.query + cursor, theme.GRID * 2, theme.OS_CLAIR)
         surface.blit(query, query.get_rect(midleft=(self.search_rect.left + theme.GRID, self.search_rect.centery)))
 
         # Boutons
         self.close_button.draw(surface)
-        self.invite_button.draw(surface)
+        if not pending:
+            self.invite_button.draw(surface)
 
-        # Message d'erreur uniquement si le joueur est offline ou a refusé la requête
-        if self.view_model.message:
+        # Statut d'attente animé ou message d'erreur
+        if pending:
+            dots = "." * self._last_dots
+            wait_surface = self._render(f"WAITING FOR RESPONSE{dots}", theme.GRID * 2, theme.CUIVRE_TEXTE)
+            surface.blit(wait_surface, wait_surface.get_rect(midtop=self._message_pos))
+        elif self.view_model.message:
             msg_surface = self._render(self.view_model.message, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
             surface.blit(msg_surface, msg_surface.get_rect(midtop=self._message_pos))
 
@@ -129,7 +136,7 @@ class ProfilePopup:
         """Render a text with the pixel font of the theme."""
         return self.theme.get_font(size).render(text, False, color)
 
-    def update(self) -> list[Rect]:
+    def update(self, dt_ms: int = 16) -> list[Rect]:
         """Vérifie en arrière-plan si l'invitation a été acceptée ou refusée."""
         service = self.view_model.party_service
         status = getattr(service, "invite_status", "IDLE")
@@ -145,5 +152,12 @@ class ProfilePopup:
             error_code = getattr(service, "last_error", "PLAYER_OFFLINE")
             self.view_model.message = INVITE_MESSAGES.get(error_code, "PLAYER IS OFFLINE")
             return [self.rect]
+
+        if status == "PENDING":
+            self._elapsed_ms += dt_ms
+            dots = (self._elapsed_ms // 300) % 4
+            if dots != self._last_dots:
+                self._last_dots = dots
+                return [self.rect]
 
         return []

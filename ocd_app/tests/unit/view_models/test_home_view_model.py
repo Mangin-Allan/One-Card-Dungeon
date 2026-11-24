@@ -1,8 +1,8 @@
 from unittest.mock import Mock
 
 import pytest
-from ocd_app.services.IAuthService import IAuthService
 from ocd_app.services.Session import Session
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.views.LeaderboardView import LeaderboardView
 from ocd_app.views.SettingsView import SettingsView
