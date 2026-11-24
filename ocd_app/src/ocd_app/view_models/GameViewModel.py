@@ -480,12 +480,6 @@ class GameViewModel:
         self.game_manager.save_id = save_id
         return True
 
-    def run_end_turn_async(self) -> bool:
-        """Exécute la fin de tour (et le tour des monstres en solo) sans son Pygame."""
-        if not self.is_state_active(StatePlayer):
-            return False
-        return self.is_state_changed()
-
     def roll_dice(self) -> bool:
         """Roll player dice if currently in StateMonster (advancing to StateRollDice) or StateRollDice."""
         if self.is_state_active(StateMonster):
@@ -562,10 +556,6 @@ class GameViewModel:
         if not self.is_state_active(StateMonster):
             return False
         return self.is_state_changed()
-
-    def play_monster_attack_sound(self, hp_before: int) -> None:
-        """Play the hit or block sound after monster resolution on the main thread."""
-        self._play_monster_attack_sound(hp_before)
 
     def _play_monster_attack_sound(self, hp_before: int) -> None:
         """Play the hit sound if the player lost hp, the block sound if a monster attacked for nothing."""

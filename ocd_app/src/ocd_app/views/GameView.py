@@ -9,7 +9,6 @@ from ocd_app.components.SettingsButton import SettingsButton
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
-from ocd_app.shared.AsyncTaskRunner import AsyncTask
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
@@ -108,7 +107,6 @@ class GameView(AbcView):
         )
         game_manager.set_on_state_updated(self._post_network_update)
 
-        self._monster_task: AsyncTask[tuple[bool, int]] | None = None
         self._waiting_elapsed_ms: int = 0
         super().__init__(screen, navigation_manager)
 
@@ -159,13 +157,11 @@ class GameView(AbcView):
 
     def update(self, dt_ms: int) -> None:
         """Advance animations and redraw when dice faces, loading or network state change."""
-        # 1. Animation de l'overlay de chargement réseau
         if self._loading is not None:
             if self._loading.update(dt_ms):
                 self.refresh()
             return
 
-        # 2. Animation du bouton d'attente pendant le tour des monstres ou du partenaire
         if self._waiting_button.enabled:
             prev_dots = (self._waiting_elapsed_ms // 300) % 4
             self._waiting_elapsed_ms += dt_ms
@@ -175,33 +171,6 @@ class GameView(AbcView):
                 self._waiting_button.label = f"{base_label}{'.' * new_dots}"
                 self.refresh_rects([self._waiting_button.rect])
 
-        # 3. Fin de l'exécution asynchrone du tour des monstres (Solo)
-        if self._monster_task is not None and self._monster_task.done:
-            result = self._monster_task.result
-            self._monster_task = None
-            if result is not None:
-                changed, hp_before = result
-                if changed:
-                    self.view_model.play_monster_attack_sound(hp_before)
-            self.changed.extend(self.map.draw_changed())
-            self._cached_display_map = None
-            self._cached_map_rect = None
-            self._sync_action_buttons()
-            self.refresh()
-            if self.view_model.is_won:
-                self.draw()
-                self.view_model.open_victory()
-            elif self.view_model.is_end_level:
-                self.draw()
-                self.view_model.open_end_level(
-                    return_view=lambda s, m: GameView(s, m, self.view_model.game_manager)
-                )
-            elif self.view_model.is_game_over:
-                self.draw()
-                self.view_model.open_game_over()
-            return
-
-        # 4. Animation des dés
         if self._dice_animation is None:
             return
         changed_dice = self._dice_animation.advance(dt_ms)
@@ -557,7 +526,7 @@ class GameView(AbcView):
         if not self.view_model.is_state_active(StatePlayer):
             return
 
-        # 1. En multijoueur : envoi non-bloquant au serveur + affichage immédiat MONSTER TURN
+        # Multijoueur : envoi réseau + affichage immédiat MONSTER TURN en attendant NETWORK_STATE_UPDATED
         if self.view_model.game_manager.is_multiplayer:
             self.view_model.end_turn()
             self._waiting_elapsed_ms = 0
@@ -567,51 +536,32 @@ class GameView(AbcView):
             self.refresh_rects([self._waiting_button.rect])
             return
 
-        # 2. En solo : si end_turn est mocké ou si tous les monstres sont déjà morts (fin de niveau/victoire),
-        # exécution synchrone immédiate sans thread
-        all_monsters_dead = all(m.hp <= 0 for m in self.view_model.current_map.monsters)
-        if "end_turn" in self.view_model.__dict__ or all_monsters_dead:
-            if self.view_model.end_turn():
-                self.changed.extend(self.map.draw_changed())
-                self._cached_display_map = None
-                self._cached_map_rect = None
-                self._sync_action_buttons()
-                _, map_rect = self._get_display_map()
-                self.refresh_rects([
-                    map_rect,
-                    self._get_monster_panel_rect(),
-                    self._get_player_panel_rect(),
-                    self._get_dice_tray_panel_rect(),
-                    self.action_buttons[StatePlayer].rect,
-                    self.action_buttons[StateRollDice].rect,
-                ])
-                if self.view_model.is_won:
-                    self.draw()
-                    self.view_model.open_victory()
-                elif self.view_model.is_end_level:
-                    self.draw()
-                    self.view_model.open_end_level(
-                        return_view=lambda s, m: GameView(s, m, self.view_model.game_manager)
-                    )
-                elif self.view_model.is_game_over:
-                    self.draw()
-                    self.view_model.open_game_over()
-            return
-
-        # 3. En solo avec monstres vivants : affiche MONSTER TURN immédiatement puis exécute en arrière-plan
-        hp_before = self.view_model.player.hp
-        self._waiting_elapsed_ms = 0
-        self._waiting_button.label = "MONSTER TURN"
-        self._waiting_button.enabled = True
-        self.action_buttons[StatePlayer].enabled = False
-        self._waiting_button.draw(self.screen)
-        self.refresh_rects([self._waiting_button.rect])
-        pygame.display.flip()
-
-        def _resolve_turn() -> tuple[bool, int]:
-            return self.view_model.run_end_turn_async(), hp_before
-
-        self._monster_task = AsyncTask(_resolve_turn)
+        # Solo : résolution immédiate
+        if self.view_model.end_turn():
+            self.changed.extend(self.map.draw_changed())
+            self._cached_display_map = None
+            self._cached_map_rect = None
+            self._sync_action_buttons()
+            _, map_rect = self._get_display_map()
+            self.refresh_rects([
+                map_rect,
+                self._get_monster_panel_rect(),
+                self._get_player_panel_rect(),
+                self._get_dice_tray_panel_rect(),
+                self.action_buttons[StatePlayer].rect,
+                self.action_buttons[StateRollDice].rect,
+            ])
+            if self.view_model.is_won:
+                self.draw()
+                self.view_model.open_victory()
+            elif self.view_model.is_end_level:
+                self.draw()
+                self.view_model.open_end_level(
+                    return_view=lambda s, m: GameView(s, m, self.view_model.game_manager)
+                )
+            elif self.view_model.is_game_over:
+                self.draw()
+                self.view_model.open_game_over()
 
     def _on_end_turn_monster(self) -> None:
         """Let the monster play; open the end of game popup if the player is dead."""
@@ -790,9 +740,6 @@ class GameView(AbcView):
         """Handle hover, button clicks, dice drag and drop, and grid clicks."""
         if event.type == NETWORK_STATE_UPDATED:
             self._on_network_state_updated()
-            return
-
-        if self._loading is not None or self._monster_task is not None:
             return
 
         if event.type == pygame.MOUSEMOTION:
