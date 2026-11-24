@@ -551,6 +551,7 @@ class GameView(AbcView):
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
                 self.action_buttons[StateRollDice].rect,
+                self.settings_button.rect,  # the pause menu opens again once the monsters have played
             ])
             if self.view_model.is_won:
                 self.draw()

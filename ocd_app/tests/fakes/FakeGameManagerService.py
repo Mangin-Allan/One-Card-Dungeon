@@ -25,6 +25,7 @@ class FakeGameManagerService(IGameManagerService):
         index (int): The index of the local player (1 for player 2 in multiplayer).
         ended (bool): Whether the other player has left the game.
         left (bool): Whether leave was called.
+        turn (int): Written in the JSON of the game, to tell two turns apart.
     """
 
     def __init__(self, current_map: Map, state_type: type[AbcState] = StateRollDice, game_id: str = "game_test"):
@@ -41,6 +42,7 @@ class FakeGameManagerService(IGameManagerService):
         self.index = 0
         self.ended = False
         self.left = False
+        self.turn = 0
 
     def remove_current_map(self) -> None:
         """Simulate a board without a current map."""
@@ -67,7 +69,7 @@ class FakeGameManagerService(IGameManagerService):
 
     def serialise(self) -> str:
         self.serialise_calls += 1
-        return json.dumps({"game": self._game_id})
+        return json.dumps({"game": self._game_id, "turn": self.turn})
 
     def game_id(self) -> str:
         return self._game_id

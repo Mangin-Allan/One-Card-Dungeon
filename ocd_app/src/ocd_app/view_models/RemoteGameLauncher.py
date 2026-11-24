@@ -19,9 +19,9 @@ class RemoteGameLauncher:
     Used by New Game and by Load Game, for the leader and the guest alike.
 
     Methods:
-        open(cls, navigation_manager, ready_event, initial_board, save_id) -> RemoteGameManagerService:
+        open(cls, navigation_manager, ready_event, initial_board, save_id, crash_id) -> RemoteGameManagerService:
             Connect to the game and open its screen.
-        open_saved_game(cls, navigation_manager, ready_event, save_id) -> bool:
+        open_saved_game(cls, navigation_manager, ready_event, save_id, crash_id) -> bool:
             Same for a loaded game, whose board comes from the save sent by the game server.
     """
 
@@ -32,6 +32,7 @@ class RemoteGameLauncher:
         ready_event: dict[str, Any],
         initial_board: Board,
         save_id: int | None = None,
+        crash_id: int | None = None,
     ) -> RemoteGameManagerService:
         """
         Connect to the game announced by the game server and open its screen.
@@ -41,6 +42,7 @@ class RemoteGameLauncher:
             ready_event (dict[str, Any]): The GAME_READY message: the room and the index of the player.
             initial_board (Board): The board of the game, until the server sends its state.
             save_id (int | None): The save of a loaded game, which is replaced when it is saved again.
+            crash_id (int | None): The crash copy the game was loaded from, which its autosave goes on writing.
 
         Returns:
             RemoteGameManagerService: The game.
@@ -54,6 +56,7 @@ class RemoteGameLauncher:
             token=IAuthService.instance().session.token or "",
         )
         game_manager.save_id = save_id
+        game_manager.crash_id = crash_id
 
         def build_game_view(screen: Surface, manager: NavigationManager) -> GameView:
             game_view = GameView(screen, manager, game_manager)
@@ -66,7 +69,11 @@ class RemoteGameLauncher:
 
     @classmethod
     def open_saved_game(
-        cls, navigation_manager: NavigationManager, ready_event: dict[str, Any], save_id: int | None = None
+        cls,
+        navigation_manager: NavigationManager,
+        ready_event: dict[str, Any],
+        save_id: int | None = None,
+        crash_id: int | None = None,
     ) -> bool:
         """
         Connect to a loaded game and open its screen: its board comes from the save sent with GAME_READY.
@@ -75,6 +82,7 @@ class RemoteGameLauncher:
             navigation_manager (NavigationManager): Used to open the game screen.
             ready_event (dict[str, Any]): The GAME_READY message, with the save of the game.
             save_id (int | None): The save, which is replaced when it is saved again (leader only).
+            crash_id (int | None): The crash copy the game was loaded from (leader only).
 
         Returns:
             bool: True if the game is opened, False if the message has no readable save.
@@ -83,5 +91,5 @@ class RemoteGameLauncher:
         if not isinstance(save_data, dict):
             return False
         board = GameManager.from_save(save_json=json.dumps(save_data)).board
-        cls.open(navigation_manager, ready_event, board, save_id)
+        cls.open(navigation_manager, ready_event, board, save_id, crash_id)
         return True

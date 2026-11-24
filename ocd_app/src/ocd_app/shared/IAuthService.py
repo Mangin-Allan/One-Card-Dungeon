@@ -22,9 +22,13 @@ class IAuthService(ABC):
         register(self, pseudo: str, password: str) -> AuthResult:
             Create an account (OK, PSEUDO_TAKEN, INVALID_PSEUDO or SERVER_UNREACHABLE).
         token(self) -> str | None:
-            The token to send with a request, None if there is none (renewed in time by the API service).
+            The access token to send with a request, None if nobody is logged in.
+        refresh(self) -> bool:
+            Get new tokens when the access token has expired (False if the session can't be renewed).
         expire(self) -> None:
-            End the session whose token is no longer accepted: the game goes back to the login screen.
+            End the session whose tokens are no longer accepted: the game goes back to the login screen.
+        logout(self) -> None:
+            End the session on purpose (the game is closed).
     """
 
     _instance: ClassVar["IAuthService | None"] = None
@@ -77,16 +81,33 @@ class IAuthService(ABC):
 
     def token(self) -> str | None:
         """
-        The token to send with a request.
+        The access token to send with a request.
 
         Returns:
-            str | None: The token of the session, None if nobody is logged in or the session has expired.
+            str | None: The access token of the session, None if nobody is logged in or the session has expired.
         """
         return self.session.token
 
+    def refresh(self, failed_token: str | None = None) -> bool:
+        """
+        Get new tokens when the access token has expired (the API answered 401).
+
+        Args:
+            failed_token (str | None): The access token the API refused; if the tokens were
+                renewed meanwhile (by another request), they are not renewed again.
+
+        Returns:
+            bool: True if the session is renewed and the request can be sent again (never without an API).
+        """
+        return False
+
     def expire(self) -> None:
-        """End the session whose token is no longer accepted: the game goes back to the login screen."""
+        """End the session whose tokens are no longer accepted: the game goes back to the login screen."""
         self.session.token = None
-        self.session.expires_at = None
-        self.session.renew_at = None
+        self.session.refresh_token = None
         self.session.expired = True
+
+    def logout(self) -> None:
+        """End the session on purpose (the game is closed): its tokens are forgotten."""
+        self.session.token = None
+        self.session.refresh_token = None

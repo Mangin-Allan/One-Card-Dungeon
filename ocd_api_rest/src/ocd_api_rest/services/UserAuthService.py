@@ -1,17 +1,23 @@
-"""Application service handling player registration and login."""
+"""Application service handling player registration, login, token renewal and logout."""
+
+from datetime import UTC, datetime
 
 from ocd_api_rest.dtos.PlayerDTOOut import PlayerDTOOut
+from ocd_api_rest.dtos.TokenDTOOut import TokenDTOOut
 from ocd_api_rest.dtos.UserAuthDTOIn import UserAuthDTOIn
 from ocd_api_rest.entitys.PlayerEntity import Player
+from ocd_api_rest.entitys.RefreshTokenEntity import RefreshToken
+from ocd_api_rest.repositorys.RefreshTokenRepository import RefreshTokenRepository
 from ocd_api_rest.repositorys.UserAuthRepository import UserAuthRepository
 from ocd_api_rest.shared.AuthManager import AuthManager
 
 
 class UserAuthService:
-    """Creates players and exchanges their credentials for a token.
+    """Creates players, exchanges their credentials for tokens, renews and revokes them.
 
     Attributes:
         _repository (UserAuthRepository): SQL repository containing players.
+        _refreshRepository (RefreshTokenRepository): SQL repository containing refresh tokens.
         _authManager (AuthManager): Password hashing and token manager.
     """
 
@@ -19,6 +25,7 @@ class UserAuthService:
         self,
         repository: UserAuthRepository | None = None,
         auth_manager: AuthManager | None = None,
+        refresh_repository: RefreshTokenRepository | None = None,
     ) -> None:
         """Injects dependencies or uses their default implementations.
 
@@ -27,9 +34,14 @@ class UserAuthService:
                 creates a ``UserAuthRepository`` by default.
             auth_manager (AuthManager | None): Injectable manager; uses
                 ``AuthManager.getInstance()`` by default.
+            refresh_repository (RefreshTokenRepository | None): Injectable SQL repository;
+                creates a ``RefreshTokenRepository`` by default.
         """
         self._repository = (
             repository if repository is not None else UserAuthRepository()
+        )
+        self._refreshRepository = (
+            refresh_repository if refresh_repository is not None else RefreshTokenRepository()
         )
         self._authManager = (
             auth_manager if auth_manager is not None else AuthManager.getInstance()
@@ -74,33 +86,78 @@ class UserAuthService:
             return None
         return PlayerDTOOut(id=player.id, username=player.username)
 
-    async def getToken(self, username: str, password: str) -> str | None:
-        """Checks credentials and returns an access token.
+    async def getToken(self, username: str, password: str) -> TokenDTOOut | None:
+        """Checks credentials and opens a session: an access token and a refresh token.
 
         Args:
             username (str): Player name.
             password (str): Plain password.
 
         Returns:
-            str | None: Token whose subject is the player id, or ``None`` if
-                the credentials are wrong.
+            TokenDTOOut | None: Tokens of the player, or ``None`` if the credentials are wrong.
         """
         player = await self._repository.get_by_username(username)
         if player is None or player.id is None:
             return None
         if not self._authManager.verify_password(password, player.pwd_hash):
             return None
-        return self._authManager.create_acces_token(str(player.id))
+        return await self._new_tokens(player.id)
 
-    async def refresh_token(self, player_id: int) -> str | None:
-        """Gives a new access token to a player whose token is still valid.
+    async def refresh(self, refresh_token: str) -> TokenDTOOut | None:
+        """Exchanges a valid refresh token for new tokens.
+
+        The refresh token is used once: it is deleted and replaced by a new one (rotation),
+        so a stolen copy stops working as soon as the player renews their tokens.
 
         Args:
-            player_id (int): Player of the current token.
+            refresh_token (str): Refresh token sent by the client.
 
         Returns:
-            str | None: New token, or ``None`` if the player no longer exists.
+            TokenDTOOut | None: New tokens, or ``None`` if the refresh token is unknown,
+                already used, or expired.
         """
-        if await self._repository.get(player_id) is None:
+        stored = await self._refreshRepository.get_by_hash(
+            self._authManager.hash_refresh_token(refresh_token)
+        )
+        if stored is None:
             return None
-        return self._authManager.create_acces_token(str(player_id))
+        await self._refreshRepository.delete(stored)
+        if stored.expires_at <= datetime.now(UTC):
+            return None
+        return await self._new_tokens(stored.id_player)
+
+    async def logout(self, refresh_token: str) -> None:
+        """Ends a session: its refresh token is deleted and can no longer give tokens.
+
+        The access token stays valid until it expires (``ACCESS_TOKEN_LIFETIME``).
+
+        Args:
+            refresh_token (str): Refresh token of the session.
+        """
+        stored = await self._refreshRepository.get_by_hash(
+            self._authManager.hash_refresh_token(refresh_token)
+        )
+        if stored is not None:
+            await self._refreshRepository.delete(stored)
+
+    async def _new_tokens(self, player_id: int) -> TokenDTOOut:
+        """Creates an access token and a stored refresh token for a player.
+
+        Args:
+            player_id (int): Player of the session.
+
+        Returns:
+            TokenDTOOut: Tokens to give to the client.
+        """
+        manager = self._authManager
+        refresh_token = manager.create_refresh_token()
+        await self._refreshRepository.create(RefreshToken(
+            id_player=player_id,
+            token_hash=manager.hash_refresh_token(refresh_token),
+            expires_at=datetime.now(UTC) + manager.REFRESH_TOKEN_LIFETIME,
+        ))
+        return TokenDTOOut(
+            access_token=manager.create_acces_token(str(player_id)),
+            refresh_token=refresh_token,
+            expires_in=int(manager.ACCESS_TOKEN_LIFETIME.total_seconds()),
+        )

@@ -4,6 +4,7 @@ import os
 from typing import ClassVar
 
 from ocd_api_rest.entitys.PlayerEntity import Player
+from ocd_api_rest.entitys.RefreshTokenEntity import RefreshToken
 from ocd_api_rest.entitys.SaveEntity import Save
 from sqlalchemy import Engine
 from sqlmodel import Session, SQLModel, create_engine
@@ -19,7 +20,7 @@ class SqlEngine:
 
     engine: ClassVar[Engine | None] = None
     session: Session | None = None
-    models: ClassVar[tuple[type[SQLModel], ...]] = (Player, Save)
+    models: ClassVar[tuple[type[SQLModel], ...]] = (Player, Save, RefreshToken)
 
     @classmethod
     def initialize_database(cls) -> Engine:

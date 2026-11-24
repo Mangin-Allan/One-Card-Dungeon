@@ -5,7 +5,7 @@ from typing import ClassVar
 from ocd_api_rest.entitys.SaveEntity import Save
 from ocd_api_rest.repositorys.SqlRepository import SqlRepository
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import select
+from sqlmodel import col, select
 
 
 class SaveRepository(SqlRepository[Save]):
@@ -18,7 +18,9 @@ class SaveRepository(SqlRepository[Save]):
         _FIELD_NAMES (set[str]): SQL fields allowed for filtering and ordering.
     """
 
-    _FIELD_NAMES: ClassVar = {"id", "name", "path", "id_player_1", "id_player_2", "saved_at"}
+    _FIELD_NAMES: ClassVar = {
+        "id", "name", "path", "id_player_1", "id_player_2", "saved_at", "is_crash", "id_base_save"
+    }
 
     @property
     def model(self) -> type[Save]:
@@ -39,6 +41,23 @@ class SaveRepository(SqlRepository[Save]):
             Save | None: Found row, or ``None`` if it does not exist.
         """
         statement = select(Save).where(Save.id == id)
+        try:
+            results = self.session.exec(statement)
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
+        return results.first()
+
+    async def get_crash_of(self, id_base_save: int) -> Save | None:
+        """Searches for the crash save of a save (a game has one crash save at most).
+
+        Args:
+            id_base_save (int): Identifier of the save the game was loaded from.
+
+        Returns:
+            Save | None: The crash save, or ``None`` if the game has none.
+        """
+        statement = select(Save).where(col(Save.is_crash).is_(True), Save.id_base_save == id_base_save)
         try:
             results = self.session.exec(statement)
         except SQLAlchemyError:
@@ -68,13 +87,17 @@ class SaveRepository(SqlRepository[Save]):
             value (str): Textual value received in the filter.
 
         Returns:
-            str | int: Integer for ``id``, ``id_player_1``, and ``id_player_2``;
-                text otherwise.
+            str | int: Integer for ``id``, ``id_player_1``, ``id_player_2`` and
+                ``id_base_save``; boolean for ``is_crash`` (``"true"``/``"false"``); text otherwise.
 
         Raises:
-            ValueError: If an expected numeric value is not an integer.
+            ValueError: If an expected numeric or boolean value is not valid.
         """
-        if key in {"id", "id_player_1", "id_player_2"}:
+        if key == "is_crash":
+            if value not in {"true", "false"}:
+                raise ValueError("Invalid boolean value for Save field 'is_crash'")
+            return value == "true"
+        if key in {"id", "id_player_1", "id_player_2", "id_base_save"}:
             try:
                 return int(value)
             except ValueError as error:
@@ -105,6 +128,8 @@ class SaveRepository(SqlRepository[Save]):
         save.id_player_1 = data.id_player_1
         save.id_player_2 = data.id_player_2
         save.saved_at = data.saved_at
+        save.is_crash = data.is_crash
+        save.id_base_save = data.id_base_save
         try:
             self.session.commit()
             self.session.refresh(save)

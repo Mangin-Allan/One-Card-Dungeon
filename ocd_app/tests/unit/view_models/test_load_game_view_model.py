@@ -141,6 +141,26 @@ def test_load_party_opens_the_saved_game(
     assert game_manager.save_id == save.id
 
 
+def test_a_crash_copy_opens_the_game_where_it_crashed_and_goes_on_with_its_save(
+    monkeypatch: pytest.MonkeyPatch, save_service: FakeSaveService
+) -> None:
+    game = LibGameManagerService.new_game(str(GRID_PATH), [PlayerFactory.create_default("PlayerBase")], "game_3f9a1c2e")
+    base = save_service.add("game_3f9a1c2e", game.serialise())
+    crash_id = save_service.save_crash(None, base.id, "game_3f9a1c2e", game.serialise())
+    assert crash_id is not None
+    view_model = make_view_model(save_service)
+    game_view = Mock()
+    monkeypatch.setattr(load_game_module, "GameView", game_view)
+
+    view_model.load_party(save_service.saves[crash_id][0])
+    view_model.navigation_manager.goto.call_args.args[0]("screen", "manager")
+
+    game_manager = game_view.call_args.args[2]
+    # Saved in the save it comes from; its autosave goes on in the same crash copy.
+    assert game_manager.save_id == base.id
+    assert game_manager.crash_id == crash_id
+
+
 @pytest.mark.parametrize("data", ["", "not json", "{}"])
 def test_load_party_stays_on_the_screen_when_the_save_is_unreadable(
     save_service: FakeSaveService, data: str
@@ -297,8 +317,27 @@ def test_the_leader_joins_the_loaded_game_and_keeps_its_save(
 
     assert view_model.update() is True
 
-    launcher.open_saved_game.assert_called_once_with(view_model.navigation_manager, event, save.id)
+    launcher.open_saved_game.assert_called_once_with(view_model.navigation_manager, event, save.id, None)
     assert lobby.game_ready_event is None
+
+
+def test_the_crash_copy_of_a_party_game_goes_on_with_its_save_and_its_copy(
+    save_service: FakeSaveService, lobby: FakeLobbyService, launcher: Mock
+) -> None:
+    base = party_save(save_service)
+    crash_id = save_service.save_crash(None, base.id, "room_1", save_service.saves[base.id][1])
+    assert crash_id is not None
+    crash = save_service.saves[crash_id][0]
+    view_model = make_view_model(save_service)
+    view_model.load_party(crash)
+    lobby.party.update(save_id=str(crash.id), can_start=True)
+    view_model.update()
+    event = ready_event({"level": 0})
+    lobby.game_ready_event = event
+
+    view_model.update()
+
+    launcher.open_saved_game.assert_called_once_with(view_model.navigation_manager, event, base.id, crash.id)
 
 
 def test_an_unreadable_game_of_the_game_server_is_told(

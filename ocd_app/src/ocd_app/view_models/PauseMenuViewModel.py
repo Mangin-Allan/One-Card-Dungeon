@@ -21,6 +21,7 @@ class PauseMenuViewModel:
         resume_view (ViewFactory): Builds the game view to go back to.
         on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
         has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
+        on_ended (Callable[[], object]): Leaves the game cut by the other player (its crash copy is kept).
         message (str): Why the game was not saved, empty if nothing went wrong.
 
     Methods:
@@ -43,6 +44,7 @@ class PauseMenuViewModel:
         resume_view: ViewFactory,
         on_exit: Callable[[], object] = lambda: None,
         has_ended: Callable[[], bool] = lambda: False,
+        on_ended: Callable[[], object] = lambda: None,
     ) -> None:
         """
         Create the content of the popup.
@@ -53,6 +55,7 @@ class PauseMenuViewModel:
             resume_view (ViewFactory): Builds the game view to go back to.
             on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
             has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
+            on_ended (Callable[[], object]): Leaves the game cut by the other player (its crash copy is kept).
         """
         self.navigation_manager = navigation_manager
         self.on_save = on_save
@@ -60,6 +63,7 @@ class PauseMenuViewModel:
         self.resume_view = resume_view
         self.on_exit = on_exit
         self.has_ended = has_ended
+        self.on_ended = on_ended
 
     @property
     def buttons(self) -> list[ButtonModel]:
@@ -84,7 +88,8 @@ class PauseMenuViewModel:
         """
         if not self.has_ended():
             return False
-        self.exit()
+        self.on_ended()
+        self._go_home()
         return True
 
     def save_and_exit(self) -> None:
@@ -103,6 +108,9 @@ class PauseMenuViewModel:
     def exit(self) -> None:
         """Leave the game, then go back to the main menu without saving."""
         self.on_exit()
+        self._go_home()
+
+    def _go_home(self) -> None:
         # Imported here: the home screen leads back to the game, which opens this popup.
         from ocd_app.views.HomeView import HomeView
 

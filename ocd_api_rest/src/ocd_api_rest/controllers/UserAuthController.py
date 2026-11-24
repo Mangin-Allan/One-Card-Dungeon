@@ -4,11 +4,10 @@ from typing import ClassVar
 
 from fastapi import APIRouter, HTTPException
 from ocd_api_rest.dtos.PlayerDTOOut import PlayerDTOOut
+from ocd_api_rest.dtos.RefreshDTOIn import RefreshDTOIn
 from ocd_api_rest.dtos.TokenDTOOut import TokenDTOOut
 from ocd_api_rest.dtos.UserAuthDTOIn import UserAuthDTOIn
 from ocd_api_rest.services.UserAuthService import UserAuthService
-from ocd_api_rest.shared.AuthManager import AuthManager
-from ocd_api_rest.shared.CurrentPlayer import CurrentPlayer
 
 
 class UserAuthController:
@@ -56,52 +55,57 @@ class UserAuthController:
     @router.post("/token")
     @staticmethod
     async def getToken(data: UserAuthDTOIn) -> TokenDTOOut:
-        """POST ``/auth/token`` exchanges credentials for an access token.
+        """POST ``/auth/token`` exchanges credentials for an access token and a refresh token.
 
         Args:
             data (UserAuthDTOIn): Username and password of the player.
 
         Returns:
-            TokenDTOOut: Bearer token whose subject is the player id.
+            TokenDTOOut: Short access token (Bearer) and long refresh token.
 
         Raises:
             HTTPException: 401 if the credentials are wrong.
         """
-        token = await UserAuthController._get_service().getToken(
-            data.username, data.password
-        )
-        if token is None:
+        tokens = await UserAuthController._get_service().getToken(data.username, data.password)
+        if tokens is None:
             raise HTTPException(
                 status_code=401,
                 detail="Incorrect username or password",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        return UserAuthController._to_dto(token)
+        return tokens
 
     @router.post("/refresh")
     @staticmethod
-    async def refresh(player_id: CurrentPlayer) -> TokenDTOOut:
-        """POST ``/auth/refresh`` exchanges a still valid token for a new one.
+    async def refresh(data: RefreshDTOIn) -> TokenDTOOut:
+        """POST ``/auth/refresh`` exchanges a refresh token for new tokens.
 
-        The game renews its token before it expires, so the session lasts while it is played.
+        Called by the client when its access token has expired. The refresh token sent is
+        used once: a new one is given with the new access token.
 
         Args:
-            player_id (int): Player of the token, resolved by ``CurrentPlayer``.
+            data (RefreshDTOIn): Refresh token of the session.
 
         Returns:
-            TokenDTOOut: New bearer token, valid for a full lifetime.
+            TokenDTOOut: New access token and new refresh token.
 
         Raises:
-            HTTPException: 401 if the token is invalid or expired, or the player no longer exists.
+            HTTPException: 401 if the refresh token is unknown, already used, or expired:
+                the player has to log in again.
         """
-        token = await UserAuthController._get_service().refresh_token(player_id)
-        if token is None:
+        tokens = await UserAuthController._get_service().refresh(data.refresh_token)
+        if tokens is None:
             raise HTTPException(
-                status_code=401, detail="Not authenticated", headers={"WWW-Authenticate": "Bearer"}
+                status_code=401, detail="Session expired", headers={"WWW-Authenticate": "Bearer"}
             )
-        return UserAuthController._to_dto(token)
+        return tokens
 
+    @router.post("/logout", status_code=204)
     @staticmethod
-    def _to_dto(token: str) -> TokenDTOOut:
-        """Wraps a token with its lifetime, in seconds."""
-        return TokenDTOOut(access_token=token, expires_in=int(AuthManager.TOKEN_LIFETIME.total_seconds()))
+    async def logout(data: RefreshDTOIn) -> None:
+        """POST ``/auth/logout`` ends the session of a refresh token.
+
+        Args:
+            data (RefreshDTOIn): Refresh token of the session to end.
+        """
+        await UserAuthController._get_service().logout(data.refresh_token)

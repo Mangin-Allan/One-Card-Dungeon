@@ -18,7 +18,8 @@ class HttpSaveService(ISaveService):
     whose id is asked to GET /players/?username=. The list only shows the saves of the
     current party: alone, the solo saves; with bob, the saves with bob (filtered in SQL by the API).
 
-    A request refused with 401 ends the session (expired token): the game goes back to the login screen.
+    A request refused with 401 (expired access token) renews the tokens and is sent again; if the
+    session can't be renewed, it ends and the game goes back to the login screen.
 
     Attributes:
         auth (IAuthService): Who is logged in, with the token (renewed in time) and the partner.
@@ -41,11 +42,13 @@ class HttpSaveService(ISaveService):
         self.client = ApiClient() if client is None else client
 
     def _request(self, method: str, path: str, body: object = None) -> tuple[int, Any]:
-        """Send a request with the token of the session; a 401 ends the session."""
+        """Send a request with the access token; on 401, renew the tokens once and send it again."""
         token = self.auth.token()
         if token is None:
             return 401, None
         status, answer = self.client.request(method, path, body, token)
+        if status == 401 and self.auth.refresh(token):
+            status, answer = self.client.request(method, path, body, self.auth.token())
         if status == 401:
             self.auth.expire()
         return status, answer
@@ -75,6 +78,8 @@ class HttpSaveService(ISaveService):
                 name=str(save["name"]),
                 saved_at=datetime.fromisoformat(str(save["saved_at"])),
                 players=tuple(str(player) for player in cast(list[object], save.get("players") or [])),
+                is_crash=save.get("is_crash") is True,
+                base_id=None if save.get("id_base_save") is None else int(str(save["id_base_save"])),
             )
             for save in saves
         ]
@@ -107,16 +112,34 @@ class HttpSaveService(ISaveService):
             int | None: The identifier of the save, or None if it failed (API unreachable,
                 partner unknown...).
         """
+        return self._write(save_id, {"name": name, "data": data})
+
+    def save_crash(self, crash_id: int | None, base_id: int | None, name: str, data: str) -> int | None:
+        """
+        Create or replace the crash copy of a game (saves/crash_<players>_<id>.json).
+
+        Args:
+            crash_id (int | None): The crash copy of this game, None until it is written.
+            base_id (int | None): The save the game was loaded from, None for a game never saved.
+            name (str): The identifier of the game.
+            data (str): The JSON of the game.
+
+        Returns:
+            int | None: The identifier of the crash copy, or None if it failed.
+        """
+        return self._write(crash_id, {"name": name, "data": data, "is_crash": True, "id_base_save": base_id})
+
+    def _write(self, save_id: int | None, save: dict[str, object]) -> int | None:
+        """POST a new save, or PUT an existing one, with the partner as player 2."""
         try:
             partner_id = self._partner_id()
         except LookupError:
             return None
-
-        save: dict[str, str | int | None] = {"name": name, "id_player_2": partner_id, "data": data}
+        body_sent = {**save, "id_player_2": partner_id}
         if save_id is None:
-            status, body = self._request("POST", "/saves/", save)
+            status, body = self._request("POST", "/saves/", body_sent)
         else:
-            status, body = self._request("PUT", f"/saves/{save_id}", save)
+            status, body = self._request("PUT", f"/saves/{save_id}", body_sent)
         if status != 200:
             return None
         return int(body["id"])

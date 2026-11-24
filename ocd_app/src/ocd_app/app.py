@@ -66,7 +66,7 @@ def main(start_view: ViewFactory = LoginView) -> None:
                 navigator.current_view.handle_event(event)
                 redraw_debugger.end_event()
 
-        # The token has expired (game left open too long): log in again.
+        # The session has ended (refresh token refused or expired): log in again.
         if IAuthService.instance().session.expired and not isinstance(navigator.current_view, LoginView):
             navigator.goto(LoginView)
 
@@ -75,6 +75,9 @@ def main(start_view: ViewFactory = LoginView) -> None:
         navigator.current_view.update(dt_ms)
         redraw_debugger.end_event()
         redraw_debugger.tick()
+
+    # The game is closed: end the session in the API (its refresh token can no longer be used).
+    IAuthService.instance().logout()
 
 
 if __name__ == "__main__":

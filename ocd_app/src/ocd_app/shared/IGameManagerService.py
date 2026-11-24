@@ -1,11 +1,19 @@
 """What the views need from a game, so they can be tested without the real game manager."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
 from ocd_lib.state.AbcState import AbcState
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StateRollDice import StateRollDice
+
+if TYPE_CHECKING:
+    from ocd_app.services.AutoSave import AutoSave
 
 
 class IGameManagerService(ABC):
@@ -16,6 +24,8 @@ class IGameManagerService(ABC):
 
     Attributes:
         save_id (int | None): The save of this game in the API, None until it is saved.
+        crash_id (int | None): The crash copy of this game in the API (autosave), None until written.
+        auto_save (AutoSave | None): The autosave of the game, kept with it between its screens.
 
     Methods:
         next(self) -> None:
@@ -30,6 +40,8 @@ class IGameManagerService(ABC):
             Return the JSON of the current game.
         game_id(self) -> str:
             Return the identifier of the game.
+        turn_save(self) -> str | None:
+            The JSON of the game at the start of the current turn, for its crash copy.
     """
 
     @abstractmethod
@@ -52,6 +64,8 @@ class IGameManagerService(ABC):
     def state(self) -> AbcState:
         """Return the current state of the game."""
     save_id: int | None = None
+    crash_id: int | None = None
+    auto_save: AutoSave | None = None
 
     @abstractmethod
     def serialise(self) -> str:
@@ -60,6 +74,23 @@ class IGameManagerService(ABC):
     @abstractmethod
     def game_id(self) -> str:
         """Return the identifier of the game, which names its save."""
+
+    def turn_save(self) -> str | None:
+        """
+        The JSON of the game between two turns, written in its crash copy.
+
+        A saved game starts again before the dice, so the game is written once the monsters
+        have played (StateMonster) or before the dice are rolled (StateRollDice).
+
+        Returns:
+            str | None: The game between two turns while a player is alive, else None.
+        """
+        current_map = self.board().current_map
+        if not isinstance(self.state(), (StateMonster, StateRollDice)) or current_map is None:
+            return None
+        if not any(player.hp > 0 for player in current_map.players):
+            return None  # the game is over
+        return self.serialise()
 
     # --- Propriétés et méthodes de session (solo par défaut, surchargées en multijoueur) ---
 

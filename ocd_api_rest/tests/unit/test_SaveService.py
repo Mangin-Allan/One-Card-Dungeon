@@ -92,6 +92,8 @@ def test_get_returns_save_with_file_data(
         "id_player_2": 2,
         "players": ["alice", "bob"],
         "data": '{"level": 3}',
+        "is_crash": False,
+        "id_base_save": None,
     }
     file_repository.get.assert_awaited_once_with("7-Boss")
 
@@ -149,7 +151,16 @@ def test_get_all_maps_saves_without_loading_files(
         "page": 1,
         "total_page": 1,
         "data": [
-            {"id": 7, "name": "Boss", "id_player_1": 1, "id_player_2": 2, "players": ["alice", "bob"], "data": None},
+            {
+                "id": 7,
+                "name": "Boss",
+                "id_player_1": 1,
+                "id_player_2": 2,
+                "players": ["alice", "bob"],
+                "data": None,
+                "is_crash": False,
+                "id_base_save": None,
+            },
             {
                 "id": 8,
                 "name": "Minion",
@@ -157,6 +168,8 @@ def test_get_all_maps_saves_without_loading_files(
                 "id_player_2": None,
                 "players": [],
                 "data": None,
+                "is_crash": False,
+                "id_base_save": None,
             },
         ],
     }
@@ -233,6 +246,8 @@ def test_create_persists_save_then_file_then_save_path(
         "id_player_2": 2,
         "players": ["alice", "bob"],
         "data": None,
+        "is_crash": False,
+        "id_base_save": None,
     }
     save_repository.create.assert_awaited_once()
     file_repository.create.assert_awaited_once_with(
@@ -259,6 +274,78 @@ def test_create_solo_save_path_has_one_name(
 
     file_repository.create.assert_awaited_once_with(
         FileEntity(path="saves/alice_7.json", data="x")
+    )
+
+
+def test_create_crash_save_path_starts_with_crash(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    created_save = Save(id=8, name="Boss", id_player_1=1, id_player_2=2, path=None)
+    save_repository.create = AsyncMock(return_value=created_save)
+    file_repository.create = AsyncMock(
+        return_value=FileEntity(path="saves/crash_alice_bob_8.json", data="x")
+    )
+    save_repository.update = AsyncMock(return_value=created_save)
+
+    run(service.create(SaveDTOIn(name="Boss", id_player_1=1, id_player_2=2, data="x", is_crash=True)))
+
+    file_repository.create.assert_awaited_once_with(
+        FileEntity(path="saves/crash_alice_bob_8.json", data="x")
+    )
+    inserted: Save = save_repository.create.await_args.args[0]
+    assert inserted.is_crash
+
+
+def test_create_crash_save_of_a_save_keeps_its_base(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    created_save = Save(id=8, name="Solo", id_player_1=1, path=None)
+    save_repository.get_crash_of = AsyncMock(return_value=None)
+    save_repository.create = AsyncMock(return_value=created_save)
+    file_repository.create = AsyncMock(
+        return_value=FileEntity(path="saves/crash_alice_8.json", data="x")
+    )
+    save_repository.update = AsyncMock(return_value=created_save)
+
+    run(service.create(SaveDTOIn(name="Solo", id_player_1=1, data="x", is_crash=True, id_base_save=7)))
+
+    save_repository.get_crash_of.assert_awaited_once_with(7)
+    inserted: Save = save_repository.create.await_args.args[0]
+    assert inserted.id_base_save == 7
+    file_repository.create.assert_awaited_once_with(
+        FileEntity(path="saves/crash_alice_8.json", data="x")
+    )
+
+
+def test_create_crash_save_replaces_the_crash_save_of_the_same_save(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    crash = Save(
+        id=8, name="Solo", path="saves/crash_alice_8.json", id_player_1=1, is_crash=True, id_base_save=7
+    )
+    save_repository.get_crash_of = AsyncMock(return_value=crash)
+    save_repository.get = AsyncMock(return_value=crash)
+    save_repository.update = AsyncMock(return_value=crash)
+    save_repository.create = AsyncMock()
+    file_repository.update = AsyncMock()
+
+    result = run(service.create(
+        SaveDTOIn(name="Solo", id_player_1=1, data="later", is_crash=True, id_base_save=7)
+    ))
+
+    assert result.id == 8
+    save_repository.create.assert_not_called()
+    file_repository.update.assert_awaited_once_with(
+        "saves/crash_alice_8.json", FileEntity(path="saves/crash_alice_8.json", data="later")
     )
 
 
@@ -367,6 +454,25 @@ def test_update_new_players_moves_file(
     file_repository.delete.assert_awaited_once_with("saves/alice_bob_7.json")
     file_repository.update.assert_not_called()
     assert save.path == "saves/carol_7.json"
+
+
+def test_update_crash_save_to_normal_save_renames_its_file(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+    user_repository: MagicMock,
+) -> None:
+    save = Save(id=8, name="Solo", path="saves/crash_alice_8.json", id_player_1=1, is_crash=True)
+    save_repository.get = AsyncMock(return_value=save)
+    save_repository.update = AsyncMock(return_value=save)
+    file_repository.create = AsyncMock(return_value=FileEntity(path="saves/alice_8.json", data="x"))
+    file_repository.delete = AsyncMock(return_value=True)
+
+    result = run(service.update(8, SaveDTOIn(name="Solo", id_player_1=1, data="x")))
+
+    assert not result.is_crash
+    file_repository.create.assert_awaited_once_with(FileEntity(path="saves/alice_8.json", data="x"))
+    file_repository.delete.assert_awaited_once_with("saves/crash_alice_8.json")
 
 
 def test_update_rejects_unknown_player(

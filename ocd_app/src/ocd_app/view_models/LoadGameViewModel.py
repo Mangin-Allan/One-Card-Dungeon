@@ -84,8 +84,8 @@ class LoadGameViewModel:
         self.hovered_row = -1
         self.pending_delete: SaveSummary | None = None
         self.session = IAuthService.instance().session
-        self._launching: int | None = None
-        self._loaded_save_id: int | None = None
+        self._launching: SaveSummary | None = None
+        self._loaded_save: SaveSummary | None = None
         self.message = ""
 
     @property
@@ -189,7 +189,7 @@ class LoadGameViewModel:
         if save_json is None:
             return LoadGameAction.INVALID_SAVE
         try:
-            game_manager = LibGameManagerService.from_save(save_json, save.name, save.id)
+            game_manager = LibGameManagerService.from_save(save_json, save.name, save.save_id, save.crash_id)
         except (ValueError, TypeError, KeyError, ArgumentError):
             return LoadGameAction.INVALID_SAVE
         self.navigation_manager.goto(
@@ -211,7 +211,7 @@ class LoadGameViewModel:
             self.message = "THIS SAVE CAN'T BE READ"
             return LoadGameAction.INVALID_SAVE
         IPartyService.instance().set_launch_mode("load", str(save.id), cast(dict[str, Any], data))
-        self._launching = save.id
+        self._launching = save
         self.message = "LOADING THE GAME..."
         return LoadGameAction.WAITING
 
@@ -227,8 +227,9 @@ class LoadGameViewModel:
             return False
         service = IPartyService.instance()
         party = service.party
-        if self._launching is not None and party.get("save_id") == str(self._launching) and party.get("can_start"):
-            self._loaded_save_id, self._launching = self._launching, None
+        launching = self._launching
+        if launching is not None and party.get("save_id") == str(launching.id) and party.get("can_start"):
+            self._loaded_save, self._launching = launching, None
             try:
                 service.launch_game()
             except (httpx.HTTPError, OSError):
@@ -239,7 +240,14 @@ class LoadGameViewModel:
         if not ready:
             return False
         service.game_ready_event = None
-        if not RemoteGameLauncher.open_saved_game(self.navigation_manager, ready, self._loaded_save_id):
+        loaded = self._loaded_save
+        opened = RemoteGameLauncher.open_saved_game(
+            self.navigation_manager,
+            ready,
+            None if loaded is None else loaded.save_id,
+            None if loaded is None else loaded.crash_id,
+        )
+        if not opened:
             self.message = "THIS SAVE CAN'T BE READ"
         return True
 

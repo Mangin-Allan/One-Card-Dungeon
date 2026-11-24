@@ -44,6 +44,21 @@ def test_the_states_of_the_server_are_applied_by_the_game_loop_only(bridge: Magi
     assert service.active_player_index == 1
 
 
+def test_player_1_keeps_the_game_of_the_start_of_the_turn_for_its_autosave(bridge: MagicMock) -> None:
+    service = RemoteGameManagerService("r1", 0, MagicMock())
+    updated = MagicMock()
+    service.set_on_state_updated(updated)
+    assert service.turn_save() is None
+
+    service._on_server_message({"type": "TURN_STARTED", "save_data": {"level": 2}})
+
+    updated.assert_called_once_with()
+    # Applied by the game loop, as the other states of the server.
+    assert service.turn_save() is None
+    assert service.consume_dirty() is True
+    assert service.turn_save() == '{"level": 2}'
+
+
 def test_a_lost_connection_ends_the_game(bridge: MagicMock) -> None:
     service = RemoteGameManagerService("r1", 1, MagicMock())
     updated = MagicMock()

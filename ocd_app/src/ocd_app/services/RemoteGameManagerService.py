@@ -53,6 +53,8 @@ class RemoteGameManagerService(IGameManagerService):
         self._board = initial_board
         self._state: AbcState = StateRollDice(self._board)
         self._last_save_data: dict[str, Any] | None = None
+        # The game at the start of the current turn, sent by the server to player 1 (autosave).
+        self._turn_save: str | None = None
         self._ended = False
         self._left = False
         # The states sent by the server, applied by the game loop (consume_dirty) and not by the
@@ -110,6 +112,9 @@ class RemoteGameManagerService(IGameManagerService):
             msg = self._pending.get_nowait()
             if msg["type"] == "FULL_STATE":
                 self._apply_snapshot(msg["state"])
+            elif msg["type"] == "TURN_STARTED":
+                self._turn_save = json.dumps(msg["save_data"])
+                self.dirty = True
             else:
                 self._apply_delta(msg["changes"])
         if self.dirty:
@@ -129,7 +134,7 @@ class RemoteGameManagerService(IGameManagerService):
     def _on_server_message(self, msg: dict[str, Any]) -> None:
         msg_type = msg.get("type")
 
-        if msg_type in ("FULL_STATE", "STATE_DELTA"):
+        if msg_type in ("FULL_STATE", "STATE_DELTA", "TURN_STARTED"):
             self._pending.put(msg)
             if msg_type == "FULL_STATE":
                 self.synced = True  # the game screen can be shown: consume_dirty applies the state
@@ -272,6 +277,10 @@ class RemoteGameManagerService(IGameManagerService):
 
     def game_id(self) -> str:
         return self._room_id
+
+    def turn_save(self) -> str | None:
+        """The game at the start of the current turn, as the server sent it (player 1 only)."""
+        return self._turn_save
 
     @property
     def has_ended(self) -> bool:

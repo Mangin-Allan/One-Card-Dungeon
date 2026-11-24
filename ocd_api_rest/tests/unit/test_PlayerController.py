@@ -47,7 +47,7 @@ def test_service_get_by_username_hides_the_password_hash() -> None:
     repository.get_by_username = AsyncMock(
         return_value=Player(id=2, username="bob", pwd_hash="hash")
     )
-    service = UserAuthService(repository=repository, auth_manager=MagicMock())
+    service = UserAuthService(repository=repository, auth_manager=MagicMock(), refresh_repository=MagicMock())
 
     assert run(service.get_by_username("bob")) == PlayerDTOOut(id=2, username="bob")
 
@@ -55,6 +55,6 @@ def test_service_get_by_username_hides_the_password_hash() -> None:
 def test_service_get_by_username_unknown() -> None:
     repository = MagicMock()
     repository.get_by_username = AsyncMock(return_value=None)
-    service = UserAuthService(repository=repository, auth_manager=MagicMock())
+    service = UserAuthService(repository=repository, auth_manager=MagicMock(), refresh_repository=MagicMock())
 
     assert run(service.get_by_username("ghost")) is None

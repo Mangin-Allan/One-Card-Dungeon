@@ -1,6 +1,6 @@
 """Log in and register the players through the REST API."""
 
-from datetime import UTC, datetime, timedelta
+import threading
 from typing import Any
 
 from ocd_app.services.ApiClient import ApiClient
@@ -10,8 +10,12 @@ from ocd_app.shared.IAuthService import IAuthService
 
 class HttpAuthService(IAuthService):
     """
-    The accounts kept by the API: POST /auth/token to log in, POST /auth/register to register,
-    POST /auth/refresh to renew the token before it expires (the session lasts while the game is played).
+    The accounts kept by the API: POST /auth/token to log in, POST /auth/register to register.
+
+    The login gives a short access token, sent with every request, and a long refresh token.
+    When the API refuses the access token (expired), POST /auth/refresh exchanges the refresh
+    token for new tokens, and the request is sent again: the session lasts while the game is
+    played. POST /auth/logout ends the session when the game is closed.
 
     Attributes:
         session (Session): Who is logged in, given the pseudo and the token when a login or a registration is OK.
@@ -22,8 +26,10 @@ class HttpAuthService(IAuthService):
             Ask the API for a token.
         register(self, pseudo: str, password: str) -> AuthResult:
             Create the account through the API, then log in.
-        token(self) -> str | None:
-            The token of the session, renewed first when it expires soon.
+        refresh(self) -> bool:
+            Exchange the refresh token for new tokens.
+        logout(self) -> None:
+            End the session in the API.
     """
 
     def __init__(self, client: ApiClient | None = None) -> None:
@@ -35,6 +41,7 @@ class HttpAuthService(IAuthService):
         """
         super().__init__()
         self.client = ApiClient() if client is None else client
+        self._refresh_lock = threading.Lock()
 
     def login(self, pseudo: str, password: str) -> AuthResult:
         """
@@ -51,7 +58,7 @@ class HttpAuthService(IAuthService):
         status, body = self.client.request("POST", "/auth/token", {"username": pseudo, "password": password})
         if status == 200:
             self.session.player = pseudo
-            self._keep_token(body)
+            self._keep_tokens(body)
             self.session.expired = False
             return AuthResult.OK
         if status in (401, 422):
@@ -79,36 +86,45 @@ class HttpAuthService(IAuthService):
             return AuthResult.SERVER_UNREACHABLE
         return self.login(pseudo, password)
 
-    def token(self) -> str | None:
+    def refresh(self, failed_token: str | None = None) -> bool:
         """
-        The token of the session, renewed first once half of its lifetime has passed.
+        Exchange the refresh token for new tokens, when the access token has expired.
 
-        Renewing at half of the lifetime given by the API (expires_in) needs no delay of its own,
-        and follows the API if it changes the lifetime. If the API can't be reached, the current
-        token is kept while it is valid.
+        The refresh token is used once: the API gives a new one with the new access token.
+        One renewal at a time (the autosave sends its requests from another thread): a request
+        refused with a token already renewed by another one is just sent again, with the new token,
+        instead of sending the used refresh token, which would end the session.
+
+        Args:
+            failed_token (str | None): The access token the API refused.
 
         Returns:
-            str | None: The token, or None if nobody is logged in or the session has expired.
+            bool: True if the tokens are renewed. False if the API refuses the refresh token
+                (the session ends: back to the login screen) or can't be reached.
         """
-        token, expires_at, renew_at = self.session.token, self.session.expires_at, self.session.renew_at
-        if token is None or expires_at is None or renew_at is None:
-            return token
-        now = datetime.now(UTC)
-        if now >= expires_at:
-            self.expire()
-            return None
-        if now >= renew_at:
-            status, body = self.client.request("POST", "/auth/refresh", token=token)
-            if status == 200:
-                self._keep_token(body)
-            elif status == 401:
+        with self._refresh_lock:
+            token = self.session.token
+            if failed_token is not None and token is not None and token != failed_token:
+                return True
+            refresh_token = self.session.refresh_token
+            if refresh_token is None:
                 self.expire()
-        return self.session.token
+                return False
+            status, body = self.client.request("POST", "/auth/refresh", {"refresh_token": refresh_token})
+            if status == 200:
+                self._keep_tokens(body)
+                return True
+            if status in (401, 422):
+                self.expire()
+            return False
 
-    def _keep_token(self, body: Any) -> None:
-        """Keep the token given by the API, when it expires, and when to renew it (half of its lifetime)."""
-        lifetime = timedelta(seconds=int(body["expires_in"]))
-        now = datetime.now(UTC)
+    def logout(self) -> None:
+        """End the session in the API: its refresh token can no longer give tokens."""
+        if self.session.refresh_token is not None:
+            self.client.request("POST", "/auth/logout", {"refresh_token": self.session.refresh_token})
+        super().logout()
+
+    def _keep_tokens(self, body: Any) -> None:
+        """Keep the tokens given by the API."""
         self.session.token = str(body["access_token"])
-        self.session.expires_at = now + lifetime
-        self.session.renew_at = now + lifetime / 2
+        self.session.refresh_token = str(body["refresh_token"])

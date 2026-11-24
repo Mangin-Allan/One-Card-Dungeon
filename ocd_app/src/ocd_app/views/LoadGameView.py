@@ -189,7 +189,7 @@ class LoadGameView(AbcView):
             name = self._truncate(save.title, self.theme.GRID * 3, rect.width - 300)
             name_surface = self._render(name, self.theme.GRID * 3, self.theme.OS_CLAIR)
             self.screen.blit(name_surface, (rect.left + 18, rect.top + 13))
-            save_surface = self._render(self._truncate(save.partner, self.theme.GRID * 2, rect.width - 300), self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
+            save_surface = self._render(self._truncate(save.kind, self.theme.GRID * 2, rect.width - 300), self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
             self.screen.blit(save_surface, (rect.left + 18, rect.top + 43))
             date_surface = self._render(save.date, self.theme.GRID * 2, self.theme.GRIS_TEXTE)
             delete_button = self.delete_buttons[row]
@@ -333,7 +333,7 @@ class LoadGameView(AbcView):
         pygame.draw.rect(self.screen, self.theme.GRIS_BORD, popup, 2)
         pygame.draw.rect(self.screen, self.theme.ROUILLE, (popup.left + 32, popup.top, popup.width - 64, 2))
         self.screen.blit(self._delete_title, self._delete_title.get_rect(center=(popup.centerx, popup.top + 36)))
-        name = self._truncate(f"{pending.title} {pending.partner} - {pending.date}", self.theme.GRID * 2, popup.width - 48)
+        name = self._truncate(f"{pending.title} {pending.kind} - {pending.date}", self.theme.GRID * 2, popup.width - 48)
         name_surface = self._render(name, self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
         self.screen.blit(name_surface, name_surface.get_rect(center=(popup.centerx, popup.top + 72)))
         self.cancel_delete_button.draw(self.screen)

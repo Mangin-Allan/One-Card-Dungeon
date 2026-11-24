@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
+from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.shared.IPartyService import IPartyService
@@ -84,6 +85,10 @@ class GameViewModel:
             Save the game in the API.
         leave_if_ended(self) -> bool:
             Go back to the main menu if the other player has left the game.
+        leave_cut_game(self) -> None, quit_game(self) -> None:
+            Leave the game, keeping its crash copy (game cut) or deleting it (left without saving).
+        autosave(self) -> None:
+            Write the game in its crash copy if a new turn started.
         roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
             The actions of the turn, in their order.
         can_use_skill (property) -> bool, use_skill(self) -> bool:
@@ -140,6 +145,10 @@ class GameViewModel:
         )
         self.player_view_model: PlayerViewModel = PlayerViewModelFactory.create(game_manager, self.player_index)
         self.zones_hidden = False
+        # The player who saves the game keeps its crash copy (autosave), from screen to screen.
+        if self.shows_settings and game_manager.auto_save is None:
+            game_manager.auto_save = AutoSave(game_manager, self.save_service)
+        self.autosave()
 
     @property
     def monster_name(self) -> str:
@@ -225,8 +234,14 @@ class GameViewModel:
             return
         from ocd_app.views.EndGameView import EndGameView
 
+        self._discard_crash_copy()
         level = self.level
         self.navigation_manager.goto(lambda screen, manager: EndGameView(screen, manager, won=True, level=level))
+
+    def _discard_crash_copy(self) -> None:
+        """The game is over: there is nothing left to go on with in its crash copy."""
+        if self.game_manager.auto_save is not None:
+            self.game_manager.auto_save.discard()
 
     def open_game_over(self) -> None:
         """Open the game over popup over the screen."""
@@ -234,6 +249,7 @@ class GameViewModel:
             return
         from ocd_app.views.EndGameView import EndGameView
 
+        self._discard_crash_copy()
         level = self.level
         self.navigation_manager.goto(
             lambda screen, manager: EndGameView(
@@ -277,8 +293,9 @@ class GameViewModel:
             self.navigation_manager,
             on_save=self.save_game,
             resume_view=resume_view,
-            on_exit=game_manager.leave,
+            on_exit=self.quit_game,
             has_ended=lambda: game_manager.has_ended,
+            on_ended=self.leave_cut_game,
         )
         self.navigation_manager.goto(
             lambda screen, manager: PauseMenuView(screen, manager, pause_menu)
@@ -398,6 +415,7 @@ class GameViewModel:
         gm = self.game_manager
         if not gm.consume_dirty():
             return False, False
+        self.autosave()
 
         level_changed = False
         new_level = gm.board().current_map_index
@@ -468,9 +486,13 @@ class GameViewModel:
 
     @property
     def can_save(self) -> bool:
-        """The game is paused and saved between two turns only, before the dice are rolled,
-        by player 1 only in multiplayer."""
-        return self.shows_settings and self.is_state_active(StateRollDice)
+        """The game is paused and saved between two turns only: once the monsters have played
+        (StateMonster, the Roll Dice button is waiting) or before the dice are rolled, while the
+        player is alive; by player 1 only in multiplayer."""
+        between_turns = self.is_state_active(StateRollDice) or (
+            self.is_state_active(StateMonster) and not self.is_game_over
+        )
+        return self.shows_settings and between_turns
 
     def leave_if_ended(self) -> bool:
         """
@@ -483,36 +505,42 @@ class GameViewModel:
             return False
         from ocd_app.views.HomeView import HomeView
 
-        self.game_manager.leave()
+        self.leave_cut_game()
         self.navigation_manager.goto(HomeView)
         return True
 
+    def leave_cut_game(self) -> None:
+        """Leave a game cut by the other player or the network: its crash copy is kept, to go on later."""
+        if self.game_manager.auto_save is not None:
+            self.game_manager.auto_save.stop()
+        self.game_manager.leave()
+
+    def quit_game(self) -> None:
+        """Leave the game without saving: its crash copy is deleted, its save is kept."""
+        if self.game_manager.auto_save is not None:
+            self.game_manager.auto_save.discard()
+        self.game_manager.leave()
+
     def save_game(self) -> bool:
         """
-        Save the game in the API, under the identifier of the game.
+        Save the game in the API, under the identifier of the game, and delete its crash copy.
 
         The same game always goes to the same save: saving it again replaces its previous save.
+        A game loaded from a crash copy goes to the save the copy was made from.
 
         Returns:
             bool: True if saved, False if the game can't be saved now (the dice are rolled),
                 the game server didn't give the game in time (multiplayer), or the API refused it.
         """
-        if not self.can_save:
+        if not self.can_save or self.game_manager.auto_save is None:
             return False
-        try:
-            data = self.game_manager.serialise()
-        except TimeoutError:
-            return False
-        save_id = self.save_service.save(self.game_manager.save_id, self.game_manager.game_id(), data)
-        if save_id is None:
-            return False
-        self.game_manager.save_id = save_id
-        return True
+        return self.game_manager.auto_save.save()
 
     def roll_dice(self) -> bool:
         """Roll player dice if currently in StateMonster (advancing to StateRollDice) or StateRollDice."""
         if self.is_state_active(StateMonster):
             self.game_manager.next()
+            self.autosave()  # already written after the monsters, unless the game was loaded meanwhile
         if not self.is_state_active(StateRollDice):
             return False
         previous_state = self.game_manager.state()
@@ -578,13 +606,22 @@ class GameViewModel:
         changed = self.is_state_changed()
         if changed:
             self._play_monster_attack_sound(hp_before)
+            # The monsters have played: the next turn starts from here, written in the crash copy.
+            self.autosave()
         return changed
 
     def end_turn_monster(self) -> bool:
-        """End the monster's turn if currently in StateMonster."""
+        """End the monster's turn if currently in StateMonster: a new turn starts, autosaved."""
         if not self.is_state_active(StateMonster):
             return False
-        return self.is_state_changed()
+        changed = self.is_state_changed()
+        self.autosave()
+        return changed
+
+    def autosave(self) -> None:
+        """Write the game in its crash copy if a new turn started (player who saves only)."""
+        if self.game_manager.auto_save is not None:
+            self.game_manager.auto_save.new_turn()
 
     def _play_monster_attack_sound(self, hp_before: int) -> None:
         """Play the hit sound if the player lost hp, the block sound if a monster attacked for nothing."""

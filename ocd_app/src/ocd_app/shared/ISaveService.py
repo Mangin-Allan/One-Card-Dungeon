@@ -19,6 +19,8 @@ class ISaveService(ABC):
             The JSON of a save.
         save(self, save_id: int | None, name: str, data: str) -> int | None:
             Create or replace a save.
+        save_crash(self, crash_id: int | None, base_id: int | None, name: str, data: str) -> int | None:
+            Create or replace the crash copy of a game (autosave).
         delete(self, save_id: int) -> bool:
             Delete a save.
     """
@@ -75,6 +77,23 @@ class ISaveService(ABC):
 
         Returns:
             int | None: The identifier of the save, or None if it failed.
+        """
+
+    @abstractmethod
+    def save_crash(self, crash_id: int | None, base_id: int | None, name: str, data: str) -> int | None:
+        """
+        Create or replace the crash copy of a game, kept by its autosave.
+
+        A game has one crash copy at most: the copy of a save which already has one replaces it.
+
+        Args:
+            crash_id (int | None): The crash copy of this game, None until it is written.
+            base_id (int | None): The save the game was loaded from, None for a game never saved.
+            name (str): The identifier of the game.
+            data (str): The JSON of the game.
+
+        Returns:
+            int | None: The identifier of the crash copy, or None if it failed.
         """
 
     @abstractmethod

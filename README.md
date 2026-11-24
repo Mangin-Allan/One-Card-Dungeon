@@ -75,7 +75,7 @@ changement des entites (colonne renommee...), supprimer les tables pour qu'elles
 soient recreees (les comptes et les sauvegardes sont perdus) :
 
 ```bash
-PGPASSWORD=ocd psql -h localhost -p 5433 -U ocd ocd -c "drop table if exists save; drop table if exists player;"
+PGPASSWORD=ocd psql -h localhost -p 5433 -U ocd ocd -c "drop table if exists save; drop table if exists refreshtoken; drop table if exists player;"
 ```
 
 ### 2. Stockage SeaweedFS (VDN) — reste ouvert
@@ -138,12 +138,14 @@ serveur local passe par le proxy et echoue.
 Dans le jeu : creer un compte dans chaque fenetre (le `_` est interdit dans les
 pseudos), inviter l'autre joueur depuis l'icone de profil, puis le chef d'equipe
 lance New Game ou Load Game. Seul le chef sauvegarde (« Save and exit ») ; le
-joueur 2 revient alors au menu.
+joueur 2 revient alors au menu. Si un jeu crashe (fermer la fenetre ou tuer le
+processus en pleine partie), la copie de crash de la partie apparait dans Load
+Game avec `CRASH`.
 
 ### 7. Verifier la base
 
 ```bash
-PGPASSWORD=ocd psql -h localhost -p 5433 -U ocd ocd -c "select id, username from player;" -c "select id, name, path, id_player_1, id_player_2, saved_at from save order by id desc;"
+PGPASSWORD=ocd psql -h localhost -p 5433 -U ocd ocd -c "select id, username from player;" -c "select id, name, path, id_player_1, id_player_2, is_crash, id_base_save, saved_at from save order by id desc;"
 ```
 
 ### Tout arreter

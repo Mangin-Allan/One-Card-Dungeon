@@ -16,6 +16,7 @@ from ocd_api_websocket.realtime.lobby_manager import (
 from ocd_api_websocket.realtime.StateSerializer import StateSerializer
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.managers.GameManager import GameManager
+from ocd_lib.state.AbcState import AbcState
 
 DIFFICULTY_FILE_MAP: dict[DifficultyMode, str] = {
     DifficultyMode.EASY: "DifficultyMapEasy.json",
@@ -45,6 +46,8 @@ class GameRoom:
         rolled_players (set[int]): Indices of players who have rolled their dice this turn[cite: 25].
         assigned_players (set[int]): Indices of players who have assigned their dice this turn[cite: 25].
         rewarded_players (set[int]): Indices of players who have claimed end-of-level rewards[cite: 25].
+        turn_state (AbcState | None): The state (`StateMonster` or `StateRollDice`) whose game was
+            last sent to player 1 for its autosave (`TURN_STARTED`), `None` before the first one.
     """
 
     def __init__(self, room_id: str, party: Party) -> None:
@@ -80,6 +83,7 @@ class GameRoom:
         self.rolled_players: set[int] = set()
         self.assigned_players: set[int] = set()
         self.rewarded_players: set[int] = set()
+        self.turn_state: AbcState | None = None
 
     def set_emitter(self, emit_fn: EmitFn) -> None:
         self._emit = emit_fn

@@ -87,6 +87,8 @@ class FakeApiHandler(BaseHTTPRequestHandler):
             "players": [names[player] for player in (1, body["id_player_2"]) if player is not None],
             "data": body["data"],
             "saved_at": "2026-11-20T10:00:00+00:00",
+            "is_crash": body.get("is_crash", False),
+            "id_base_save": body.get("id_base_save"),
         }
 
     def _answer(self, status: int, body: object) -> None:
@@ -147,6 +149,37 @@ def test_saving_a_saved_game_again_replaces_it(client: ApiClient) -> None:
     assert service.save(save_id, "game", "v2") == save_id
     assert service.load(save_id) == "v2"
     assert len(service.list_saves()) == 1
+
+
+def test_the_crash_copy_of_a_game_is_kept_beside_its_save(client: ApiClient) -> None:
+    service = make(client)
+    save_id = service.save(None, "game", "turn 1")
+    assert save_id is not None
+
+    crash_id = service.save_crash(None, save_id, "game", "turn 4")
+
+    assert crash_id == 2
+    assert FakeApiHandler.requests[-1][2] == {
+        "name": "game", "data": "turn 4", "is_crash": True, "id_base_save": save_id, "id_player_2": None
+    }
+    crash = next(save for save in service.list_saves() if save.is_crash)
+    assert (crash.id, crash.base_id) == (crash_id, save_id)
+    assert service.load(crash_id) == "turn 4"
+
+
+def test_the_crash_copy_is_replaced_at_each_turn(client: ApiClient) -> None:
+    service = make(client)
+    crash_id = service.save_crash(None, None, "game", "turn 1")
+
+    assert service.save_crash(crash_id, None, "game", "turn 2") == crash_id
+    assert FakeApiHandler.requests[-1][:2] == ("PUT", f"/saves/{crash_id}")
+
+
+def test_a_save_made_by_the_player_is_not_a_crash_copy(client: ApiClient) -> None:
+    make(client).save(None, "game", "{}")
+
+    assert "is_crash" not in FakeApiHandler.requests[-1][2]
+    assert FakeApiHandler.saves[1]["is_crash"] is False
 
 
 def test_the_partner_is_sent_as_player_2(client: ApiClient) -> None:
@@ -227,3 +260,41 @@ def test_a_token_refused_by_the_api_ends_the_session(client: ApiClient) -> None:
 
     assert service.session.expired is True
     assert service.session.token is None
+
+
+class RenewingAuth(FakeAuthService):
+    """A session whose access token has expired, renewed by the refresh token if it is still valid."""
+
+    def __init__(self, refresh_works: bool) -> None:
+        super().__init__()
+        self.session = Session(player="alice", token="expired-access", refresh_token="refresh")
+        self.refresh_works = refresh_works
+        self.refreshed = 0
+
+    def refresh(self, failed_token: str | None = None) -> bool:
+        self.refreshed += 1
+        if not self.refresh_works:
+            self.expire()
+            return False
+        self.session.token = TOKEN
+        return True
+
+
+def test_an_expired_access_token_is_renewed_and_the_request_sent_again(client: ApiClient) -> None:
+    auth = RenewingAuth(refresh_works=True)
+    service = HttpSaveService(auth, client)
+
+    assert service.save(None, "game", "{}") == 1
+
+    assert auth.refreshed == 1
+    assert auth.session.expired is False
+    assert [request[0] for request in FakeApiHandler.requests] == ["POST", "POST"]
+
+
+def test_a_session_that_can_not_be_renewed_ends(client: ApiClient) -> None:
+    auth = RenewingAuth(refresh_works=False)
+
+    assert HttpSaveService(auth, client).list_saves() == []
+
+    assert auth.refreshed == 1
+    assert auth.session.expired is True

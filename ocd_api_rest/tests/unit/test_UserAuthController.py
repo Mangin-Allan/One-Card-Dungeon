@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 from ocd_api_rest.controllers.UserAuthController import UserAuthController
 from ocd_api_rest.dtos.PlayerDTOOut import PlayerDTOOut
+from ocd_api_rest.dtos.RefreshDTOIn import RefreshDTOIn
 from ocd_api_rest.dtos.TokenDTOOut import TokenDTOOut
 from ocd_api_rest.dtos.UserAuthDTOIn import UserAuthDTOIn
 from pydantic import ValidationError
@@ -52,14 +53,13 @@ def test_register_taken_username_returns_409(
     assert error.value.status_code == 409
 
 
-def test_get_token_returns_bearer_token(
-    service: MagicMock, credentials: UserAuthDTOIn
-) -> None:
-    service.getToken = AsyncMock(return_value="token")
+TOKENS = TokenDTOOut(access_token="access", refresh_token="refresh", expires_in=900)
 
-    assert run(UserAuthController.getToken(credentials)) == TokenDTOOut(
-        access_token="token", expires_in=24 * 3600, token_type="bearer"
-    )
+
+def test_get_token_returns_the_tokens(service: MagicMock, credentials: UserAuthDTOIn) -> None:
+    service.getToken = AsyncMock(return_value=TOKENS)
+
+    assert run(UserAuthController.getToken(credentials)) == TOKENS
 
     service.getToken.assert_awaited_once_with("alice", "pw")
 
@@ -75,21 +75,29 @@ def test_get_token_wrong_credentials_returns_401(
     assert error.value.status_code == 401
 
 
-def test_refresh_gives_a_new_token_to_the_player_of_the_token(service: MagicMock) -> None:
-    service.refresh_token = AsyncMock(return_value="new-token")
+def test_refresh_gives_new_tokens(service: MagicMock) -> None:
+    service.refresh = AsyncMock(return_value=TOKENS)
 
-    assert run(UserAuthController.refresh(5)) == TokenDTOOut(access_token="new-token", expires_in=24 * 3600)
+    assert run(UserAuthController.refresh(RefreshDTOIn(refresh_token="refresh"))) == TOKENS
 
-    service.refresh_token.assert_awaited_once_with(5)
+    service.refresh.assert_awaited_once_with("refresh")
 
 
-def test_refresh_for_a_deleted_player_returns_401(service: MagicMock) -> None:
-    service.refresh_token = AsyncMock(return_value=None)
+def test_a_refused_refresh_returns_401(service: MagicMock) -> None:
+    service.refresh = AsyncMock(return_value=None)
 
     with pytest.raises(HTTPException) as error:
-        run(UserAuthController.refresh(5))
+        run(UserAuthController.refresh(RefreshDTOIn(refresh_token="used")))
 
     assert error.value.status_code == 401
+
+
+def test_logout_ends_the_session(service: MagicMock) -> None:
+    service.logout = AsyncMock(return_value=None)
+
+    run(UserAuthController.logout(RefreshDTOIn(refresh_token="refresh")))
+
+    service.logout.assert_awaited_once_with("refresh")
 
 
 def test_username_with_underscore_is_rejected() -> None:

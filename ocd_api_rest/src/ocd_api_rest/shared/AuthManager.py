@@ -1,8 +1,10 @@
-"""Singleton handling password hashes and JWT access tokens."""
+"""Singleton handling password hashes, JWT access tokens and refresh tokens."""
 
 from __future__ import annotations
 
+import hashlib
 import os
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar
 
@@ -11,15 +13,22 @@ from pwdlib import PasswordHash
 
 
 class AuthManager:
-    """Hashes passwords (Argon2) and creates or decodes signed access tokens.
+    """Hashes passwords (Argon2), creates or decodes signed access tokens, and creates refresh tokens.
+
+    The access token is a short JWT sent with every request. The refresh token is a long
+    random value, stored hashed in the database, that only gives new tokens: a stolen access
+    token is soon useless, and deleting the refresh token ends the session.
 
     Attributes:
         secret_key (str): Key used to sign tokens, read from ``AUTH_SECRET_KEY``.
+        ACCESS_TOKEN_LIFETIME (timedelta): Lifetime of an access token.
+        REFRESH_TOKEN_LIFETIME (timedelta): Lifetime of a refresh token.
     """
 
     _instance: ClassVar[AuthManager | None] = None
     _ALGORITHM: ClassVar[str] = "HS256"
-    TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(hours=24)
+    ACCESS_TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(minutes=15)
+    REFRESH_TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(hours=24)
     _password_hash: ClassVar[PasswordHash] = PasswordHash.recommended()
 
     def __init__(self, secret_key: str) -> None:
@@ -77,9 +86,9 @@ class AuthManager:
             data (str): Subject stored in the token (the player id).
 
         Returns:
-            str: Encoded JWT, valid for ``TOKEN_LIFETIME``.
+            str: Encoded JWT, valid for ``ACCESS_TOKEN_LIFETIME``.
         """
-        expire = datetime.now(UTC) + self.TOKEN_LIFETIME
+        expire = datetime.now(UTC) + self.ACCESS_TOKEN_LIFETIME
         return jwt.encode(
             {"sub": data, "exp": expire}, self.secret_key, algorithm=self._ALGORITHM
         )
@@ -106,3 +115,28 @@ class AuthManager:
         except jwt.InvalidTokenError as error:
             raise ValueError("Invalid token") from error
         return payload["sub"]
+
+    @staticmethod
+    def create_refresh_token() -> str:
+        """Creates a new random refresh token.
+
+        Returns:
+            str: Unguessable token (256 random bits), to give to the client only.
+        """
+        return secrets.token_urlsafe(32)
+
+    @staticmethod
+    def hash_refresh_token(token: str) -> str:
+        """Hashes a refresh token before storing or searching it.
+
+        SHA-256 is enough here, unlike passwords: the token is random and long, so it
+        can't be guessed from its hash, and the same token always gives the same hash
+        to find its row.
+
+        Args:
+            token (str): Refresh token sent by the client.
+
+        Returns:
+            str: Hexadecimal SHA-256 hash.
+        """
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()

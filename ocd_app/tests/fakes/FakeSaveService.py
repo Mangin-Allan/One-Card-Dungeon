@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from ocd_app.services.SaveSummary import SaveSummary
@@ -13,6 +14,7 @@ class FakeSaveService(ISaveService):
         deleted (list[int]): The ids given to delete, in order.
         fail (bool): When True, every call fails like an unreachable API.
         players (tuple[str, ...]): The players given to the next saves.
+        on_save_crash (Callable[[], None] | None): Called when a crash copy is written.
     """
 
     def __init__(self) -> None:
@@ -20,6 +22,7 @@ class FakeSaveService(ISaveService):
         self.saves: dict[int, tuple[SaveSummary, str]] = {}
         self.deleted: list[int] = []
         self.fail = False
+        self.on_save_crash: Callable[[], None] | None = None
         self._next_id = 1
         self._clock = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -48,6 +51,29 @@ class FakeSaveService(ISaveService):
         self._clock += timedelta(minutes=1)
         self.saves[save_id] = (SaveSummary(save_id, name, self._clock, self.players), data)
         return save_id
+
+    def save_crash(self, crash_id: int | None, base_id: int | None, name: str, data: str) -> int | None:
+        if self.on_save_crash is not None:
+            self.on_save_crash()
+        if self.fail:
+            return None
+        if crash_id is None:
+            # One crash copy per save, as in the API.
+            crash_id = next(
+                (id for id, (save, _) in self.saves.items() if save.is_crash and base_id is not None and save.base_id == base_id),
+                None,
+            )
+        if crash_id is None:
+            crash_id = self._next_id
+            self._next_id += 1
+        self._clock += timedelta(minutes=1)
+        self.saves[crash_id] = (SaveSummary(crash_id, name, self._clock, self.players, True, base_id), data)
+        return crash_id
+
+    @property
+    def crash_copies(self) -> list[SaveSummary]:
+        """The crash copies kept."""
+        return [save for save, _ in self.saves.values() if save.is_crash]
 
     def delete(self, save_id: int) -> bool:
         self.deleted.append(save_id)

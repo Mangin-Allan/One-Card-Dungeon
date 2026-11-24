@@ -162,8 +162,7 @@ def test_game_connect_invalid_player_index_and_valid_lifecycle(
     assert room.sids[0] == "sid-game-0"
 
     msgs = fake_sio.messages_for("sid-game-0")
-    assert len(msgs) == 1
-    assert msgs[0]["type"] == "FULL_STATE"
+    assert [msg["type"] for msg in msgs] == ["FULL_STATE", "TURN_STARTED"]
     assert msgs[0]["room_id"] == room.room_id
     assert msgs[0]["player_pseudos"] == ["Alice"]
 
@@ -191,6 +190,45 @@ def test_a_player_leaving_ends_the_game_for_the_other(
 
     assert fake_sio.messages_for("sid-g1") == [{"type": "GAME_ENDED", "pseudo": "Alice"}]
     assert room_manager.get_room(room.room_id) is None
+
+
+def test_player_1_gets_the_game_at_the_start_of_each_turn_for_its_autosave(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    connect = fake_sio.handlers["connect"]
+    on_msg = fake_sio.handlers["client_message"]
+    _run(lobby_manager.connect("Alice", "sid-la"))
+    _run(lobby_manager.connect("Bob", "sid-lb"))
+    inv = _run(lobby_manager.send_invite("Alice", "Bob"))
+    room = room_manager.create_room(_run(lobby_manager.accept_invite(inv.invite_id, "Bob")))
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}))
+    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1, "token": _make_token("Bob")}))
+
+    def turn_saves(sid: str) -> list[dict[str, Any]]:
+        return [msg for msg in fake_sio.messages_for(sid) if msg["type"] == "TURN_STARTED"]
+
+    # Connected at the start of the first turn: player 1 gets the game, player 2 doesn't save.
+    assert len(turn_saves("sid-g0")) == 1
+    assert turn_saves("sid-g0")[0]["save_data"]["players"]
+    assert turn_saves("sid-g1") == []
+
+    # The dice rolled during the turn don't send it again: it is the game before the dice.
+    _run(on_msg("sid-g0", {"action": "ROLL_DICE"}))
+    assert len(turn_saves("sid-g0")) == 1
+
+    # The end of the turn of the players: the monsters play, and the game is sent at once,
+    # with what the players did during their turn.
+    room.game_manager.state = StatePlayer(room.game_manager.board)
+    room.active_player_index = 1
+    _run(on_msg("sid-g1", {"action": "NEXT_PHASE"}))
+    assert isinstance(room.game_manager.state, StateMonster)
+    assert len(turn_saves("sid-g0")) == 2
+
+    # Roll Dice starts the next turn: sent again (the client doesn't write it twice).
+    _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
+    assert isinstance(room.game_manager.state, StateRollDice)
+    assert len(turn_saves("sid-g0")) == 3
 
 
 # ---------------------------------------------------------------------------

@@ -96,13 +96,17 @@ def test_saving_again_after_a_failure_leaves_the_game() -> None:
 
 
 def test_a_game_left_by_the_other_player_goes_back_to_the_main_menu() -> None:
-    navigation, on_exit = MagicMock(), MagicMock()
-    view_model = PauseMenuViewModel(navigation, MagicMock(), MagicMock(), on_exit=on_exit, has_ended=lambda: True)
+    navigation, on_exit, on_ended = MagicMock(), MagicMock(), MagicMock()
+    view_model = PauseMenuViewModel(
+        navigation, MagicMock(), MagicMock(), on_exit=on_exit, has_ended=lambda: True, on_ended=on_ended
+    )
 
     view_model.resume()
 
     navigation.goto.assert_called_once_with(HomeView)
-    on_exit.assert_called_once_with()
+    # Cut by the other player, not left: the crash copy of the game is kept.
+    on_ended.assert_called_once_with()
+    on_exit.assert_not_called()
 
 
 def test_a_game_still_played_is_not_left() -> None:
