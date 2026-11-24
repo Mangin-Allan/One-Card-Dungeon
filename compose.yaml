@@ -1,6 +1,23 @@
 version: "3.8"
 
 services:
+  postgres-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ocd}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ocd}
+      POSTGRES_DB: ${POSTGRES_DB:-ocd}
+      PGDATA: /data/pgdata
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/data/pgdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ocd} -d ${POSTGRES_DB:-ocd}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   seaweedfs:
     build:
       context: ./ocd_storage
@@ -13,7 +30,6 @@ services:
       - -s3
       - -s3.port=8333
     environment:
-      # Lues depuis le .env de la racine, comme les variables GitLab en deploiement.
       AWS_ACCESS_KEY_ID: ${SEAWEEDFS3_ACCESS_KEY:?a definir dans .env}
       AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS3_SECRET_KEY:?a definir dans .env}
     ports:
@@ -21,5 +37,33 @@ services:
     volumes:
       - seaweedfs-data:/data
 
+  api-rest:
+    build:
+      context: ./ocd_api_rest
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ocd}:${POSTGRES_PASSWORD:-ocd}@postgres-db:5432/${POSTGRES_DB:-ocd}
+      SEAWEEDFS3_ENDPOINT_URL: http://seaweedfs:8333
+      SEAWEEDFS3_BUCKET: ${SEAWEEDFS3_BUCKET:-one-card-dungeon}
+      SEAWEEDFS3_ACCESS_KEY: ${SEAWEEDFS3_ACCESS_KEY:?a definir dans .env}
+      SEAWEEDFS3_SECRET_KEY: ${SEAWEEDFS3_SECRET_KEY:?a definir dans .env}
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:?a definir dans .env}
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
+  api-websocket:
+    build:
+      context: .
+      dockerfile: ocd_api_websocket/Dockerfile
+    environment:
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:?a definir dans .env}
+    ports:
+      - "8000:8000"
+
 volumes:
+  postgres-data:
   seaweedfs-data:

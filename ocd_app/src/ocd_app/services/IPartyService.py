@@ -44,8 +44,10 @@ class IPartyService(ABC):
         if IPartyService._instance is None:
             from ocd_app.services.ApiPartyService import ApiPartyService
 
-            pseudo = IAuthService.instance().session.player or "GUEST"
-            IPartyService._instance = ApiPartyService(pseudo)
+            session = IAuthService.instance().session
+            pseudo = session.player or "GUEST"
+            token = session.token or ""
+            IPartyService._instance = ApiPartyService(pseudo, token=token)
         return IPartyService._instance
 
     @abstractmethod

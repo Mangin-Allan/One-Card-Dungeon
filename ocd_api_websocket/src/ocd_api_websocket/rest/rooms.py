@@ -1,6 +1,8 @@
 """REST API router for querying game options and managing active multiplayer rooms."""
+import os
 
-from fastapi import APIRouter, HTTPException, Request, status
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Header, Request, status
 from ocd_api_websocket.realtime.GameRoom import GameRoom
 from ocd_api_websocket.realtime.lobby_manager import (
     DifficultyMode,
@@ -8,6 +10,8 @@ from ocd_api_websocket.realtime.lobby_manager import (
     LobbyManager,
 )
 from pydantic import BaseModel, Field
+
+_JWT_ALGORITHM = "HS256"
 
 
 class CreateRoomRequest(BaseModel):
@@ -74,9 +78,39 @@ async def get_game_options():
         "difficulties": [d.value for d in DifficultyMode],
     }
 
+def _require_jwt(authorization: str | None = Header(default=None)) -> str:
+    """Vérifie l'en-tête Authorization: Bearer <token> et retourne le `sub` du JWT."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token d'authentification manquant.",
+        )
+
+    token = authorization.removeprefix("Bearer ").strip()
+    secret_key = os.getenv("AUTH_SECRET_KEY")
+    if not secret_key:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Configuration serveur incomplète (AUTH_SECRET_KEY).",
+        )
+
+    try:
+        payload = jwt.decode(
+            token,
+            secret_key,
+            algorithms=[_JWT_ALGORITHM],
+            options={"require": ["sub", "exp"]},
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token invalide ou expiré.",
+        )
+
+    return str(payload["sub"])
 
 @router.post("/", response_model=RoomResponse, status_code=status.HTTP_201_CREATED)
-async def create_room(payload: CreateRoomRequest, request: Request):
+async def create_room(payload: CreateRoomRequest, request: Request, _subject: str = Depends(_require_jwt)):
     """
     Create a `GameRoom` from a lobby party and broadcast `GAME_READY` to all party members.
 

@@ -15,6 +15,8 @@ from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 from socketio.async_server import AsyncServer
+import os
+import jwt
 
 
 class _SocketIOServerProtocol(Protocol):
@@ -65,6 +67,25 @@ def _next_alive_player_index(players: list[AbcPlayer], start_index: int) -> int 
     return None
 
 
+_JWT_ALGORITHM = "HS256"
+
+
+def _verify_jwt_token(token: str) -> str | None:
+    """Décode et valide le JWT émis par api-rest. Retourne le `sub` ou None."""
+    secret_key = os.getenv("AUTH_SECRET_KEY")
+    if not secret_key:
+        return None
+    try:
+        payload = jwt.decode(
+            token,
+            secret_key,
+            algorithms=[_JWT_ALGORITHM],
+            options={"require": ["sub", "exp"]},
+        )
+        return str(payload["sub"])
+    except jwt.InvalidTokenError:
+        return None
+
 def register_sio_handlers(app_state: Any) -> None:
     lobby_manager: LobbyManager = app_state.lobby_manager
     room_manager: RoomManager = app_state.room_manager
@@ -78,6 +99,14 @@ def register_sio_handlers(app_state: Any) -> None:
         if not auth or "channel" not in auth:
             return False
 
+        token_raw = auth.get("token")
+        if not token_raw:
+            return False
+
+        subject = _verify_jwt_token(str(token_raw))
+        if not subject:
+            return False
+
         channel = str(auth["channel"])
 
         if channel == "lobby":
@@ -86,7 +115,7 @@ def register_sio_handlers(app_state: Any) -> None:
                 return False
             pseudo = str(pseudo_raw)
             party = await lobby_manager.connect(pseudo, sid)
-            await sio.save_session(sid, {"channel": "lobby", "pseudo": pseudo})
+            await sio.save_session(sid, {"channel": "lobby", "pseudo": pseudo, "user_id": subject})
             await emit_to_sid(sid, {
                 "type": "PARTY_UPDATED",
                 "party": party.to_dict(),
@@ -114,6 +143,7 @@ def register_sio_handlers(app_state: Any) -> None:
                 "channel": "game",
                 "room_id": room_id,
                 "player_index": player_index,
+                "user_id": subject,
             })
 
             async with room.lock:

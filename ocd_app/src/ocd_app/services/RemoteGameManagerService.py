@@ -1,3 +1,4 @@
+import copy
 import json
 import threading
 from collections.abc import Callable
@@ -31,6 +32,8 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
     "StateWin": StateWin,
     "StateGameOver": StateGameOver,
 }
+
+
 class RemoteGameManagerService(IGameManagerService):
     """Implémentation réseau de IGameManagerService synchronisée par deltas WebSocket."""
 
@@ -39,10 +42,13 @@ class RemoteGameManagerService(IGameManagerService):
         room_id: str,
         player_index: int,
         initial_board: Board,
+        token: str = "",
         # ws_base: str = "http://127.0.0.1:8000",
-        ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",) -> None:     
+        ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
+    ) -> None:
         self._room_id = room_id
         self._player_index = player_index
+        self._token = token
         self._board = initial_board
         self._state: AbcState = StateRollDice(self._board)
         self._last_save_data: dict[str, Any] | None = None
@@ -60,11 +66,11 @@ class RemoteGameManagerService(IGameManagerService):
                 "channel": "game",
                 "room_id": room_id,
                 "player_index": player_index,
+                "token": token,
             },
             on_message=self._on_server_message,
         )
         self.bridge.start()
-        
 
     @property
     def is_multiplayer(self) -> bool:
@@ -141,7 +147,7 @@ class RemoteGameManagerService(IGameManagerService):
             self._rolled_players = list(changes["rolled_players"])
         if "assigned_players" in changes:
             self._assigned_players = list(changes["assigned_players"])
-        
+
         current_map = self._board.current_map
         if not current_map:
             return
@@ -168,7 +174,6 @@ class RemoteGameManagerService(IGameManagerService):
             idx = int(idx_str)
             if idx >= len(current_map.monsters):
                 if current_map.monsters:
-                    import copy
                     while len(current_map.monsters) <= idx:
                         current_map.monsters.append(copy.deepcopy(current_map.monsters[0]))
                 else:
@@ -179,7 +184,6 @@ class RemoteGameManagerService(IGameManagerService):
                     setattr(monster, k, v)
 
         self._notify_state_updated()
-
 
     # --- Implémentation de IGameManagerService ---
     def next(self) -> None:

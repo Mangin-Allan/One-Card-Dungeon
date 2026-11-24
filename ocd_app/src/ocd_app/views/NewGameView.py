@@ -345,10 +345,12 @@ class NewGameView(AbcView):
 
         room_id = ready_event["room_id"]
         my_index = int(ready_event["player_index"])
+        token = getattr(IAuthService.instance().session, "token", "") or ""
         remote_gm = RemoteGameManagerService(
             room_id=room_id,
             player_index=my_index,
             initial_board=initial_board,
+            token=token,
         )
 
         def build_game_view(screen: Surface, manager: NavigationManager) -> GameView:
