@@ -5,6 +5,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from ocd_app.services.Config import Config
 from ocd_app.services.WebSocketBridge import WebSocketBridge
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
@@ -44,8 +45,7 @@ class RemoteGameManagerService(IGameManagerService):
         player_index: int,
         initial_board: Board,
         token: str = "",
-        # ws_base: str = "http://127.0.0.1:8000",
-        ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
+        ws_base: str = Config.GAME_SOCKET_URL,
     ) -> None:
         self._room_id = room_id
         self._player_index = player_index
@@ -54,6 +54,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._state: AbcState = StateRollDice(self._board)
         self._last_save_data: dict[str, Any] | None = None
         self._ended = False
+        self._left = False
         # The states sent by the server, applied by the game loop (consume_dirty) and not by the
         # network thread: the board is only changed while the views are not drawing it.
         self._pending: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -76,6 +77,10 @@ class RemoteGameManagerService(IGameManagerService):
                 "token": token,
             },
             on_message=self._on_server_message,
+            # Lost connection = game over: the server ends the game when a player is
+            # disconnected, so there is no point in reconnecting to it.
+            on_disconnect=self._on_connection_lost,
+            reconnection=False,
         )
         self.bridge.start()
 
@@ -137,6 +142,13 @@ class RemoteGameManagerService(IGameManagerService):
         elif msg_type == "GAME_ENDED":
             self._ended = True
             self._notify_state_updated()
+
+    def _on_connection_lost(self) -> None:
+        """The connection to the game server is lost (network cut, server stopped): the game is over."""
+        if self._left:
+            return
+        self._ended = True
+        self._notify_state_updated()
 
     def _sync_board_level(self, level: int) -> None:
         if self._board.current_map_index == level and self._board.current_map is not None:
@@ -267,4 +279,5 @@ class RemoteGameManagerService(IGameManagerService):
 
     def leave(self) -> None:
         """Close the connection: the game server ends the game for the other player."""
+        self._left = True
         self.bridge.close()

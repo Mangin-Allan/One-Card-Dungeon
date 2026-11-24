@@ -1,6 +1,7 @@
 from typing import Any
 
 import httpx
+from ocd_app.services.Config import Config
 from ocd_app.services.WebSocketBridge import WebSocketBridge
 from ocd_app.shared.IPartyService import IPartyService
 
@@ -12,8 +13,8 @@ class ApiPartyService(IPartyService):
         self,
         pseudo: str,
         token: str = "",
-        http_base: str = "https://codefirst.iut.uca.fr/kubernetes/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
-        ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
+        http_base: str = Config.GAME_SERVER_URL,
+        ws_base: str = Config.GAME_SOCKET_URL,
     ) -> None:
         self.pseudo = pseudo
         self.token = token

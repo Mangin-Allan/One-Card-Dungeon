@@ -17,10 +17,11 @@ class PauseMenuViewModel:
 
     Attributes:
         navigation_manager (NavigationManager): The manager used to change view.
-        on_save (Callable[[], object]): Saves the current game.
+        on_save (Callable[[], bool]): Saves the current game, True if it is saved.
         resume_view (ViewFactory): Builds the game view to go back to.
         on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
         has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
+        message (str): Why the game was not saved, empty if nothing went wrong.
 
     Methods:
         buttons(self) -> list[ButtonModel]:
@@ -30,7 +31,7 @@ class PauseMenuViewModel:
         leave_if_ended(self) -> bool:
             Go back to the main menu if the other player has left the game meanwhile.
         save_and_exit(self) -> None:
-            Save the game, then go back to the main menu.
+            Save the game, then go back to the main menu; stay in the popup if it can't be saved.
         exit(self) -> None:
             Go back to the main menu without saving.
     """
@@ -38,7 +39,7 @@ class PauseMenuViewModel:
     def __init__(
         self,
         navigation_manager: NavigationManager,
-        on_save: Callable[[], object],
+        on_save: Callable[[], bool],
         resume_view: ViewFactory,
         on_exit: Callable[[], object] = lambda: None,
         has_ended: Callable[[], bool] = lambda: False,
@@ -48,13 +49,14 @@ class PauseMenuViewModel:
 
         Args:
             navigation_manager (NavigationManager): The manager used to change view.
-            on_save (Callable[[], object]): Saves the current game.
+            on_save (Callable[[], bool]): Saves the current game, True if it is saved.
             resume_view (ViewFactory): Builds the game view to go back to.
             on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
             has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
         """
         self.navigation_manager = navigation_manager
         self.on_save = on_save
+        self.message = ""
         self.resume_view = resume_view
         self.on_exit = on_exit
         self.has_ended = has_ended
@@ -86,8 +88,16 @@ class PauseMenuViewModel:
         return True
 
     def save_and_exit(self) -> None:
-        """Save the game, then go back to the main menu."""
-        self.on_save()
+        """
+        Save the game, then go back to the main menu.
+
+        If the game can't be saved (API unreachable, session expired...), the popup stays open
+        with a message: leaving would lose the game, and end it for the partner in multiplayer.
+        """
+        if not self.on_save():
+            self.message = "SAVE FAILED, TRY AGAIN"
+            return
+        self.message = ""
         self.exit()
 
     def exit(self) -> None:

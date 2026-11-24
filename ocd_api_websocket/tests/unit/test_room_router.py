@@ -107,6 +107,8 @@ class TestRoomsRouter:
         assert res.status_code == 201
         sent = [call.args[1] for call in lobby_mgr.notify_player.await_args_list]
         assert [message["save_data"] for message in sent] == [save, save]
+        # La sauvegarde est oubliée : le prochain chargement attendra la nouvelle version
+        assert (party.save_id, party.save_data, party.can_start()) == (None, None, False)
 
     def test_create_room_errors(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")

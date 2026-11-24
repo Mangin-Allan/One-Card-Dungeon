@@ -42,3 +42,36 @@ def test_the_states_of_the_server_are_applied_by_the_game_loop_only(bridge: Magi
     assert service.active_player_index == 0
     service.consume_dirty()
     assert service.active_player_index == 1
+
+
+def test_a_lost_connection_ends_the_game(bridge: MagicMock) -> None:
+    service = RemoteGameManagerService("r1", 1, MagicMock())
+    updated = MagicMock()
+    service.set_on_state_updated(updated)
+
+    service._on_connection_lost()
+
+    assert service.has_ended is True
+    updated.assert_called_once_with()
+
+
+def test_leaving_is_not_a_lost_connection(bridge: MagicMock) -> None:
+    service = RemoteGameManagerService("r1", 0, MagicMock())
+    updated = MagicMock()
+    service.set_on_state_updated(updated)
+
+    service.leave()
+    service._on_connection_lost()
+
+    updated.assert_not_called()
+
+
+def test_the_game_connection_does_not_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge_class = MagicMock()
+    monkeypatch.setattr(remote_module, "WebSocketBridge", bridge_class)
+
+    service = RemoteGameManagerService("r1", 0, MagicMock())
+
+    kwargs = bridge_class.call_args.kwargs
+    assert kwargs["reconnection"] is False
+    assert kwargs["on_disconnect"] == service._on_connection_lost

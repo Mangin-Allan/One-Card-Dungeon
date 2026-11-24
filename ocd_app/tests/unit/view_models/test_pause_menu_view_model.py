@@ -60,13 +60,39 @@ def test_exit_leaves_the_game() -> None:
 
 def test_save_and_exit_saves_before_leaving_the_game() -> None:
     calls: list[str] = []
-    view_model = PauseMenuViewModel(
-        MagicMock(), lambda: calls.append("save"), MagicMock(), on_exit=lambda: calls.append("leave")
-    )
+
+    def save() -> bool:
+        calls.append("save")
+        return True
+
+    view_model = PauseMenuViewModel(MagicMock(), save, MagicMock(), on_exit=lambda: calls.append("leave"))
 
     view_model.save_and_exit()
 
     assert calls == ["save", "leave"]
+
+
+def test_a_failed_save_keeps_the_game_open_and_says_it() -> None:
+    navigation, on_exit = MagicMock(), MagicMock()
+    view_model = PauseMenuViewModel(navigation, lambda: False, MagicMock(), on_exit=on_exit)
+
+    view_model.save_and_exit()
+
+    assert view_model.message == "SAVE FAILED, TRY AGAIN"
+    on_exit.assert_not_called()
+    navigation.goto.assert_not_called()
+
+
+def test_saving_again_after_a_failure_leaves_the_game() -> None:
+    results = iter([False, True])
+    navigation = MagicMock()
+    view_model = PauseMenuViewModel(navigation, lambda: next(results), MagicMock())
+
+    view_model.save_and_exit()
+    view_model.save_and_exit()
+
+    assert view_model.message == ""
+    navigation.goto.assert_called_once_with(HomeView)
 
 
 def test_a_game_left_by_the_other_player_goes_back_to_the_main_menu() -> None:

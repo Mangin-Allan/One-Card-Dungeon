@@ -51,11 +51,14 @@ class WebSocketBridge:
         base_url: str,
         auth: dict[str, Any],
         on_message: Callable[[dict[str, Any]], None] | None = None,
+        on_disconnect: Callable[[], None] | None = None,
+        reconnection: bool = True,
     ) -> None:
         normalized = base_url.replace("wss://", "https://").replace("ws://", "http://")
         self.base_url = normalized.rstrip("/")
         self.auth = auth
         self.on_message = on_message
+        self.on_disconnect = on_disconnect
         self.incoming: queue.Queue[dict[str, Any]] = queue.Queue()
         self._ready = threading.Event()
 
@@ -66,7 +69,7 @@ class WebSocketBridge:
         self.sio: _SocketIOClientProtocol = cast(
             _SocketIOClientProtocol,
             Client(
-                reconnection=True,
+                reconnection=reconnection,
                 http_session=http_session,
                 logger=False,
                 engineio_logger=False,
@@ -75,11 +78,16 @@ class WebSocketBridge:
 
         self.sio.on("server_message", self._handle_server_message)
         self.sio.on("connect", self._handle_connect)
+        self.sio.on("disconnect", self._handle_disconnect)
 
     def _handle_server_message(self, msg: dict[str, Any]) -> None:
         self.incoming.put(msg)
         if self.on_message:
             self.on_message(msg)
+
+    def _handle_disconnect(self, *_reason: Any) -> None:
+        if self.on_disconnect:
+            self.on_disconnect()
 
     def _handle_connect(self) -> None:
         self._ready.set() 

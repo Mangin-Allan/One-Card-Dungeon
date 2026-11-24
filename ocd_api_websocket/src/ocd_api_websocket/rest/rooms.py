@@ -155,6 +155,10 @@ async def create_room(payload: CreateRoomRequest, request: Request, _subject: st
         })
     # La configuration est finie : au retour au menu, l'invité ne doit pas y être renvoyé.
     party.in_setup = False
+    # La sauvegarde est utilisée : elle ne doit pas resservir au prochain chargement,
+    # qui doit attendre la nouvelle version envoyée par le chef.
+    party.save_id = None
+    party.save_data = None
     await lobby_manager.broadcast_party(party)
 
     return _build_room_response(room, request)
