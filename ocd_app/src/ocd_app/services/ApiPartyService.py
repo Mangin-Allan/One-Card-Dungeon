@@ -3,21 +3,27 @@ from typing import Any
 import httpx
 from ocd_app.services.Config import Config
 from ocd_app.services.WebSocketBridge import WebSocketBridge
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
 
 
 class ApiPartyService(IPartyService):
-    """Client réseau pour le lobby et la configuration collaborative d'équipe."""
+    """
+    Client réseau pour le lobby et la configuration collaborative d'équipe.
+
+    The access token is asked to the auth service at each use, not kept: it expires after
+    15 minutes, and is renewed by `IAuthService.refresh` when the game server refuses it.
+    """
 
     def __init__(
         self,
         pseudo: str,
-        token: str = "",
+        auth: IAuthService | None = None,
         http_base: str = Config.GAME_SERVER_URL,
         ws_base: str = Config.GAME_SOCKET_URL,
     ) -> None:
         self.pseudo = pseudo
-        self.token = token
+        self.auth = IAuthService.instance() if auth is None else auth
         self.http_base = http_base.rstrip("/")
         self.ws_base = ws_base.rstrip("/")
         self.party: dict[str, Any] = {}
@@ -28,8 +34,9 @@ class ApiPartyService(IPartyService):
 
         self.bridge = WebSocketBridge(
             base_url=self.ws_base,
-            auth={"channel": "lobby", "pseudo": pseudo, "token": token},
+            auth={"channel": "lobby", "pseudo": pseudo},
             on_message=self._handle_message,
+            auth_service=self.auth,
         )
         self.bridge.start()
 
@@ -106,16 +113,35 @@ class ApiPartyService(IPartyService):
         })
 
     def launch_game(self) -> dict[str, Any]:
-        """Appelé uniquement par le chef d'équipe pour démarrer la partie."""
-        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        """
+        Appelé uniquement par le chef d'équipe pour démarrer la partie.
+
+        Refused with 401 (expired access token), the tokens are renewed and the request is sent
+        again once; if the session can't be renewed, it ends (back to the login screen).
+
+        Raises:
+            httpx.HTTPError: If the game server can't be reached or refuses to start the game.
+        """
         with httpx.Client(trust_env=False, timeout=5.0) as client:
-            res = client.post(
-                f"{self.http_base}/api/rooms/",
-                headers=headers,
-                json={
-                    "party_id": self.party["party_id"],
-                    "requester_pseudo": self.pseudo,
-                },
-            )
+            token = self.auth.token()
+            res = self._post_room(client, token)
+            if res.status_code == 401 and self.auth.refresh(token):
+                res = self._post_room(client, self.auth.token())
+            if res.status_code == 401:
+                self.auth.expire()
             res.raise_for_status()
             return res.json()
+
+    def _post_room(self, client: httpx.Client, token: str | None) -> httpx.Response:
+        return client.post(
+            f"{self.http_base}/api/rooms/",
+            headers={"Authorization": f"Bearer {token}"} if token else {},
+            json={
+                "party_id": self.party["party_id"],
+                "requester_pseudo": self.pseudo,
+            },
+        )
+
+    def close(self) -> None:
+        """Leave the lobby: the connection is closed, the other players see the player go."""
+        self.bridge.close()

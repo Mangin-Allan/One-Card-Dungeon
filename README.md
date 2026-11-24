@@ -115,9 +115,13 @@ http://localhost:3000/docs.
 ### 4. Serveur multijoueur (port 8000) — reste ouvert
 
 ```bash
+set -a; source .env; set +a
 export no_proxy=localhost,127.0.0.1
 .venv/bin/python -m uvicorn main:app --app-dir ocd_api_websocket/src --host 127.0.0.1 --port 8000
 ```
+
+Il verifie les tokens des joueurs avec la meme `AUTH_SECRET_KEY` que l'API :
+sans elle, il refuse toutes les connexions.
 
 ### 5. et 6. Deux jeux — restent ouverts
 

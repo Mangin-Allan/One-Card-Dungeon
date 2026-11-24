@@ -5,6 +5,7 @@ from typing import Any, Protocol, cast
 from urllib.parse import urlparse
 
 import requests
+from ocd_app.shared.IAuthService import IAuthService
 from socketio.client import Client
 from socketio.exceptions import ConnectionError as SioConnectionError
 
@@ -23,7 +24,7 @@ class _SocketIOClientProtocol(Protocol):
         self,
         url: str,
         headers: dict[str, str] | None = None,
-        auth: dict[str, Any] | None = None,
+        auth: dict[str, Any] | Callable[[], dict[str, Any]] | None = None,
         transports: list[str] | None = None,
         namespaces: list[str] | None = None,
         socketio_path: str = "socket.io",
@@ -44,7 +45,15 @@ class _SocketIOClientProtocol(Protocol):
     def disconnect(self) -> None: ...
 
 class WebSocketBridge:
-    """Pont réseau Socket.IO exécuté dans un thread dédié sans bloquer la boucle Pygame."""
+    """
+    Pont réseau Socket.IO exécuté dans un thread dédié sans bloquer la boucle Pygame.
+
+    With an auth service, the access token of the session is added to `auth` at each connection
+    (reconnections too), so the game server gets the current token, not the one of the start.
+    When the server refuses the connection (expired token), the token is renewed with
+    `IAuthService.refresh`, like a request refused by the API: the next connection sends it,
+    and a first connection refused is tried once again.
+    """
 
     def __init__(
         self,
@@ -53,10 +62,13 @@ class WebSocketBridge:
         on_message: Callable[[dict[str, Any]], None] | None = None,
         on_disconnect: Callable[[], None] | None = None,
         reconnection: bool = True,
+        auth_service: IAuthService | None = None,
     ) -> None:
         normalized = base_url.replace("wss://", "https://").replace("ws://", "http://")
         self.base_url = normalized.rstrip("/")
         self.auth = auth
+        self.auth_service = auth_service
+        self._sent_token: str | None = None
         self.on_message = on_message
         self.on_disconnect = on_disconnect
         self.incoming: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -79,6 +91,7 @@ class WebSocketBridge:
         self.sio.on("server_message", self._handle_server_message)
         self.sio.on("connect", self._handle_connect)
         self.sio.on("disconnect", self._handle_disconnect)
+        self.sio.on("connect_error", self._handle_connect_error)
 
     def _handle_server_message(self, msg: dict[str, Any]) -> None:
         self.incoming.put(msg)
@@ -88,6 +101,21 @@ class WebSocketBridge:
     def _handle_disconnect(self, *_reason: Any) -> None:
         if self.on_disconnect:
             self.on_disconnect()
+
+    def _connection_auth(self) -> dict[str, Any]:
+        """The data sent at each connection, with the current access token of the session."""
+        if self.auth_service is None:
+            return self.auth
+        self._sent_token = self.auth_service.token()
+        return {**self.auth, "token": self._sent_token or ""}
+
+    def _handle_connect_error(self, data: Any = None) -> None:
+        """
+        The connection failed. Refused by the server (a dict from it, not a network error):
+        the token may have expired, it is renewed for the next connection.
+        """
+        if self.auth_service is not None and isinstance(data, dict):
+            self.auth_service.refresh(self._sent_token)
 
     def _handle_connect(self) -> None:
         self._ready.set() 
@@ -107,18 +135,30 @@ class WebSocketBridge:
         thread = threading.Thread(target=self._run, daemon=True)
         thread.start()
 
-    def _run(self) -> None:
+    def _connect(self) -> None:
         origin, socketio_path = self._compute_origin_and_path()
+        self.sio.connect(
+            origin,
+            socketio_path=socketio_path,
+            auth=self._connection_auth,
+            transports=["websocket", "polling"],
+        )
+
+    def _run(self) -> None:
         try:
-            self.sio.connect(
-                origin,
-                socketio_path=socketio_path,
-                auth=self.auth,
-                transports=["websocket", "polling"],
-            )
-            self.sio.wait()
+            self._connect()
         except SioConnectionError:
-            self._ready.set()
+            # Refused with an expired token, renewed meanwhile (connect_error): once again.
+            renewed = self.auth_service is not None and self.auth_service.token() not in (None, self._sent_token)
+            if not renewed:
+                self._ready.set()
+                return
+            try:
+                self._connect()
+            except SioConnectionError:
+                self._ready.set()
+                return
+        self.sio.wait()
 
     def send(self, payload: dict[str, Any]) -> None:
         if self.sio.connected:

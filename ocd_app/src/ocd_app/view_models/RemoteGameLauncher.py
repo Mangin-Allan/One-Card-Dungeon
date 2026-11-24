@@ -5,7 +5,6 @@ from typing import Any
 
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
-from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.views.GameView import GameView
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.board.Board import Board
@@ -52,8 +51,6 @@ class RemoteGameLauncher:
             room_id=str(ready_event["room_id"]),
             player_index=my_index,
             initial_board=initial_board,
-            # The game server only accepts the logged players.
-            token=IAuthService.instance().session.token or "",
         )
         game_manager.save_id = save_id
         game_manager.crash_id = crash_id

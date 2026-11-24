@@ -7,6 +7,7 @@ from typing import Any
 
 from ocd_app.services.Config import Config
 from ocd_app.services.WebSocketBridge import WebSocketBridge
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
@@ -44,12 +45,11 @@ class RemoteGameManagerService(IGameManagerService):
         room_id: str,
         player_index: int,
         initial_board: Board,
-        token: str = "",
         ws_base: str = Config.GAME_SOCKET_URL,
+        auth: IAuthService | None = None,
     ) -> None:
         self._room_id = room_id
         self._player_index = player_index
-        self._token = token
         self._board = initial_board
         self._state: AbcState = StateRollDice(self._board)
         self._last_save_data: dict[str, Any] | None = None
@@ -76,8 +76,9 @@ class RemoteGameManagerService(IGameManagerService):
                 "channel": "game",
                 "room_id": room_id,
                 "player_index": player_index,
-                "token": token,
             },
+            # The current access token of the session, renewed if the server refuses it.
+            auth_service=IAuthService.instance() if auth is None else auth,
             on_message=self._on_server_message,
             # Lost connection = game over: the server ends the game when a player is
             # disconnected, so there is no point in reconnecting to it.

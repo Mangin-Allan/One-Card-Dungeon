@@ -13,6 +13,7 @@ from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.ResponsiveDisplay import ResponsiveDisplay
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.views.LoginView import LoginView
 
 
@@ -68,6 +69,7 @@ def main(start_view: ViewFactory = LoginView) -> None:
 
         # The session has ended (refresh token refused or expired): log in again.
         if IAuthService.instance().session.expired and not isinstance(navigator.current_view, LoginView):
+            IPartyService.reset()  # out of the lobby: the next login may be another player
             navigator.goto(LoginView)
 
         dt_ms: int = clock.tick(60)
