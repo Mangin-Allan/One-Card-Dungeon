@@ -1,10 +1,21 @@
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import jwt
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from ocd_api_websocket.realtime.lobby_manager import DifficultyMode, LaunchMode, Party
 from ocd_api_websocket.rest.rooms import router as rooms_router
+
+
+def _make_token(sub: str = "Alice", secret: str = "test-secret") -> str:
+    return jwt.encode(
+        {"sub": sub, "exp": datetime.now(UTC) + timedelta(hours=1)},
+        secret,
+        algorithm="HS256",
+    )
 
 
 def _create_test_app() -> tuple[FastAPI, MagicMock, MagicMock]:
@@ -31,7 +42,8 @@ class TestRoomsRouter:
             "difficulties": [d.value for d in DifficultyMode],
         }
 
-    def test_create_room_nominal_coop(self) -> None:
+    def test_create_room_nominal_coop(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")
         app, lobby_mgr, room_mgr = _create_test_app()
         party = Party(party_id="p1", leader="Alice", members=["Alice", "Bob"])
         lobby_mgr.get_party.return_value = party
@@ -48,7 +60,12 @@ class TestRoomsRouter:
         room_mgr.create_room.return_value = fake_room
 
         client = TestClient(app)
-        res = client.post("/api/rooms/", json={"party_id": "p1", "requester_pseudo": "Alice"})
+        headers = {"Authorization": f"Bearer {_make_token('Alice')}"}
+        res = client.post(
+            "/api/rooms/",
+            json={"party_id": "p1", "requester_pseudo": "Alice"},
+            headers=headers,
+        )
 
         assert res.status_code == 201
         body = res.json()
@@ -60,23 +77,48 @@ class TestRoomsRouter:
         assert body["slots"][0]["ws_url"].endswith("/ws/game/r42/0")
         assert lobby_mgr.notify_player.await_count == 2
 
-    def test_create_room_errors(self) -> None:
+    def test_create_room_errors(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")
         app, lobby_mgr, room_mgr = _create_test_app()
         client = TestClient(app)
+        headers = {"Authorization": f"Bearer {_make_token('Alice')}"}
+
+        # 401 : token manquant ou invalide
+        res_401 = client.post("/api/rooms/", json={"party_id": "p1", "requester_pseudo": "Alice"})
+        assert res_401.status_code == 401
+
+        res_bad_token = client.post(
+            "/api/rooms/",
+            json={"party_id": "p1", "requester_pseudo": "Alice"},
+            headers={"Authorization": "Bearer invalid.jwt.token"},
+        )
+        assert res_bad_token.status_code == 401
 
         # 404 : party introuvable
         lobby_mgr.get_party.return_value = None
-        res_404 = client.post("/api/rooms/", json={"party_id": "unknown", "requester_pseudo": "Alice"})
+        res_404 = client.post(
+            "/api/rooms/",
+            json={"party_id": "unknown", "requester_pseudo": "Alice"},
+            headers=headers,
+        )
         assert res_404.status_code == 404
 
         # 403 : non-leader
         lobby_mgr.get_party.return_value = Party(party_id="p1", leader="Alice", members=["Alice", "Bob"])
-        res_403 = client.post("/api/rooms/", json={"party_id": "p1", "requester_pseudo": "Bob"})
+        res_403 = client.post(
+            "/api/rooms/",
+            json={"party_id": "p1", "requester_pseudo": "Bob"},
+            headers=headers,
+        )
         assert res_403.status_code == 403
 
         # 400 : erreur métier lors de la création de salle
         room_mgr.create_room.side_effect = ValueError("Classe manquante")
-        res_400 = client.post("/api/rooms/", json={"party_id": "p1", "requester_pseudo": "Alice"})
+        res_400 = client.post(
+            "/api/rooms/",
+            json={"party_id": "p1", "requester_pseudo": "Alice"},
+            headers=headers,
+        )
         assert res_400.status_code == 400
         assert "Classe manquante" in res_400.json()["detail"]
 

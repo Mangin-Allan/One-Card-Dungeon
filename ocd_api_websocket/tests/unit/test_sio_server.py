@@ -2,9 +2,11 @@
 
 import asyncio
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
+import jwt
 import pytest
 from ocd_api_websocket.realtime import sio_server
 from ocd_api_websocket.realtime.lobby_manager import LobbyManager
@@ -15,6 +17,14 @@ from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
+
+
+def _make_token(sub: str = "Alice", secret: str = "test-secret") -> str:
+    return jwt.encode(
+        {"sub": sub, "exp": datetime.now(UTC) + timedelta(hours=1)},
+        secret,
+        algorithm="HS256",
+    )
 
 
 class FakeSocketIOServer:
@@ -74,6 +84,7 @@ class FakeSocketIOServer:
 def sio_env(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeSocketIOServer, LobbyManager, RoomManager]:
     fake_sio = FakeSocketIOServer()
     monkeypatch.setattr(sio_server, "sio", fake_sio)
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")
 
     lobby_manager = LobbyManager()
     room_manager = RoomManager()
@@ -97,13 +108,16 @@ def test_connect_rejects_missing_or_invalid_auth(
 ) -> None:
     fake_sio, _, _ = sio_env
     connect = fake_sio.handlers["connect"]
+    token = _make_token("Alice")
 
     assert _run(connect("sid-1", {}, None)) is False
     assert _run(connect("sid-1", {}, {})) is False
-    assert _run(connect("sid-1", {}, {"channel": "unknown"})) is False
-    assert _run(connect("sid-1", {}, {"channel": "lobby"})) is False
-    assert _run(connect("sid-1", {}, {"channel": "game"})) is False
-    assert _run(connect("sid-1", {}, {"channel": "game", "room_id": "missing", "player_index": 0})) is False
+    assert _run(connect("sid-1", {}, {"channel": "lobby", "pseudo": "Alice"})) is False
+    assert _run(connect("sid-1", {}, {"channel": "lobby", "pseudo": "Alice", "token": "bad.jwt"})) is False
+    assert _run(connect("sid-1", {}, {"channel": "unknown", "token": token})) is False
+    assert _run(connect("sid-1", {}, {"channel": "lobby", "token": token})) is False
+    assert _run(connect("sid-1", {}, {"channel": "game", "token": token})) is False
+    assert _run(connect("sid-1", {}, {"channel": "game", "room_id": "missing", "player_index": 0, "token": token})) is False
 
 
 def test_lobby_connect_and_disconnect_lifecycle(
@@ -112,11 +126,13 @@ def test_lobby_connect_and_disconnect_lifecycle(
     fake_sio, lobby_manager, _ = sio_env
     connect = fake_sio.handlers["connect"]
     disconnect = fake_sio.handlers["disconnect"]
+    token = _make_token("Alice")
 
-    accepted = _run(connect("sid-alice", {}, {"channel": "lobby", "pseudo": "Alice"}))
+    accepted = _run(connect("sid-alice", {}, {"channel": "lobby", "pseudo": "Alice", "token": token}))
     assert accepted is True
     assert "Alice" in lobby_manager.online_players
-    assert fake_sio.sessions["sid-alice"] == {"channel": "lobby", "pseudo": "Alice"}
+    assert fake_sio.sessions["sid-alice"]["channel"] == "lobby"
+    assert fake_sio.sessions["sid-alice"]["pseudo"] == "Alice"
 
     msgs = fake_sio.messages_for("sid-alice")
     assert len(msgs) == 1
@@ -133,15 +149,16 @@ def test_game_connect_invalid_player_index_and_valid_lifecycle(
     fake_sio, lobby_manager, room_manager = sio_env
     connect = fake_sio.handlers["connect"]
     disconnect = fake_sio.handlers["disconnect"]
+    token = _make_token("Alice")
 
     party = _run(lobby_manager.connect("Alice", "sid-lobby-alice"))
     room = room_manager.create_room(party)
 
     # Index invalide
-    assert _run(connect("sid-bad", {}, {"channel": "game", "room_id": room.room_id, "player_index": 5})) is False
+    assert _run(connect("sid-bad", {}, {"channel": "game", "room_id": room.room_id, "player_index": 5, "token": token})) is False
 
     # Connexion valide au slot 0
-    assert _run(connect("sid-game-0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0})) is True
+    assert _run(connect("sid-game-0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": token})) is True
     assert room.sids[0] == "sid-game-0"
 
     msgs = fake_sio.messages_for("sid-game-0")
@@ -167,8 +184,8 @@ def test_lobby_invites_and_party_configuration(
     connect = fake_sio.handlers["connect"]
     on_msg = fake_sio.handlers["client_message"]
 
-    _run(connect("sid-a", {}, {"channel": "lobby", "pseudo": "Alice"}))
-    _run(connect("sid-b", {}, {"channel": "lobby", "pseudo": "Bob"}))
+    _run(connect("sid-a", {}, {"channel": "lobby", "pseudo": "Alice", "token": _make_token("Alice")}))
+    _run(connect("sid-b", {}, {"channel": "lobby", "pseudo": "Bob", "token": _make_token("Bob")}))
     fake_sio.clear_emitted()
 
     # Recherche de joueurs
@@ -210,8 +227,8 @@ def test_lobby_decline_invite_and_errors(
     connect = fake_sio.handlers["connect"]
     on_msg = fake_sio.handlers["client_message"]
 
-    _run(connect("sid-a", {}, {"channel": "lobby", "pseudo": "Alice"}))
-    _run(connect("sid-b", {}, {"channel": "lobby", "pseudo": "Bob"}))
+    _run(connect("sid-a", {}, {"channel": "lobby", "pseudo": "Alice", "token": _make_token("Alice")}))
+    _run(connect("sid-b", {}, {"channel": "lobby", "pseudo": "Bob", "token": _make_token("Bob")}))
 
     # Invitation refusée
     _run(on_msg("sid-a", {"type": "SEND_INVITE", "to": "Bob"}))
@@ -250,8 +267,8 @@ def test_game_save_and_dice_phases_coop(
     party = _run(lobby_manager.accept_invite(inv.invite_id, "Bob"))
     room = room_manager.create_room(party)
 
-    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0}))
-    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1}))
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}))
+    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1, "token": _make_token("Bob")}))
     fake_sio.clear_emitted()
 
     # 1. Sauvegarde
@@ -302,8 +319,8 @@ def test_game_turn_order_rewards_and_error_handling(
     party = _run(lobby_manager.accept_invite(inv.invite_id, "Bob"))
     room = room_manager.create_room(party)
 
-    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0}))
-    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1}))
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}))
+    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1, "token": _make_token("Bob")}))
 
     gm = room.game_manager
     assert gm.board.current_map is not None
@@ -355,7 +372,7 @@ def test_game_action_error_and_missing_room(
 
     party = _run(lobby_manager.connect("Alice", "sid-la"))
     room = room_manager.create_room(party)
-    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0}))
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}))
 
     gm = room.game_manager
     gm.state = StatePlayer(gm.board)

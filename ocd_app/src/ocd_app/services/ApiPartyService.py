@@ -11,10 +11,12 @@ class ApiPartyService(IPartyService):
     def __init__(
         self,
         pseudo: str,
+        token: str = "",
         http_base: str = "https://codefirst.iut.uca.fr/kubernetes/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
         ws_base: str = "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
     ) -> None:
         self.pseudo = pseudo
+        self.token = token
         self.http_base = http_base.rstrip("/")
         self.ws_base = ws_base.rstrip("/")
         self.party: dict[str, Any] = {}
@@ -25,7 +27,7 @@ class ApiPartyService(IPartyService):
 
         self.bridge = WebSocketBridge(
             base_url=self.ws_base,
-            auth={"channel": "lobby", "pseudo": pseudo},
+            auth={"channel": "lobby", "pseudo": pseudo, "token": token},
             on_message=self._handle_message,
         )
         self.bridge.start()
@@ -101,9 +103,11 @@ class ApiPartyService(IPartyService):
 
     def launch_game(self) -> dict[str, Any]:
         """Appelé uniquement par le chef d'équipe pour démarrer la partie."""
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         with httpx.Client(trust_env=False, timeout=5.0) as client:
             res = client.post(
                 f"{self.http_base}/api/rooms/",
+                headers=headers,
                 json={
                     "party_id": self.party["party_id"],
                     "requester_pseudo": self.pseudo,
