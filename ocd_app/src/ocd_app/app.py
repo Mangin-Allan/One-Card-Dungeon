@@ -12,6 +12,7 @@ from ocd_app.services.Preferences import PreferencesStore
 from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.ResponsiveDisplay import ResponsiveDisplay
 from ocd_app.services.Themes import Theme
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.views.LoginView import LoginView
 
 
@@ -64,6 +65,10 @@ def main(start_view: ViewFactory = LoginView) -> None:
                 redraw_debugger.begin_event(event)
                 navigator.current_view.handle_event(event)
                 redraw_debugger.end_event()
+
+        # The token has expired (game left open too long): log in again.
+        if IAuthService.instance().session.expired and not isinstance(navigator.current_view, LoginView):
+            navigator.goto(LoginView)
 
         dt_ms: int = clock.tick(60)
         redraw_debugger.begin("update")  # the animations of the view

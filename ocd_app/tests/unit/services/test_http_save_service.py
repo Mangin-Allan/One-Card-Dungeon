@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from ocd_app.services.ApiClient import ApiClient
+from ocd_app.services.FakeAuthService import FakeAuthService
 from ocd_app.services.HttpSaveService import HttpSaveService
 from ocd_app.services.SaveSummary import SaveSummary
 from ocd_app.services.Session import Session
@@ -114,7 +115,9 @@ def client() -> Iterator[ApiClient]:
 
 
 def make(client: ApiClient, partner: str | None = None, token: str | None = TOKEN) -> HttpSaveService:
-    return HttpSaveService(Session(player="alice", partner=partner, token=token), client)
+    auth = FakeAuthService()
+    auth.session = Session(player="alice", partner=partner, token=token)
+    return HttpSaveService(auth, client)
 
 
 def test_a_new_game_is_created_then_listed_and_read(client: ApiClient) -> None:
@@ -215,3 +218,12 @@ def test_an_unknown_partner_lists_nothing(client: ApiClient) -> None:
     make(client, partner="bob").save(None, "with bob", "{}")
 
     assert make(client, partner="ghost").list_saves() == []
+
+
+def test_a_token_refused_by_the_api_ends_the_session(client: ApiClient) -> None:
+    service = make(client, token="expired-token")
+
+    assert service.list_saves() == []
+
+    assert service.session.expired is True
+    assert service.session.token is None

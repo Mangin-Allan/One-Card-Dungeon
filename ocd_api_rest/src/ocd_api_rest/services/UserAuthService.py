@@ -91,3 +91,16 @@ class UserAuthService:
         if not self._authManager.verify_password(password, player.pwd_hash):
             return None
         return self._authManager.create_acces_token(str(player.id))
+
+    async def refresh_token(self, player_id: int) -> str | None:
+        """Gives a new access token to a player whose token is still valid.
+
+        Args:
+            player_id (int): Player of the current token.
+
+        Returns:
+            str | None: New token, or ``None`` if the player no longer exists.
+        """
+        if await self._repository.get(player_id) is None:
+            return None
+        return self._authManager.create_acces_token(str(player_id))

@@ -65,7 +65,7 @@ def test_decode_token_rejects_other_secret(manager: AuthManager) -> None:
 def test_decode_token_rejects_expired_token(
     manager: AuthManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(AuthManager, "_TOKEN_LIFETIME", timedelta(seconds=-1))
+    monkeypatch.setattr(AuthManager, "TOKEN_LIFETIME", timedelta(seconds=-1))
     token = manager.create_acces_token("42")
 
     with pytest.raises(ValueError):

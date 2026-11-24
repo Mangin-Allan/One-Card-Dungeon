@@ -8,8 +8,10 @@ class TokenDTOOut(BaseModel):
 
     Attributes:
         access_token (str): Encoded JWT.
+        expires_in (int): Seconds before the token expires, to renew it in time.
         token_type (str): Always ``"bearer"``.
     """
 
     access_token: str
+    expires_in: int
     token_type: str = "bearer"

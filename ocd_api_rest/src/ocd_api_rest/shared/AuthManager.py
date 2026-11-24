@@ -19,7 +19,7 @@ class AuthManager:
 
     _instance: ClassVar[AuthManager | None] = None
     _ALGORITHM: ClassVar[str] = "HS256"
-    _TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(hours=24)
+    TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(hours=24)
     _password_hash: ClassVar[PasswordHash] = PasswordHash.recommended()
 
     def __init__(self, secret_key: str) -> None:
@@ -77,9 +77,9 @@ class AuthManager:
             data (str): Subject stored in the token (the player id).
 
         Returns:
-            str: Encoded JWT, valid for ``_TOKEN_LIFETIME``.
+            str: Encoded JWT, valid for ``TOKEN_LIFETIME``.
         """
-        expire = datetime.now(UTC) + self._TOKEN_LIFETIME
+        expire = datetime.now(UTC) + self.TOKEN_LIFETIME
         return jwt.encode(
             {"sub": data, "exp": expire}, self.secret_key, algorithm=self._ALGORITHM
         )

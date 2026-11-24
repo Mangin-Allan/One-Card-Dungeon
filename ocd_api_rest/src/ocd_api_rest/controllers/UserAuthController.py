@@ -7,6 +7,8 @@ from ocd_api_rest.dtos.PlayerDTOOut import PlayerDTOOut
 from ocd_api_rest.dtos.TokenDTOOut import TokenDTOOut
 from ocd_api_rest.dtos.UserAuthDTOIn import UserAuthDTOIn
 from ocd_api_rest.services.UserAuthService import UserAuthService
+from ocd_api_rest.shared.AuthManager import AuthManager
+from ocd_api_rest.shared.CurrentPlayer import CurrentPlayer
 
 
 class UserAuthController:
@@ -74,4 +76,32 @@ class UserAuthController:
                 detail="Incorrect username or password",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        return TokenDTOOut(access_token=token)
+        return UserAuthController._to_dto(token)
+
+    @router.post("/refresh")
+    @staticmethod
+    async def refresh(player_id: CurrentPlayer) -> TokenDTOOut:
+        """POST ``/auth/refresh`` exchanges a still valid token for a new one.
+
+        The game renews its token before it expires, so the session lasts while it is played.
+
+        Args:
+            player_id (int): Player of the token, resolved by ``CurrentPlayer``.
+
+        Returns:
+            TokenDTOOut: New bearer token, valid for a full lifetime.
+
+        Raises:
+            HTTPException: 401 if the token is invalid or expired, or the player no longer exists.
+        """
+        token = await UserAuthController._get_service().refresh_token(player_id)
+        if token is None:
+            raise HTTPException(
+                status_code=401, detail="Not authenticated", headers={"WWW-Authenticate": "Bearer"}
+            )
+        return UserAuthController._to_dto(token)
+
+    @staticmethod
+    def _to_dto(token: str) -> TokenDTOOut:
+        """Wraps a token with its lifetime, in seconds."""
+        return TokenDTOOut(access_token=token, expires_in=int(AuthManager.TOKEN_LIFETIME.total_seconds()))

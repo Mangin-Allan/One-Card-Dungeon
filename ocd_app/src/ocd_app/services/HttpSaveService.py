@@ -1,12 +1,12 @@
 """Keep the saved games of the logged player in the REST API."""
 
 from datetime import datetime
-from typing import cast
+from typing import Any, cast
 from urllib.parse import quote
 
 from ocd_app.services.ApiClient import ApiClient
 from ocd_app.services.SaveSummary import SaveSummary
-from ocd_app.services.Session import Session
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.ISaveService import ISaveService
 
 
@@ -18,24 +18,37 @@ class HttpSaveService(ISaveService):
     whose id is asked to GET /players/?username=. The list only shows the saves of the
     current party: alone, the solo saves; with bob, the saves with bob (filtered in SQL by the API).
 
+    A request refused with 401 ends the session (expired token): the game goes back to the login screen.
+
     Attributes:
-        session (Session): Who is logged in, with the token and the partner.
+        auth (IAuthService): Who is logged in, with the token (renewed in time) and the partner.
         client (ApiClient): Sends the requests.
         MAX_SAVES (int): How many saves are listed at most.
     """
 
     MAX_SAVES: int = 100
 
-    def __init__(self, session: Session, client: ApiClient | None = None) -> None:
+    def __init__(self, auth: IAuthService, client: ApiClient | None = None) -> None:
         """
         Create the service.
 
         Args:
-            session (Session): Who is logged in.
+            auth (IAuthService): Who is logged in, and the token of the session.
             client (ApiClient | None): Sends the requests (to Config.API_URL if not given).
         """
-        self.session = session
+        self.auth = auth
+        self.session = auth.session
         self.client = ApiClient() if client is None else client
+
+    def _request(self, method: str, path: str, body: object = None) -> tuple[int, Any]:
+        """Send a request with the token of the session; a 401 ends the session."""
+        token = self.auth.token()
+        if token is None:
+            return 401, None
+        status, answer = self.client.request(method, path, body, token)
+        if status == 401:
+            self.auth.expire()
+        return status, answer
 
     def list_saves(self) -> list[SaveSummary]:
         """
@@ -52,7 +65,7 @@ class HttpSaveService(ISaveService):
         # The API already keeps the saves of the logged player only.
         player2 = {"field": "id_player_2", "value": None if partner_id is None else str(partner_id)}
         search = {"filters": player2, "order": {"saved_at": "DEC"}, "count": self.MAX_SAVES}
-        status, body = self.client.request("POST", "/saves/search", search, self.session.token)
+        status, body = self._request("POST", "/saves/search", search)
         if status != 200:
             return []
         saves: list[dict[str, object]] = body["data"]
@@ -76,7 +89,7 @@ class HttpSaveService(ISaveService):
         Returns:
             str | None: The JSON of the saved game, or None if it can't be read.
         """
-        status, body = self.client.request("GET", f"/saves/{save_id}", token=self.session.token)
+        status, body = self._request("GET", f"/saves/{save_id}")
         if status != 200:
             return None
         return str(body["data"])
@@ -101,9 +114,9 @@ class HttpSaveService(ISaveService):
 
         save: dict[str, str | int | None] = {"name": name, "id_player_2": partner_id, "data": data}
         if save_id is None:
-            status, body = self.client.request("POST", "/saves/", save, self.session.token)
+            status, body = self._request("POST", "/saves/", save)
         else:
-            status, body = self.client.request("PUT", f"/saves/{save_id}", save, self.session.token)
+            status, body = self._request("PUT", f"/saves/{save_id}", save)
         if status != 200:
             return None
         return int(body["id"])
@@ -120,9 +133,7 @@ class HttpSaveService(ISaveService):
         """
         if self.session.partner is None:
             return None
-        status, body = self.client.request(
-            "GET", f"/players/?username={quote(self.session.partner)}", token=self.session.token
-        )
+        status, body = self._request("GET", f"/players/?username={quote(self.session.partner)}")
         if status != 200:
             raise LookupError(self.session.partner)
         return int(body["id"])
@@ -137,5 +148,5 @@ class HttpSaveService(ISaveService):
         Returns:
             bool: True if the save was deleted.
         """
-        status, _ = self.client.request("DELETE", f"/saves/{save_id}", token=self.session.token)
+        status, _ = self._request("DELETE", f"/saves/{save_id}")
         return status == 200

@@ -37,7 +37,7 @@ class ISaveService(ABC):
             from ocd_app.services.HttpSaveService import HttpSaveService
             from ocd_app.shared.IAuthService import IAuthService
 
-            ISaveService._instance = HttpSaveService(IAuthService.instance().session)
+            ISaveService._instance = HttpSaveService(IAuthService.instance())
         return ISaveService._instance
 
     @abstractmethod

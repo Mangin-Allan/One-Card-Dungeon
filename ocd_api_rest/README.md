@@ -212,7 +212,8 @@ l'id du joueur dans `sub`).
 | Methode | Route | Description |
 |---|---|---|
 | `POST` | `/auth/register` | Cree un joueur, renvoie `{id, username}` (`409` si le pseudo est pris) |
-| `POST` | `/auth/token` | Renvoie `{access_token, token_type}` (`401` si identifiants faux) |
+| `POST` | `/auth/token` | Renvoie `{access_token, expires_in, token_type}` (`401` si identifiants faux) |
+| `POST` | `/auth/refresh` | Avec un token encore valide, renvoie un nouveau token valable 24 h (`401` sinon) |
 
 ```bash
 curl -X POST "http://localhost:3000/auth/register" \
@@ -225,6 +226,10 @@ curl -X POST "http://localhost:3000/auth/token" \
 ```
 
 Le token s'envoie ensuite dans l'en-tete `Authorization: Bearer <token>`.
+`expires_in` donne sa duree de vie en secondes : le jeu le renouvelle avec
+`/auth/refresh` quand il lui reste moins d'une heure, donc la session dure tant
+qu'on joue. Si le token a quand meme expire (jeu laisse ouvert sans rien faire),
+le jeu renvoie a l'ecran de connexion avec « SESSION EXPIRED ».
 
 ## Ressources HTTP
 

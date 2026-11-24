@@ -111,3 +111,22 @@ def test_get_token_with_unknown_user(
     repository.get_by_username = AsyncMock(return_value=None)
 
     assert run(service.getToken("nobody", "pw")) is None
+
+
+def test_refresh_token_gives_a_new_token_to_an_existing_player(
+    service: UserAuthService, repository: MagicMock, auth_manager: MagicMock
+) -> None:
+    repository.get = AsyncMock(return_value=Player(id=5, username="alice", pwd_hash="hashed"))
+
+    assert run(service.refresh_token(5)) == "token"
+
+    auth_manager.create_acces_token.assert_called_once_with("5")
+
+
+def test_refresh_token_refuses_a_deleted_player(
+    service: UserAuthService, repository: MagicMock, auth_manager: MagicMock
+) -> None:
+    repository.get = AsyncMock(return_value=None)
+
+    assert run(service.refresh_token(5)) is None
+    auth_manager.create_acces_token.assert_not_called()

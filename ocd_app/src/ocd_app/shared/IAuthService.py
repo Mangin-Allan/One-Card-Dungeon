@@ -21,6 +21,10 @@ class IAuthService(ABC):
             Check the pseudo and the password of an account (OK, WRONG_CREDENTIALS or SERVER_UNREACHABLE).
         register(self, pseudo: str, password: str) -> AuthResult:
             Create an account (OK, PSEUDO_TAKEN, INVALID_PSEUDO or SERVER_UNREACHABLE).
+        token(self) -> str | None:
+            The token to send with a request, None if there is none (renewed in time by the API service).
+        expire(self) -> None:
+            End the session whose token is no longer accepted: the game goes back to the login screen.
     """
 
     _instance: ClassVar["IAuthService | None"] = None
@@ -70,3 +74,18 @@ class IAuthService(ABC):
             AuthResult: OK, PSEUDO_TAKEN if an account already has this pseudo, INVALID_PSEUDO
                 if the API refuses it, or SERVER_UNREACHABLE if the API can't be reached.
         """
+
+    def token(self) -> str | None:
+        """
+        The token to send with a request.
+
+        Returns:
+            str | None: The token of the session, None if nobody is logged in or the session has expired.
+        """
+        return self.session.token
+
+    def expire(self) -> None:
+        """End the session whose token is no longer accepted: the game goes back to the login screen."""
+        self.session.token = None
+        self.session.expires_at = None
+        self.session.expired = True

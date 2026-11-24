@@ -58,7 +58,7 @@ def test_get_token_returns_bearer_token(
     service.getToken = AsyncMock(return_value="token")
 
     assert run(UserAuthController.getToken(credentials)) == TokenDTOOut(
-        access_token="token", token_type="bearer"
+        access_token="token", expires_in=24 * 3600, token_type="bearer"
     )
 
     service.getToken.assert_awaited_once_with("alice", "pw")
@@ -71,6 +71,23 @@ def test_get_token_wrong_credentials_returns_401(
 
     with pytest.raises(HTTPException) as error:
         run(UserAuthController.getToken(credentials))
+
+    assert error.value.status_code == 401
+
+
+def test_refresh_gives_a_new_token_to_the_player_of_the_token(service: MagicMock) -> None:
+    service.refresh_token = AsyncMock(return_value="new-token")
+
+    assert run(UserAuthController.refresh(5)) == TokenDTOOut(access_token="new-token", expires_in=24 * 3600)
+
+    service.refresh_token.assert_awaited_once_with(5)
+
+
+def test_refresh_for_a_deleted_player_returns_401(service: MagicMock) -> None:
+    service.refresh_token = AsyncMock(return_value=None)
+
+    with pytest.raises(HTTPException) as error:
+        run(UserAuthController.refresh(5))
 
     assert error.value.status_code == 401
 
