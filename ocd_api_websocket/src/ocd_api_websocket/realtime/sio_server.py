@@ -1,10 +1,12 @@
 """Socket.IO server handling lobby presence, party setup, and real-time gameplay."""
 
 import json
+import os
 from collections.abc import Callable
 from ctypes import ArgumentError
 from typing import Any, Protocol, cast
 
+import jwt
 from ocd_api_websocket.realtime.ActionFactory import ActionFactory
 from ocd_api_websocket.realtime.lobby_manager import EmitFn, LobbyManager
 from ocd_api_websocket.realtime.RoomManager import RoomManager
@@ -15,8 +17,6 @@ from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 from socketio.async_server import AsyncServer
-import os
-import jwt
 
 
 class _SocketIOServerProtocol(Protocol):

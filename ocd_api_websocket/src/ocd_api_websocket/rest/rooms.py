@@ -2,7 +2,7 @@
 import os
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Header, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from ocd_api_websocket.realtime.GameRoom import GameRoom
 from ocd_api_websocket.realtime.lobby_manager import (
     DifficultyMode,
