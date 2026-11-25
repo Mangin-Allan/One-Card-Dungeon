@@ -22,7 +22,7 @@ class ApiClient:
             Send a request and return its status and JSON answer.
     """
 
-    TIMEOUT: float = 5.0
+    TIMEOUT: float = 15.0  # a login hashes the password (Argon2): a few seconds on the deployed API
 
     def __init__(self, base_url: str = Config.API_URL) -> None:
         """
