@@ -2,14 +2,12 @@
 
 from ctypes import ArgumentError
 from dataclasses import dataclass
-from typing import Any, cast
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.shared.IGameManagerService import IGameManagerService
-from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.shared.ISaveService import ISaveService
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
@@ -376,20 +374,19 @@ class GameViewModel:
 
     @property
     def partner_name(self) -> str:
-        """Pseudo ou nom de classe du partenaire."""
+        """
+        Pseudo of the partner, or the name of their class.
+
+        The pseudos come from the game server, in player order: the party of the lobby can't be
+        used, as it is made again (solo) when the lobby connection is cut during the game.
+        """
         p = self.partner
         if p is None:
             return ""
-        party: dict[str, Any] = getattr(IPartyService.instance(), "party", None) or {}
-        raw_members: Any = party.get("members")
-        members: list[str] = (
-            [str(m) for m in cast(list[Any], raw_members)]
-            if isinstance(raw_members, list)
-            else []
-        )
+        pseudos = self.game_manager.player_pseudos
         partner_idx = 1 - self.player_index
-        if 0 <= partner_idx < len(members):
-            return members[partner_idx]
+        if 0 <= partner_idx < len(pseudos):
+            return pseudos[partner_idx]
         return str(getattr(p, "name", type(p).__name__))
 
     @property

@@ -1009,3 +1009,23 @@ def test_the_game_waits_while_the_connection_comes_back() -> None:
     assert vm.can_roll_dice is False
     gm.set_state(StatePlayer)
     assert vm.can_end_turn is False
+
+
+def test_the_partner_is_named_by_the_game_server_and_not_by_the_lobby_party() -> None:
+    gm = build_multiplayer_game_manager(StateRollDice)
+    gm.pseudos = ["Mind", "Dorian"]
+    vm = GameViewModel(gm)  # player 2: Dorian
+
+    # The lobby party may be a solo one again (lobby connection cut): it is not used.
+    assert vm.partner_name == "Mind"
+    gm.index = 0
+    vm.player_index = 0
+    assert vm.partner_name == "Dorian"
+
+
+def test_the_partner_is_named_by_their_class_before_the_server_sends_the_pseudos() -> None:
+    gm = build_multiplayer_game_manager(StateRollDice)
+    vm = GameViewModel(gm)
+
+    assert vm.partner is not None
+    assert vm.partner_name == str(getattr(vm.partner, "name", type(vm.partner).__name__))

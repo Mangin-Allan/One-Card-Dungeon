@@ -79,6 +79,32 @@ class TestLobbyManager:
 
         asyncio.run(run())
 
+    def test_a_player_coming_back_on_a_new_socket_keeps_the_party(self) -> None:
+        async def run() -> None:
+            lobby = LobbyManager()
+            lobby.set_emitter(AsyncMock())
+            await lobby.connect("Alice", "sid-alice")
+            await lobby.connect("Bob", "sid-bob")
+            invite = await lobby.send_invite("Alice", "Bob")
+            await lobby.accept_invite(invite.invite_id, "Bob")
+
+            # Bob's connection is cut: the new socket arrives before the end of the old one.
+            party = await lobby.connect("Bob", "sid-bob-2")
+            await lobby.disconnect_by_sid("sid-bob")
+
+            assert party.members == ["Alice", "Bob"]
+            assert lobby.online_players["Bob"] == "sid-bob-2"
+            bob_party = lobby.get_party_by_player("Bob")
+            assert bob_party is not None and bob_party.members == ["Alice", "Bob"]
+
+            # The current socket closed: Bob leaves for real.
+            await lobby.disconnect_by_sid("sid-bob-2")
+            assert "Bob" not in lobby.online_players
+            alice_party = lobby.get_party_by_player("Alice")
+            assert alice_party is not None and alice_party.members == ["Alice"]
+
+        asyncio.run(run())
+
     def test_invite_errors_and_decline(self) -> None:
         async def run() -> None:
             lobby = LobbyManager()

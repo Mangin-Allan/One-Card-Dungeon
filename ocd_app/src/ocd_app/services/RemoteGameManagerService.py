@@ -95,6 +95,8 @@ class RemoteGameManagerService(IGameManagerService):
         self._rolled_players: list[int] = []
         self._assigned_players: list[int] = []
         self._rewarded_players: list[int] = []
+        # The pseudos of the players, sent by the server with the whole game (FULL_STATE).
+        self._player_pseudos: list[str] = []
         # The monster of each key of the server, for the current map.
         self._monster_keys: dict[str, AbcEntity] = {}
         self._keyed_map: object | None = None
@@ -130,6 +132,10 @@ class RemoteGameManagerService(IGameManagerService):
     @property
     def player_index(self) -> int:
         return self._player_index
+
+    @property
+    def player_pseudos(self) -> list[str]:
+        return self._player_pseudos
 
     @property
     def active_player_index(self) -> int:
@@ -178,6 +184,7 @@ class RemoteGameManagerService(IGameManagerService):
         if msg_type in ("FULL_STATE", "STATE_DELTA", "TURN_STARTED"):
             self._pending.put(msg)
             if msg_type == "FULL_STATE":
+                self._player_pseudos = [str(pseudo) for pseudo in msg.get("player_pseudos") or []]
                 self.synced = True  # the game screen can be shown: consume_dirty applies the state
             self._notify_state_updated()
 

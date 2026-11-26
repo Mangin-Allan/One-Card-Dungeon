@@ -124,6 +124,11 @@ class IGameManagerService(ABC):
         """Indices of players who have chosen their reward of the end of level."""
         return []
 
+    @property
+    def player_pseudos(self) -> list[str]:
+        """The pseudos of the players, in player order, as the game server knows them (multiplayer)."""
+        return []
+
     def consume_dirty(self) -> bool:
         """Return True once if remote state changed since last check."""
         return False

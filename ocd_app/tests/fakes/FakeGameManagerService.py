@@ -29,6 +29,7 @@ class FakeGameManagerService(IGameManagerService):
         multiplayer (bool): Whether the game is played with another player over the network.
         rewarded (list[int]): The players who have chosen their reward of the end of level.
         reconnecting (bool): Whether the connection to the game server is cut and coming back.
+        pseudos (list[str]): The pseudos of the players sent by the game server (multiplayer).
     """
 
     def __init__(self, current_map: Map, state_type: type[AbcState] = StateRollDice, game_id: str = "game_test"):
@@ -49,6 +50,7 @@ class FakeGameManagerService(IGameManagerService):
         self.multiplayer = False
         self.rewarded: list[int] = []
         self.reconnecting = False
+        self.pseudos: list[str] = []
 
     def remove_current_map(self) -> None:
         """Simulate a board without a current map."""
@@ -91,6 +93,10 @@ class FakeGameManagerService(IGameManagerService):
     @property
     def rewarded_players(self) -> list[int]:
         return self.rewarded
+
+    @property
+    def player_pseudos(self) -> list[str]:
+        return self.pseudos
 
     @property
     def is_reconnecting(self) -> bool:

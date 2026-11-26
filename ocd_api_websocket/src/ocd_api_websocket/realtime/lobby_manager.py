@@ -140,13 +140,23 @@ class LobbyManager:
         self._emit = emit_fn
 
     async def disconnect_by_sid(self, sid: str) -> None:
+        """
+        Disconnect the player of this socket.
+
+        A cut connection comes back with a new socket, often before the server sees the old one
+        closed: the end of the old socket is then ignored, the player is still online.
+        """
         pseudo = self.sid_to_pseudo.pop(sid, None)
-        if pseudo:
+        if pseudo and self.online_players.get(pseudo) == sid:
             await self.disconnect(pseudo)
-    
+
     async def connect(self, pseudo: str, sid: str) -> Party:
+        """Put the player online; a player coming back (new socket) keeps their party."""
         self.online_players[pseudo] = sid
         self.sid_to_pseudo[sid] = pseudo
+        party = self.get_party_by_player(pseudo)
+        if party is not None:
+            return party
         return self._ensure_solo_party(pseudo)
 
     def _ensure_solo_party(self, pseudo: str) -> Party:
