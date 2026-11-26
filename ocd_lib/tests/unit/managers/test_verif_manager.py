@@ -197,3 +197,14 @@ def test_is_in_range_uses_the_range_of_the_turn_of_a_player(verif_manager: Verif
     player.range_total = 4  # the ranger's skill
 
     assert verif_manager.is_in_range(player, target, game_map) is True
+
+
+def test_a_dead_player_does_not_block_a_tile(verif_manager: VerifManager):
+    """A dead player is a spectator until the next level: the others walk on its tile."""
+    game_map = create_map()
+    dead = PlayerBase(0, 6, 1, 1, 1, 1, 2, 1, 1, 1, 1)
+    walker = PlayerBase(6, 6, 2, 1, 1, 1, 3, 1, 2, 1, 1)
+    game_map.players.extend([dead, walker])
+
+    assert verif_manager.is_valid_movement(walker, 2, 1, game_map) is True
+    assert (2, 1) in verif_manager.reachable_tiles(walker, game_map)

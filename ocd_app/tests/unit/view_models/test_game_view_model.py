@@ -20,7 +20,10 @@ from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.board.Tile import Tile
 from ocd_lib.models.entities.Monster import Monster
+from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
@@ -930,3 +933,65 @@ def test_open_game_over_and_end_level() -> None:
     vm.open_end_level(Mock())
     assert navigation.goto.call_count == 2
 
+
+
+# --- multiplayer: a dead player watches, the rewards of the end of level ---------------------
+
+
+def build_multiplayer_game_manager(state_type: type[AbcState] = StateRollDice) -> FakeGameManagerService:
+    gm = build_player_2_game_manager()
+    gm.multiplayer = True
+    gm.set_state(state_type)
+    return gm
+
+
+def test_a_dead_player_watches_the_other_one_instead_of_losing() -> None:
+    gm = build_multiplayer_game_manager(StateMonster)
+    vm = GameViewModel(gm)
+    vm.player.hp = 0
+
+    assert vm.is_spectating is True
+    assert vm.is_game_over is False
+    assert vm.can_roll_dice is False
+    assert vm.waiting_button_state == (True, "SPECTATING")
+
+    gm.set_state(StateRollDice)
+    assert vm.can_roll_dice is False
+
+
+def test_the_game_is_lost_once_every_player_is_dead() -> None:
+    gm = build_multiplayer_game_manager(StateGameOver)
+    vm = GameViewModel(gm)
+
+    assert vm.is_game_over is True
+
+
+def test_a_solo_player_dead_after_the_monsters_has_lost() -> None:
+    gm = build_game_manager()
+    gm.set_state(StateMonster)
+    vm = GameViewModel(gm)
+    vm.player.hp = 0
+
+    assert vm.is_spectating is False
+    assert vm.is_game_over is True
+
+
+def test_the_reward_popup_is_not_opened_again_once_the_reward_is_chosen() -> None:
+    gm = build_multiplayer_game_manager(StateEndLvl)
+    vm = GameViewModel(gm)
+    assert vm.should_open_end_level is True
+
+    vm.heal_player()
+
+    assert vm.should_open_end_level is False
+    assert vm.waiting_button_state[0] is True
+
+
+def test_after_the_monsters_one_click_rolls_the_dice_in_multiplayer() -> None:
+    gm = build_multiplayer_game_manager(StateMonster)
+    vm = GameViewModel(gm)
+
+    vm.roll_dice()
+
+    assert gm.next_calls == 1
+    assert [type(action) for action in gm.executed] == [RollDiceAction]

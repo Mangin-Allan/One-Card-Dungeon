@@ -1,4 +1,3 @@
-import copy
 import json
 import queue
 import threading
@@ -11,12 +10,15 @@ from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
+from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
+from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
@@ -37,8 +39,23 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
 }
 
 
+def _mirror_state(state_cls: type[AbcState]) -> AbcState:
+    """
+    The state the server is in, without entering it here: creating a state plays it on the board
+    (StateMonster moves the monsters, StateEndLvl creates the next map...), which only the server
+    does. The client board changes only with what the server sends.
+    """
+    return state_cls.__new__(state_cls)
+
+
 class RemoteGameManagerService(IGameManagerService):
-    """Implémentation réseau de IGameManagerService synchronisée par deltas WebSocket."""
+    """
+    Implémentation réseau de IGameManagerService synchronisée par deltas WebSocket.
+
+    The server plays the game: the board here only shows the states it sends. The monsters are
+    known by the key the server gives them (their place at the start of the level), so a dead
+    monster removed by the server is the one removed here.
+    """
 
     def __init__(
         self,
@@ -51,7 +68,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._room_id = room_id
         self._player_index = player_index
         self._board = initial_board
-        self._state: AbcState = StateRollDice(self._board)
+        self._state: AbcState = _mirror_state(StateRollDice)
         self._last_save_data: dict[str, Any] | None = None
         # The game at the start of the current turn, sent by the server to player 1 (autosave).
         self._turn_save: str | None = None
@@ -67,6 +84,10 @@ class RemoteGameManagerService(IGameManagerService):
         self._active_player_index: int = 0
         self._rolled_players: list[int] = []
         self._assigned_players: list[int] = []
+        self._rewarded_players: list[int] = []
+        # The monster of each key of the server, for the current map.
+        self._monster_keys: dict[str, AbcEntity] = {}
+        self._keyed_map: object | None = None
         # Set before the connection: the server sends the state as soon as it is connected.
         self._on_state_updated: Callable[[], None] | None = None
 
@@ -106,6 +127,10 @@ class RemoteGameManagerService(IGameManagerService):
     @property
     def assigned_players(self) -> list[int]:
         return self._assigned_players
+
+    @property
+    def rewarded_players(self) -> list[int]:
+        return self._rewarded_players
 
     def consume_dirty(self) -> bool:
         """Apply the states received from the server, then return True once if the game changed."""
@@ -161,11 +186,38 @@ class RemoteGameManagerService(IGameManagerService):
             return
         self._board.createMap(level)
 
+    def _keyed_monsters(self) -> dict[str, AbcEntity]:
+        """The monsters of the current map by key: their index when the map was created."""
+        current_map = self._board.current_map
+        if current_map is not self._keyed_map:
+            self._keyed_map = current_map
+            monsters = current_map.monsters if current_map is not None else []
+            self._monster_keys = {str(idx): monster for idx, monster in enumerate(monsters)}
+        return self._monster_keys
+
+    def _match_monsters(self, keys: list[str]) -> None:
+        """
+        Give the monsters of the map the keys of the full state of the server (connection, new level),
+        keeping the ones already known: a monster missing here is a copy of the monster of the grid.
+        """
+        current_map = self._board.current_map
+        if current_map is None:
+            return
+        known = self._keyed_monsters()
+        if list(known) == keys:
+            return
+        unknown = [m for m in current_map.monsters if all(m is not k for k in known.values())]
+        matched: dict[str, AbcEntity] = {}
+        for key in keys:
+            monster = known.get(key) or (unknown.pop(0) if unknown else current_map.grid.monster.model_copy())
+            matched[key] = monster
+        current_map.monsters[:] = list(matched.values())
+        self._monster_keys = matched
+
     def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
         if "level" in state_data:
             self._sync_board_level(int(state_data["level"]))
-        state_cls = STATE_CLASS_MAP.get(state_data["current_state"], StateRollDice)
-        self._state = state_cls(self._board)
+        self._match_monsters(list(state_data.get("monsters", {})))
         self._apply_delta(state_data)
         self.dirty = True
 
@@ -176,7 +228,7 @@ class RemoteGameManagerService(IGameManagerService):
         if "current_state" in changes:
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])
             if state_cls:
-                self._state = state_cls(self._board)
+                self._state = _mirror_state(state_cls)
 
         if "active_player_index" in changes:
             self._active_player_index = changes["active_player_index"]
@@ -184,15 +236,20 @@ class RemoteGameManagerService(IGameManagerService):
             self._rolled_players = list(changes["rolled_players"])
         if "assigned_players" in changes:
             self._assigned_players = list(changes["assigned_players"])
+        if "rewarded_players" in changes:
+            self._rewarded_players = list(changes["rewarded_players"])
 
         current_map = self._board.current_map
         if not current_map:
             return
-        if "removed_monsters" in changes:
-            for idx_str in sorted(changes["removed_monsters"], key=int, reverse=True):
-                idx = int(idx_str)
-                if 0 <= idx < len(current_map.monsters):
-                    current_map.monsters.pop(idx)
+        monsters = self._keyed_monsters()
+        for key in changes.get("removed_monsters", []):
+            removed = monsters.pop(str(key), None)
+            if removed is None:
+                continue
+            removed.hp = 0  # only the dead monsters are removed: the map doesn't show it any more
+            # by identity: two monsters with the same fields are still two monsters
+            current_map.monsters[:] = [m for m in current_map.monsters if m is not removed]
         self.dirty = True
 
         # Mise à jour incrémentale des joueurs
@@ -206,16 +263,11 @@ class RemoteGameManagerService(IGameManagerService):
                     if hasattr(player, k):
                         setattr(player, k, v)
 
-        # Mise à jour incrémentale des monstres (sans IndexError)
-        for idx_str, fields in changes.get("monsters", {}).items():
-            idx = int(idx_str)
-            if idx >= len(current_map.monsters):
-                if current_map.monsters:
-                    while len(current_map.monsters) <= idx:
-                        current_map.monsters.append(copy.deepcopy(current_map.monsters[0]))
-                else:
-                    continue
-            monster = current_map.monsters[idx]
+        # Mise à jour incrémentale des monstres, par clé
+        for key, fields in changes.get("monsters", {}).items():
+            monster = monsters.get(str(key))
+            if monster is None:
+                continue
             for k, v in fields.items():
                 if hasattr(monster, k):
                     setattr(monster, k, v)
@@ -246,6 +298,10 @@ class RemoteGameManagerService(IGameManagerService):
                 "action": "ATTACK",
                 "monster": action.monster,
             })
+        elif isinstance(action, RangerAction):
+            self.bridge.send({"action": "SKILL", "energy_dice_index": action.energy_dice_index})
+        elif isinstance(action, ISkillAction):
+            self.bridge.send({"action": "SKILL"})
         elif isinstance(action, RewardHpAction):
             self.bridge.send({"action": "REWARD_HP"})
         elif isinstance(action, RewardStatAction):

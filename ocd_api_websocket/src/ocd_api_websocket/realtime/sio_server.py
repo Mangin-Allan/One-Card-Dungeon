@@ -69,6 +69,22 @@ def _next_alive_player_index(players: list[AbcPlayer], start_index: int) -> int 
     return None
 
 
+# What a dead player (a spectator until the next level) can still do: save, and choose its reward.
+_DEAD_PLAYER_ACTIONS = ("SAVE_GAME", "REWARD_HP", "REWARD_STAT")
+
+
+def _start_next_level_once_rewarded(room: GameRoom, num_players: int) -> None:
+    """In StateEndLvl, start the next level once every player has chosen its reward."""
+    gm = room.game_manager
+    if not isinstance(gm.state, StateEndLvl) or not set(range(num_players)).issubset(room.rewarded_players):
+        return
+    room.active_player_index = 0
+    room.rolled_players.clear()
+    room.assigned_players.clear()
+    room.rewarded_players.clear()
+    gm.next()
+
+
 _JWT_ALGORITHM = "HS256"
 
 
@@ -329,9 +345,15 @@ async def _handle_game_message(
         return
 
     action_type = data.get("action")
-    num_players = len(gm.board.current_map.players)
+    players = gm.board.current_map.players
+    num_players = len(players)
+    if not 0 <= player_index < num_players:
+        return
 
     async with room.lock:
+        # A dead player watches the other one until the next level, where the heal brings it back.
+        if players[player_index].hp <= 0 and action_type not in _DEAD_PLAYER_ACTIONS:
+            return
         try:
             # 1. Sauvegarde : seul le joueur 1 (le chef, qui a lancé la partie) sauvegarde,
             # au même format qu'en solo ; l'API connaît déjà les joueurs de la sauvegarde.
@@ -371,6 +393,11 @@ async def _handle_game_message(
                     room.active_player_index = first_alive if first_alive is not None else 0
                     gm.next()
 
+            elif action_type == "SKILL":
+                if player_index in room.assigned_players:
+                    return
+                gm.execute(ActionFactory.build_skill(player_index, players[player_index], data))
+
             # 3. Fin de phase / tour
             elif action_type == "NEXT_PHASE":
                 if isinstance(gm.state, (StateRollDice, StateAssignDice)):
@@ -384,9 +411,12 @@ async def _handle_game_message(
                         })
                         return
 
+                    # The last monster killed: the other players have nothing left to do, the level
+                    # ends with this turn (StatePlayer.next goes to StateEndLvl or StateWin).
+                    monsters_left = any(m.hp > 0 for m in gm.board.current_map.monsters)
                     next_alive = _next_alive_player_index(
                         gm.board.current_map.players, room.active_player_index + 1
-                    )
+                    ) if monsters_left else None
                     if next_alive is not None:
                         room.active_player_index = next_alive
                     else:
@@ -395,23 +425,24 @@ async def _handle_game_message(
                         room.assigned_players.clear()
                         gm.next()
                 elif isinstance(gm.state, StateEndLvl):
-                    all_indices = set(range(num_players))
-                    if all_indices.issubset(room.rewarded_players):
-                        room.active_player_index = 0
-                        room.rolled_players.clear()
-                        room.assigned_players.clear()
-                        room.rewarded_players.clear()
-                        gm.next()
+                    _start_next_level_once_rewarded(room, num_players)
                 else:
                     gm.next()
 
-            # 4. Récompenses de fin de niveau
+            # 4. Récompenses de fin de niveau : le niveau suivant commence quand tous ont choisi
             elif action_type in ("REWARD_HP", "REWARD_STAT"):
                 if player_index in room.rewarded_players:
+                    return
+                if action_type == "REWARD_STAT" and players[player_index].hp <= 0:
+                    await room.send_to_player(player_index, {
+                        "type": "ERROR",
+                        "message": "Un joueur mort revient au niveau suivant avec le soin.",
+                    })
                     return
                 action = ActionFactory.build_action(player_index, data)
                 gm.execute(action)
                 room.rewarded_players.add(player_index)
+                _start_next_level_once_rewarded(room, num_players)
 
             # 5. Actions sur le plateau
             else:
@@ -430,7 +461,7 @@ async def _handle_game_message(
             await room.broadcast(delta_payload)
             await _send_turn_save(room)
 
-        except (IActionError, ArgumentError, RuntimeError) as e:
+        except (IActionError, ArgumentError, RuntimeError, ValueError) as e:
             await room.send_to_player(player_index, {
                 "type": "ERROR",
                 "error_code": type(e).__name__,

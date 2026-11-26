@@ -24,10 +24,13 @@ def mock_attaque(game_map: Map) -> list[int]:
     return [2, 0]
 
 
-def test_execute_applies_damage_and_removes_dead_players(monkeypatch: MonkeyPatch):
+def test_execute_applies_damage_and_keeps_dead_players_on_the_map(monkeypatch: MonkeyPatch):
+    """A dead player stays in the lists: the index of each player never changes (multiplayer)."""
     board = sample_board()
     board.createMap(0)
-    dead_player, alive_player = board.current_map.players  # type: ignore -> Valide car create_map est bien appelé.
+    current_map = board.current_map
+    assert current_map is not None
+    dead_player, alive_player = current_map.players
     dead_player.hp = 0
     take_damage = Mock()
 
@@ -42,8 +45,8 @@ def test_execute_applies_damage_and_removes_dead_players(monkeypatch: MonkeyPatc
 
     take_damage.assert_has_calls([call(2, 1, dead_player), call(0, 1, alive_player)])
     assert take_damage.call_count == 2
-    assert len(board.players) == 1
-    assert board.players[0] is alive_player
+    assert board.players == [dead_player, alive_player]
+    assert current_map.players == [dead_player, alive_player]
 
 
 def test_execute_keeps_a_player_alive_after_taking_damage(
@@ -51,7 +54,9 @@ def test_execute_keeps_a_player_alive_after_taking_damage(
 ):
     board = sample_board()
     board.createMap(0)
-    player = board.current_map.players[0]  # type: ignore -> Valide car create_map est bien appelé.
+    current_map = board.current_map
+    assert current_map is not None
+    player = current_map.players[0]
     player.hp = 5
     take_damage = Mock()
 
@@ -65,12 +70,12 @@ def test_execute_keeps_a_player_alive_after_taking_damage(
     StateMonster(board)
 
     take_damage.assert_has_calls(
-        [call(2, 1, player), call(0, 1, board.current_map.players[1])]
-    )  # type: ignore -> Valide car create_map est bien appelé.
+        [call(2, 1, player), call(0, 1, current_map.players[1])]
+    )
     assert take_damage.call_count == 2
     assert player.hp == 5
     assert player in board.players
-    assert player in board.current_map.players  # type: ignore -> Valide car create_map est bien appelé.
+    assert player in current_map.players
 
 
 def test_validates_only_monster_actions():
@@ -107,7 +112,9 @@ def test_execute_applies_the_defense_once_on_the_summed_attacks(monkeypatch: Mon
     # (4 + 4) // 5 = 1 damage, even if each monster alone would do 4 // 5 = 0
     board = sample_board()
     board.createMap(0)
-    first_player = board.current_map.players[0] # type: ignore -> Valide car create_map est bien appelé.
+    current_map = board.current_map
+    assert current_map is not None
+    first_player = current_map.players[0]
     first_player.hp = 10
     first_player.defense_total = 5
 

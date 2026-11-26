@@ -455,3 +455,176 @@ def test_game_action_error_and_missing_room(
     room_manager.rooms.pop(room.room_id, None)
     _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
     assert "introuvable" in fake_sio.messages_for("sid-g0")[-1]["message"]
+
+# ---------------------------------------------------------------------------
+# 4. JOUEUR MORT, SKILLS ET FIN DE NIVEAU EN COOP
+# ---------------------------------------------------------------------------
+
+
+def _coop_room(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+    classes: tuple[str, str] | None = None,
+) -> Any:
+    """A coop game of Alice (player 1) and Bob (player 2), both connected."""
+    fake_sio, lobby_manager, room_manager = sio_env
+    connect = fake_sio.handlers["connect"]
+    _run(lobby_manager.connect("Alice", "sid-la"))
+    _run(lobby_manager.connect("Bob", "sid-lb"))
+    inv = _run(lobby_manager.send_invite("Alice", "Bob"))
+    party = _run(lobby_manager.accept_invite(inv.invite_id, "Bob"))
+    if classes is not None:
+        party.selected_classes = {"Alice": classes[0], "Bob": classes[1]}
+    room = room_manager.create_room(party)
+    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}))
+    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1, "token": _make_token("Bob")}))
+    fake_sio.clear_emitted()
+    return room
+
+
+_ASSIGN = {"action": "ASSIGN_DICE", "move_dice_index": 0, "attack_dice_index": 1, "defense_dice_index": 2}
+
+
+def test_player_2_still_plays_once_player_1_is_dead(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    """Player 1 dies: player 2 keeps its index and goes on alone, player 1 is a spectator."""
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    gm.board.players[0].hp = 0
+    gm.state = StatePlayer(gm.board)
+    room.active_player_index = 1
+
+    _run(on_msg("sid-g1", {"action": "NEXT_PHASE"}))  # monsters play
+    _run(on_msg("sid-g1", {"action": "NEXT_PHASE"}))  # new turn
+    _run(on_msg("sid-g1", {"action": "ROLL_DICE"}))
+
+    assert len(gm.board.current_map.players) == 2
+    assert isinstance(gm.state, StateAssignDice)  # the dead player doesn't roll
+    _run(on_msg("sid-g1", _ASSIGN))
+    assert isinstance(gm.state, StatePlayer)
+    assert room.active_player_index == 1
+    assert all(msg["type"] != "ERROR" for msg in fake_sio.messages_for("sid-g1"))
+
+
+def test_a_dead_player_does_not_play(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    gm.board.players[0].hp = 0
+    gm.state = StateMonster.__new__(StateMonster)  # the monsters have just played
+
+    _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
+    _run(on_msg("sid-g0", {"action": "ROLL_DICE"}))
+
+    assert isinstance(gm.state, StateMonster)
+    assert room.rolled_players == set()
+
+
+def test_the_witch_skill_rolls_her_dice_again_once(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env, ("Witch", "Barbarian"))
+    gm = room.game_manager
+    _run(on_msg("sid-g0", {"action": "ROLL_DICE"}))
+    _run(on_msg("sid-g1", {"action": "ROLL_DICE"}))
+    witch = gm.board.players[0]
+    witch.dices = (1, 1, 1)
+    monkeypatch.setattr("ocd_lib.actions.player_actions.WitchAction.randint", lambda a, b: 6)
+    fake_sio.clear_emitted()
+
+    _run(on_msg("sid-g0", {"action": "SKILL"}))
+
+    assert witch.dices == (6, 6, 6)
+    assert witch.skill_available is False
+    delta = fake_sio.messages_for("sid-g1")[-1]
+    assert delta["changes"]["players"]["0"]["dices"] == [6, 6, 6]
+    assert delta["changes"]["players"]["0"]["skill_available"] is False
+
+    _run(on_msg("sid-g0", {"action": "SKILL"}))
+    assert fake_sio.messages_for("sid-g0")[-1]["type"] == "ERROR"
+
+
+def test_the_ranger_puts_a_die_on_the_range_instead_of_the_move(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env, ("Ranger", "Barbarian"))
+    gm = room.game_manager
+    _run(on_msg("sid-g0", {"action": "ROLL_DICE"}))
+    _run(on_msg("sid-g1", {"action": "ROLL_DICE"}))
+    ranger = gm.board.players[0]
+    ranger.dices = (4, 2, 3)
+
+    _run(on_msg("sid-g0", {"action": "SKILL", "energy_dice_index": 0}))
+    _run(on_msg("sid-g0", {**_ASSIGN, "move_dice_index": None}))
+
+    assert room.assigned_players == {0}
+    assert ranger.range_total == ranger.range + 4
+    assert ranger.move_total == ranger.move
+    assert all(msg["type"] != "ERROR" for msg in fake_sio.messages_for("sid-g0"))
+
+
+def test_the_next_level_starts_once_both_players_chose_their_reward(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    gm.state = StateEndLvl(gm.board)
+    room.serializer.build_full_snapshot(gm, room)  # the new level was sent
+
+    _run(on_msg("sid-g1", {"action": "REWARD_HP"}))
+    assert isinstance(gm.state, StateEndLvl)
+    assert fake_sio.messages_for("sid-g0")[-1]["changes"]["rewarded_players"] == [1]
+
+    _run(on_msg("sid-g0", {"action": "REWARD_STAT", "attack": 1}))
+    assert isinstance(gm.state, StateRollDice)
+    assert room.rewarded_players == set()
+
+
+def test_a_dead_player_comes_back_with_the_heal_reward_only(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    dead = gm.board.players[0]
+    dead.hp = 0
+    gm.state = StateEndLvl(gm.board)
+
+    _run(on_msg("sid-g0", {"action": "REWARD_STAT", "attack": 1}))
+    assert fake_sio.messages_for("sid-g0")[-1]["type"] == "ERROR"
+    assert room.rewarded_players == set()
+
+    _run(on_msg("sid-g0", {"action": "REWARD_HP"}))
+    assert dead.hp == dead.max_hp
+
+
+def test_the_level_ends_with_the_turn_of_the_player_who_killed_the_last_monster(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    """No monster left: player 2 has nothing to do, the level ends right after player 1."""
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    gm.state = StatePlayer(gm.board)
+    room.active_player_index = 0
+    for monster in gm.board.current_map.monsters:
+        monster.hp = 0
+
+    _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
+
+    assert isinstance(gm.state, StateEndLvl)
+    assert room.active_player_index == 0

@@ -119,6 +119,11 @@ class IGameManagerService(ABC):
         """Indices of players who have assigned their dice this turn."""
         return []
 
+    @property
+    def rewarded_players(self) -> list[int]:
+        """Indices of players who have chosen their reward of the end of level."""
+        return []
+
     def consume_dirty(self) -> bool:
         """Return True once if remote state changed since last check."""
         return False
