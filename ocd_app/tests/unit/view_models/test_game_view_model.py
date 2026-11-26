@@ -690,7 +690,7 @@ def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch)
     open_end("screen", "manager")
 
     end_game_view.assert_called_once_with(
-        "screen", "manager", won=True, level=vm.level
+        "screen", "manager", won=True, level=vm.level, game_manager=gm
     )
 
 
@@ -995,3 +995,17 @@ def test_after_the_monsters_one_click_rolls_the_dice_in_multiplayer() -> None:
 
     assert gm.next_calls == 1
     assert [type(action) for action in gm.executed] == [RollDiceAction]
+
+
+def test_the_game_waits_while_the_connection_comes_back() -> None:
+    gm = build_multiplayer_game_manager(StateRollDice)
+    gm.index = 0
+    vm = GameViewModel(gm)
+    assert vm.can_roll_dice is True
+
+    gm.reconnecting = True
+
+    assert vm.waiting_button_state == (True, "RECONNECTING")
+    assert vm.can_roll_dice is False
+    gm.set_state(StatePlayer)
+    assert vm.can_end_turn is False

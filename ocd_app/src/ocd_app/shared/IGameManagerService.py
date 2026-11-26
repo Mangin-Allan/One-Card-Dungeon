@@ -133,10 +133,19 @@ class IGameManagerService(ABC):
         return
 
     @property
+    def is_reconnecting(self) -> bool:
+        """Whether the connection to the game server is cut and coming back (multiplayer)."""
+        return False
+
+    @property
     def has_ended(self) -> bool:
         """True once the other player has left the game (multiplayer): the game can't go on."""
         return False
 
     def leave(self) -> None:
         """Leave the game; in multiplayer, the other player is sent back to the menu."""
+        return
+
+    def restart(self) -> None:
+        """Start the same game again once it is over (multiplayer, player 1: for both players)."""
         return

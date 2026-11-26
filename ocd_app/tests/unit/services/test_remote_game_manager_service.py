@@ -13,6 +13,7 @@ from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StateRollDice import StateRollDice
 
 
 @pytest.fixture
@@ -69,37 +70,60 @@ def test_player_1_keeps_the_game_of_the_start_of_the_turn_for_its_autosave(bridg
     assert service.turn_save() == '{"level": 2}'
 
 
-def test_a_lost_connection_ends_the_game(bridge: MagicMock) -> None:
+def test_a_cut_connection_waits_for_the_reconnection(bridge: MagicMock) -> None:
+    """A network cut is not the end of the game: the connection comes back by itself."""
     service = RemoteGameManagerService("r1", 1, MagicMock())
     updated = MagicMock()
     service.set_on_state_updated(updated)
 
-    service._on_connection_lost()
+    service._on_connection_cut()
 
-    assert service.has_ended is True
+    assert service.has_ended is False
+    assert service.is_reconnecting is True
     updated.assert_called_once_with()
 
+    service._on_connection_back()
+    assert service.is_reconnecting is False
 
-def test_leaving_is_not_a_lost_connection(bridge: MagicMock) -> None:
+
+def test_a_connection_lost_for_good_ends_the_game(bridge: MagicMock) -> None:
+    service = RemoteGameManagerService("r1", 1, MagicMock())
+    updated = MagicMock()
+    service.set_on_state_updated(updated)
+    service._on_connection_cut()
+
+    service._on_connection_closed()
+
+    assert service.has_ended is True
+    assert service.is_reconnecting is False
+
+
+def test_leaving_tells_the_server_before_closing(bridge: MagicMock) -> None:
+    """LEAVE: the server sends the other player to the menu at once, without waiting for a return."""
     service = RemoteGameManagerService("r1", 0, MagicMock())
     updated = MagicMock()
     service.set_on_state_updated(updated)
 
     service.leave()
-    service._on_connection_lost()
+    service._on_connection_cut()
+    service._on_connection_closed()
 
+    assert bridge.mock_calls[-2:] == [call.send({"action": "LEAVE"}), call.close()]
     updated.assert_not_called()
 
 
-def test_the_game_connection_does_not_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_game_connection_comes_back_after_a_cut(monkeypatch: pytest.MonkeyPatch) -> None:
     bridge_class = MagicMock()
     monkeypatch.setattr(remote_module, "WebSocketBridge", bridge_class)
 
     service = RemoteGameManagerService("r1", 0, MagicMock())
 
     kwargs = bridge_class.call_args.kwargs
-    assert kwargs["reconnection"] is False
-    assert kwargs["on_disconnect"] == service._on_connection_lost
+    assert kwargs["reconnection"] is True
+    assert kwargs["reconnection_attempts"] > 0  # then the game is over: the server has ended it
+    assert kwargs["on_disconnect"] == service._on_connection_cut
+    assert kwargs["on_connect"] == service._on_connection_back
+    assert kwargs["on_closed"] == service._on_connection_closed
 
 
 # --- the board follows the server, without playing the game itself ---------------------------
@@ -184,3 +208,19 @@ def test_the_skill_and_its_state_go_through_the_server(bridge: MagicMock) -> Non
     assert board.players[0].skill_available is False
     assert board.players[1].range_total == 7
     assert service.rewarded_players == [1]
+
+
+def test_a_restarted_game_creates_its_map_again_on_the_same_level(bridge: MagicMock) -> None:
+    board = _two_player_board()
+    assert board.current_map is not None
+    service = RemoteGameManagerService("r1", 0, board)
+    _receive(service, {"type": "FULL_STATE", "state": {"current_state": "StateGameOver", "level": 0, "round": 0}})
+    old_map = board.current_map
+
+    service.restart()
+    bridge.send.assert_called_once_with({"action": "RESTART"})
+    _receive(service, {"type": "FULL_STATE", "state": {"current_state": "StateRollDice", "level": 0, "round": 1}})
+
+    assert board.current_map is not old_map
+    assert board.current_map_index == 0
+    assert isinstance(service.state(), StateRollDice)

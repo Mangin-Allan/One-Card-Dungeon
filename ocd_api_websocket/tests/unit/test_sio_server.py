@@ -14,6 +14,7 @@ from ocd_api_websocket.realtime.RoomManager import RoomManager
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
@@ -166,30 +167,89 @@ def test_game_connect_invalid_player_index_and_valid_lifecycle(
     assert msgs[0]["room_id"] == room.room_id
     assert msgs[0]["player_pseudos"] == ["Alice"]
 
-    # Déconnexion : la partie est terminée
+    # Connexion coupée : la partie attend le retour du joueur (RECONNECT_GRACE_SECONDS)
     _run(disconnect("sid-game-0"))
     assert 0 not in room.sids
-    assert room_manager.get_room(room.room_id) is None
+    assert room_manager.get_room(room.room_id) is room
 
 
-def test_a_player_leaving_ends_the_game_for_the_other(
+def _game_of_alice_and_bob(
+    fake_sio: FakeSocketIOServer, lobby_manager: LobbyManager, room_manager: RoomManager
+) -> Any:
+    """A game of Alice (player 1) and Bob (player 2), both connected to it."""
+    connect = fake_sio.handlers["connect"]
+
+    async def scenario() -> Any:
+        await lobby_manager.connect("Alice", "sid-la")
+        await lobby_manager.connect("Bob", "sid-lb")
+        inv = await lobby_manager.send_invite("Alice", "Bob")
+        room = room_manager.create_room(await lobby_manager.accept_invite(inv.invite_id, "Bob"))
+        await connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")})
+        await connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1, "token": _make_token("Bob")})
+        return room
+
+    room = _run(scenario())
+    fake_sio.clear_emitted()
+    return room
+
+
+def test_a_player_leaving_ends_the_game_for_the_other_at_once(
     sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
 ) -> None:
     fake_sio, lobby_manager, room_manager = sio_env
-    connect = fake_sio.handlers["connect"]
-    disconnect = fake_sio.handlers["disconnect"]
-    _run(lobby_manager.connect("Alice", "sid-la"))
-    _run(lobby_manager.connect("Bob", "sid-lb"))
-    inv = _run(lobby_manager.send_invite("Alice", "Bob"))
-    room = room_manager.create_room(_run(lobby_manager.accept_invite(inv.invite_id, "Bob")))
-    _run(connect("sid-g0", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}))
-    _run(connect("sid-g1", {}, {"channel": "game", "room_id": room.room_id, "player_index": 1, "token": _make_token("Bob")}))
-    fake_sio.clear_emitted()
+    room = _game_of_alice_and_bob(fake_sio, lobby_manager, room_manager)
 
-    _run(disconnect("sid-g0"))
+    async def scenario() -> None:
+        await fake_sio.handlers["client_message"]("sid-g0", {"action": "LEAVE"})
+        await fake_sio.handlers["disconnect"]("sid-g0", "client disconnect")
+
+    _run(scenario())
 
     assert fake_sio.messages_for("sid-g1") == [{"type": "GAME_ENDED", "pseudo": "Alice"}]
     assert room_manager.get_room(room.room_id) is None
+
+
+def test_a_cut_connection_ends_the_game_if_the_player_does_not_come_back(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    room = _game_of_alice_and_bob(fake_sio, lobby_manager, room_manager)
+    monkeypatch.setattr(sio_server, "RECONNECT_GRACE_SECONDS", 0.01)
+
+    async def scenario() -> None:
+        await fake_sio.handlers["disconnect"]("sid-g0", "transport close")
+        assert room_manager.get_room(room.room_id) is room  # waits for the player
+        assert fake_sio.messages_for("sid-g1") == []
+        await asyncio.sleep(0.05)
+
+    _run(scenario())
+
+    assert fake_sio.messages_for("sid-g1") == [{"type": "GAME_ENDED", "pseudo": "Alice"}]
+    assert room_manager.get_room(room.room_id) is None
+
+
+def test_a_player_coming_back_in_time_goes_on_with_the_game(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    room = _game_of_alice_and_bob(fake_sio, lobby_manager, room_manager)
+    monkeypatch.setattr(sio_server, "RECONNECT_GRACE_SECONDS", 0.05)
+
+    async def scenario() -> None:
+        await fake_sio.handlers["disconnect"]("sid-g0", "transport close")
+        await fake_sio.handlers["connect"](
+            "sid-g0-bis", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}
+        )
+        await asyncio.sleep(0.1)
+
+    _run(scenario())
+
+    assert room_manager.get_room(room.room_id) is room
+    assert room.sids[0] == "sid-g0-bis"
+    assert fake_sio.messages_for("sid-g1") == []
+    assert fake_sio.messages_for("sid-g0-bis")[0]["type"] == "FULL_STATE"  # the game where it was
 
 
 def test_player_1_gets_the_game_at_the_start_of_each_turn_for_its_autosave(
@@ -225,9 +285,18 @@ def test_player_1_gets_the_game_at_the_start_of_each_turn_for_its_autosave(
     assert isinstance(room.game_manager.state, StateMonster)
     assert len(turn_saves("sid-g0")) == 2
 
-    # Roll Dice starts the next turn: sent again (the client doesn't write it twice).
+    # Roll Dice starts the next turn: not sent again, it is the same turn already saved after the
+    # monsters (only the dice are reset); a second copy was a second write to the API each turn.
     _run(on_msg("sid-g0", {"action": "NEXT_PHASE"}))
     assert isinstance(room.game_manager.state, StateRollDice)
+    assert len(turn_saves("sid-g0")) == 2
+
+    # A new level starts on a new map: sent, with the rewards and the new map.
+    gm = room.game_manager
+    gm.state = StateEndLvl(gm.board)
+    room.rewarded_players = {1}
+    _run(on_msg("sid-g0", {"action": "REWARD_HP"}))
+    assert isinstance(gm.state, StateRollDice)
     assert len(turn_saves("sid-g0")) == 3
 
 
@@ -628,3 +697,68 @@ def test_the_level_ends_with_the_turn_of_the_player_who_killed_the_last_monster(
 
     assert isinstance(gm.state, StateEndLvl)
     assert room.active_player_index == 0
+
+
+def test_the_game_is_over_once_the_monsters_killed_both_players(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    """Two spectators can't play: the server ends the game itself."""
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    gm.state = StatePlayer(gm.board)
+    room.active_player_index = 1
+    gm.board.players[0].hp = 0
+    gm.board.players[1].hp = 1
+    monster = gm.board.current_map.monsters[0]
+    monster.attack, monster.range = 99, 99  # kills player 2 from where it is
+    gm.board.players[1].defense_total = 1
+
+    _run(on_msg("sid-g1", {"action": "NEXT_PHASE"}))
+
+    assert all(player.hp <= 0 for player in gm.board.players)
+    assert isinstance(gm.state, StateGameOver)
+    assert fake_sio.messages_for("sid-g0")[-1]["changes"]["current_state"] == "StateGameOver"
+
+
+def test_player_1_restarts_the_game_for_both(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    old_gm = room.game_manager
+    for player in old_gm.board.players:
+        player.hp = 0
+    old_gm.state = StateGameOver(old_gm.board)
+    fake_sio.clear_emitted()
+
+    _run(on_msg("sid-g1", {"action": "RESTART"}))
+    assert room.game_manager is old_gm  # only player 1 chooses
+    assert fake_sio.messages_for("sid-g1")[-1]["type"] == "ERROR"
+
+    _run(on_msg("sid-g0", {"action": "RESTART"}))
+
+    gm = room.game_manager
+    assert gm is not old_gm
+    assert isinstance(gm.state, StateRollDice)
+    assert all(player.hp == player.max_hp for player in gm.board.players)
+    for sid in ("sid-g0", "sid-g1"):
+        full = fake_sio.messages_for(sid)[-1] if sid == "sid-g1" else fake_sio.messages_for(sid)[-2]
+        assert full["type"] == "FULL_STATE"
+        assert full["state"]["round"] == 1
+        assert full["state"]["level"] == 0
+
+
+def test_a_game_still_played_is_not_restarted(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+
+    _run(on_msg("sid-g0", {"action": "RESTART"}))
+
+    assert room.game_manager is gm

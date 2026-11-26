@@ -1,4 +1,5 @@
 import json
+import logging
 import queue
 import threading
 from collections.abc import Callable
@@ -39,6 +40,14 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
 }
 
 
+# Shown in the terminal of the game (WARNING and above, without any logging configuration).
+logger = logging.getLogger(__name__)
+
+# About 40 s of reconnection (1 s, 2 s, 4 s, then 5 s between attempts): longer than the 30 s the
+# server waits for a player whose connection was cut. After that, the game is over on the server.
+_RECONNECTION_ATTEMPTS = 10
+
+
 def _mirror_state(state_cls: type[AbcState]) -> AbcState:
     """
     The state the server is in, without entering it here: creating a state plays it on the board
@@ -74,6 +83,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._turn_save: str | None = None
         self._ended = False
         self._left = False
+        self._reconnecting = False
         # The states sent by the server, applied by the game loop (consume_dirty) and not by the
         # network thread: the board is only changed while the views are not drawing it.
         self._pending: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -88,6 +98,8 @@ class RemoteGameManagerService(IGameManagerService):
         # The monster of each key of the server, for the current map.
         self._monster_keys: dict[str, AbcEntity] = {}
         self._keyed_map: object | None = None
+        # How many times the server started the game again: a new round creates the map again.
+        self._round = 0
         # Set before the connection: the server sends the state as soon as it is connected.
         self._on_state_updated: Callable[[], None] | None = None
 
@@ -101,10 +113,13 @@ class RemoteGameManagerService(IGameManagerService):
             # The current access token of the session, renewed if the server refuses it.
             auth_service=IAuthService.instance() if auth is None else auth,
             on_message=self._on_server_message,
-            # Lost connection = game over: the server ends the game when a player is
-            # disconnected, so there is no point in reconnecting to it.
-            on_disconnect=self._on_connection_lost,
-            reconnection=False,
+            # A cut connection (network, proxy) comes back by itself: the server keeps the game
+            # for a while. Over for good (no reconnection left), the game is over.
+            on_disconnect=self._on_connection_cut,
+            on_connect=self._on_connection_back,
+            on_closed=self._on_connection_closed,
+            reconnection=True,
+            reconnection_attempts=_RECONNECTION_ATTEMPTS,
         )
         self.bridge.start()
 
@@ -171,13 +186,39 @@ class RemoteGameManagerService(IGameManagerService):
             self._save_event.set()
 
         elif msg_type == "GAME_ENDED":
+            if not self._left:
+                logger.warning("game %s ended by the server: %s left", self._room_id, msg.get("pseudo"))
             self._ended = True
             self._notify_state_updated()
 
-    def _on_connection_lost(self) -> None:
-        """The connection to the game server is lost (network cut, server stopped): the game is over."""
+        elif msg_type == "ERROR":
+            logger.warning("game %s: the server refused an action: %s", self._room_id, msg.get("message"))
+
+    @property
+    def is_reconnecting(self) -> bool:
+        """Whether the connection is cut and coming back: the game waits for it."""
+        return self._reconnecting
+
+    def _on_connection_cut(self) -> None:
+        """The connection is cut (network, proxy): it comes back by itself, the game waits."""
+        if self._left or self._ended:
+            return
+        self._reconnecting = True
+        self._notify_state_updated()
+
+    def _on_connection_back(self) -> None:
+        """The connection is back: the server sends the whole game again (FULL_STATE)."""
+        if not self._reconnecting:
+            return
+        logger.warning("game %s: connection back", self._room_id)
+        self._reconnecting = False
+        self._notify_state_updated()
+
+    def _on_connection_closed(self) -> None:
+        """The connection is over for good (no reconnection left, server stopped): the game is over."""
         if self._left:
             return
+        self._reconnecting = False
         self._ended = True
         self._notify_state_updated()
 
@@ -215,8 +256,13 @@ class RemoteGameManagerService(IGameManagerService):
         self._monster_keys = matched
 
     def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
+        game_round = int(state_data.get("round", self._round))
         if "level" in state_data:
-            self._sync_board_level(int(state_data["level"]))
+            if game_round != self._round:  # the game started again: a new map, even on the same level
+                self._board.createMap(int(state_data["level"]))
+            else:
+                self._sync_board_level(int(state_data["level"]))
+        self._round = game_round
         self._match_monsters(list(state_data.get("monsters", {})))
         self._apply_delta(state_data)
         self.dirty = True
@@ -343,7 +389,15 @@ class RemoteGameManagerService(IGameManagerService):
     def has_ended(self) -> bool:
         return self._ended
 
+    def restart(self) -> None:
+        """Ask the server to start the game again (player 1): it sends the new game to both players."""
+        self.bridge.send({"action": "RESTART"})
+
     def leave(self) -> None:
-        """Close the connection: the game server ends the game for the other player."""
+        """
+        Leave the game: LEAVE tells the server it is on purpose, so it sends the other player to
+        the menu at once instead of waiting for a reconnection. Then the connection is closed.
+        """
         self._left = True
+        self.bridge.send({"action": "LEAVE"})
         self.bridge.close()

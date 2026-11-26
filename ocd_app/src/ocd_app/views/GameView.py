@@ -466,6 +466,7 @@ class GameView(AbcView):
             self.view_model.is_state_active(StatePlayer)
             and not self.view_model.is_my_action_turn()
             and not self.view_model.is_spectating
+            and not self.view_model.game_manager.is_reconnecting
         ):
             self._waiting_button.label = f"{partner_name} TURN"
             self._waiting_button.enabled = True
@@ -814,6 +815,9 @@ class GameView(AbcView):
             return
         changed, level_changed = self.view_model.sync_network_state()
         if not changed:
+            # The connection was cut or is back: only the buttons change (RECONNECTING).
+            self._sync_action_buttons()
+            self.refresh()
             return
 
         if level_changed:

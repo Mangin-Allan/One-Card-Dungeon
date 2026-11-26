@@ -261,7 +261,10 @@ class GameViewModel:
 
         self._discard_crash_copy()
         level = self.level
-        self.navigation_manager.goto(lambda screen, manager: EndGameView(screen, manager, won=True, level=level))
+        game_manager = self.game_manager
+        self.navigation_manager.goto(
+            lambda screen, manager: EndGameView(screen, manager, won=True, level=level, game_manager=game_manager)
+        )
 
     def _discard_crash_copy(self) -> None:
         """The game is over: there is nothing left to go on with in its crash copy."""
@@ -276,9 +279,10 @@ class GameViewModel:
 
         self._discard_crash_copy()
         level = self.level
+        game_manager = self.game_manager
         self.navigation_manager.goto(
             lambda screen, manager: EndGameView(
-                screen, manager, won=False, level=level
+                screen, manager, won=False, level=level, game_manager=game_manager
             )
         )
 
@@ -391,7 +395,7 @@ class GameViewModel:
     @property
     def can_roll_dice(self) -> bool:
         """Whether the player can currently roll the dice."""
-        if self.is_spectating:
+        if self.is_spectating or self.game_manager.is_reconnecting:
             return False
         phase = self.my_dice_phase
         if phase is not None:
@@ -409,12 +413,14 @@ class GameViewModel:
     @property
     def can_end_turn(self) -> bool:
         """Whether the player can currently end their turn."""
-        return self.is_state_active(StatePlayer) and self.is_my_action_turn()
+        return self.is_state_active(StatePlayer) and self.is_my_action_turn() and not self.game_manager.is_reconnecting
 
     @property
     def waiting_button_state(self) -> tuple[bool, str]:
         """Return (is_visible, label) for the multiplayer waiting indicator."""
         partner_name = self.partner_name.upper()
+        if self.game_manager.is_reconnecting:  # the connection is cut: nothing can be sent
+            return True, "RECONNECTING"
         if self.is_spectating and not self.is_end_level:
             return True, "SPECTATING"
         if self.is_end_level and not self.should_open_end_level:

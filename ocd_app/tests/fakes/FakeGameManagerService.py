@@ -28,6 +28,7 @@ class FakeGameManagerService(IGameManagerService):
         turn (int): Written in the JSON of the game, to tell two turns apart.
         multiplayer (bool): Whether the game is played with another player over the network.
         rewarded (list[int]): The players who have chosen their reward of the end of level.
+        reconnecting (bool): Whether the connection to the game server is cut and coming back.
     """
 
     def __init__(self, current_map: Map, state_type: type[AbcState] = StateRollDice, game_id: str = "game_test"):
@@ -47,6 +48,7 @@ class FakeGameManagerService(IGameManagerService):
         self.turn = 0
         self.multiplayer = False
         self.rewarded: list[int] = []
+        self.reconnecting = False
 
     def remove_current_map(self) -> None:
         """Simulate a board without a current map."""
@@ -89,6 +91,10 @@ class FakeGameManagerService(IGameManagerService):
     @property
     def rewarded_players(self) -> list[int]:
         return self.rewarded
+
+    @property
+    def is_reconnecting(self) -> bool:
+        return self.reconnecting
 
     @property
     def has_ended(self) -> bool:
