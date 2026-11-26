@@ -123,3 +123,23 @@ def test_execute_applies_the_defense_once_on_the_summed_attacks(monkeypatch: Mon
     StateMonster(board)
 
     assert first_player.hp == 9
+
+
+def test_two_monsters_killing_a_player_at_1_hp_do_not_crash(monkeypatch: MonkeyPatch):
+    """Two attacks on a player at 1 hp: it dies once, stays on the map, nothing is removed twice."""
+    board = sample_board()
+    board.createMap(0)
+    current_map = board.current_map
+    assert current_map is not None
+    first_player = current_map.players[0]
+    first_player.hp = 1
+    first_player.defense_total = 1
+
+    monkeypatch.setattr(StateMonster.monster_manager, "attaque", mock_summed_attaque)
+
+    StateMonster(board)
+
+    assert first_player.hp <= 0
+    assert first_player in board.players
+    assert first_player in current_map.players
+    assert StateMonster.next(StateMonster.__new__(StateMonster), board) is not StateGameOver
