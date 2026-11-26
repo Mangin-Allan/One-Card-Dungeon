@@ -52,6 +52,24 @@ class RoomManager:
         """
         return self.rooms.get(room_id)
 
+    def find_room_of(self, pseudo: str) -> tuple[GameRoom, int] | None:
+        """
+        Find the game a player is still part of: connected to it, or waited for after a crash.
+
+        A game the player never joined (its screen didn't open) is not kept for them.
+
+        Args:
+            pseudo (str): Username of the player.
+
+        Returns:
+            tuple[GameRoom, int] | None: The game and the index of the player in it, or None.
+        """
+        for room in self.rooms.values():
+            index = room.get_player_index_by_pseudo(pseudo)
+            if index is not None and (index in room.sids or index in room.end_tasks):
+                return room, index
+        return None
+
     def list_rooms(self) -> list[GameRoom]:
         """
         Return a snapshot list of all currently active game rooms.

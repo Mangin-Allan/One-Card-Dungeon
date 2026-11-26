@@ -121,6 +121,28 @@ async def _end_if_not_back(room_manager: RoomManager, room: GameRoom, player_ind
     await _end_game(room_manager, room, room.player_pseudos[player_index], "did not come back")
 
 
+def _game_ready(room: GameRoom, player_index: int, save_data: dict[str, Any] | None) -> dict[str, Any]:
+    """
+    The GAME_READY message of a player: the game to join, and its board when it is not a new one.
+
+    Args:
+        room (GameRoom): The game.
+        player_index (int): The index of the player in the game.
+        save_data (dict[str, Any] | None): The board of the game, None for a new game.
+
+    Returns:
+        dict[str, Any]: The message.
+    """
+    return {
+        "type": "GAME_READY",
+        "mode": "SOLO" if len(room.player_pseudos) == 1 else "COOP",
+        "room_id": room.room_id,
+        "player_index": player_index,
+        "ws_url": f"/ws/game/{room.room_id}/{player_index}",
+        "save_data": save_data,
+    }
+
+
 def _verify_jwt_token(token: str) -> str | None:
     """Décode et valide le JWT émis par api-rest. Retourne le `sub` ou None."""
     secret_key = os.getenv("AUTH_SECRET_KEY")
@@ -196,10 +218,19 @@ def register_sio_handlers(app_state: Any) -> None:
             pseudo = str(pseudo_raw)
             party = await lobby_manager.connect(pseudo, sid)
             await sio.save_session(sid, {"channel": "lobby", "pseudo": pseudo, "user_id": subject})
-            await emit_to_sid(sid, {
-                "type": "PARTY_UPDATED",
-                "party": party.to_dict(),
-            })
+            playing = room_manager.find_room_of(pseudo)
+            if playing is None:
+                await emit_to_sid(sid, {
+                    "type": "PARTY_UPDATED",
+                    "party": party.to_dict(),
+                })
+                return True
+            # Back after a crash, while the game still waits: the party is made again and the
+            # player is sent back into the game, from where it is.
+            room, player_index = playing
+            await lobby_manager.restore_party(room.player_pseudos, room.player_classes)
+            logger.info("game %s: %s (player %d) sent back into the game", room.room_id, pseudo, player_index + 1)
+            await emit_to_sid(sid, _game_ready(room, player_index, json.loads(room.game_manager.serialise())))
             return True
 
         if channel == "game":

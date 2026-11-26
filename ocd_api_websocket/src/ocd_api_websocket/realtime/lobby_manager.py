@@ -216,6 +216,44 @@ class LobbyManager:
                 })
         self.player_party.pop(pseudo, None)
 
+    async def restore_party(self, members: list[str], classes: list[str]) -> Party:
+        """
+        Put the players of a game back in one party, and tell them.
+
+        A player who crashed during a game comes back alone (a solo party), and the other one
+        was left alone too: their party is made again, in the order of the game.
+
+        Args:
+            members (list[str]): The pseudos of the players of the game, in player order.
+            classes (list[str]): The classes of the players, in the same order.
+
+        Returns:
+            Party: The party of the game.
+        """
+        for member in members:
+            old = self.get_party_by_player(member)
+            if old is None:
+                continue
+            self.parties.pop(old.party_id, None)
+            for other in old.members:
+                if other not in members:  # someone who joined meanwhile goes back alone
+                    await self.notify_player(other, {
+                        "type": "PARTY_UPDATED",
+                        "party": self._ensure_solo_party(other).to_dict(),
+                    })
+
+        party = Party(
+            party_id=str(uuid.uuid4())[:8],
+            leader=members[0],
+            members=list(members),
+            selected_classes={member: cls for member, cls in zip(members, classes, strict=False)},
+        )
+        self.parties[party.party_id] = party
+        for member in members:
+            self.player_party[member] = party.party_id
+        await self.broadcast_party(party)
+        return party
+
     def search_online(self, text: str, exclude: str | None = None) -> list[str]:
         """
         Search connected players whose usernames contain `text` (case-insensitive).

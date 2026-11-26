@@ -252,6 +252,62 @@ def test_a_player_coming_back_in_time_goes_on_with_the_game(
     assert fake_sio.messages_for("sid-g0-bis")[0]["type"] == "FULL_STATE"  # the game where it was
 
 
+def test_a_player_back_after_a_crash_is_sent_back_into_the_party_and_the_game(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+    room = _game_of_alice_and_bob(fake_sio, lobby_manager, room_manager)
+    monkeypatch.setattr(sio_server, "RECONNECT_GRACE_SECONDS", 0.05)
+    handlers = fake_sio.handlers
+
+    async def scenario() -> None:
+        # Alice's game crashes: both her sockets close, Bob is left alone in the lobby.
+        await handlers["disconnect"]("sid-g0", "transport close")
+        await handlers["disconnect"]("sid-la", "transport close")
+        bob_party = lobby_manager.get_party_by_player("Bob")
+        assert bob_party is not None and bob_party.members == ["Bob"]
+
+        # She logs in again in time: back in the party, and told to join the game.
+        await handlers["connect"]("sid-la-2", {}, {"channel": "lobby", "pseudo": "Alice", "token": _make_token("Alice")})
+        await handlers["connect"](
+            "sid-g0-2", {}, {"channel": "game", "room_id": room.room_id, "player_index": 0, "token": _make_token("Alice")}
+        )
+        await asyncio.sleep(0.1)
+
+    _run(scenario())
+
+    party = lobby_manager.get_party_by_player("Alice")
+    assert party is not None and party.members == ["Alice", "Bob"] and party.leader == "Alice"
+    assert lobby_manager.get_party_by_player("Bob") is party
+    alice = fake_sio.messages_for("sid-la-2")
+    assert [m["type"] for m in alice] == ["PARTY_UPDATED", "GAME_READY"]
+    assert alice[0]["party"]["members"] == ["Alice", "Bob"]
+    assert alice[1]["room_id"] == room.room_id and alice[1]["player_index"] == 0
+    assert isinstance(alice[1]["save_data"], dict)  # the board, to open the game screen
+    assert fake_sio.messages_for("sid-lb")[-1]["party"]["members"] == ["Alice", "Bob"]
+    assert room_manager.get_room(room.room_id) is room  # the game goes on
+    assert {"type": "GAME_ENDED", "pseudo": "Alice"} not in fake_sio.messages_for("sid-g1")
+
+
+def test_a_player_logging_in_is_not_sent_into_a_game_they_never_joined(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, room_manager = sio_env
+
+    async def scenario() -> None:
+        await lobby_manager.connect("Alice", "sid-la")
+        await lobby_manager.connect("Bob", "sid-lb")
+        inv = await lobby_manager.send_invite("Alice", "Bob")
+        room_manager.create_room(await lobby_manager.accept_invite(inv.invite_id, "Bob"))
+        await fake_sio.handlers["disconnect"]("sid-la", "transport close")
+        await fake_sio.handlers["connect"]("sid-la-2", {}, {"channel": "lobby", "pseudo": "Alice", "token": _make_token("Alice")})
+
+    _run(scenario())
+
+    assert [m["type"] for m in fake_sio.messages_for("sid-la-2")] == ["PARTY_UPDATED"]
+
+
 def test_player_1_gets_the_game_at_the_start_of_each_turn_for_its_autosave(
     sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
 ) -> None:
