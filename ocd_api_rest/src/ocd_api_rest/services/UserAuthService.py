@@ -1,5 +1,6 @@
 """Application service handling player registration, login, token renewal and logout."""
 
+import asyncio
 from datetime import UTC, datetime
 
 from ocd_api_rest.dtos.PlayerDTOOut import PlayerDTOOut
@@ -65,7 +66,8 @@ class UserAuthService:
 
         player = await self._repository.create(Player(
             username=data.username,
-            pwd_hash=self._authManager.hash_password(data.password),
+            # Hashing takes the CPU for a while: in a thread, the other requests go on meanwhile.
+            pwd_hash=await asyncio.to_thread(self._authManager.hash_password, data.password),
         ))
         if player.id is None:
             raise RuntimeError(f"The id of the player {player.username} is None")
@@ -99,8 +101,14 @@ class UserAuthService:
         player = await self._repository.get_by_username(username)
         if player is None or player.id is None:
             return None
-        if not self._authManager.verify_password(password, player.pwd_hash):
+        valid, new_hash = await asyncio.to_thread(
+            self._authManager.verify_and_update, password, player.pwd_hash
+        )
+        if not valid:
             return None
+        if new_hash is not None:  # made with the old, slower settings: replaced by a lighter one
+            player.pwd_hash = new_hash
+            await self._repository.update(player.id, player)
         return await self._new_tokens(player.id)
 
     async def refresh(self, refresh_token: str) -> TokenDTOOut | None:

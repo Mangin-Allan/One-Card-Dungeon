@@ -41,6 +41,10 @@ def test_hash_password_is_salted(manager: AuthManager) -> None:
     assert first.startswith("$argon2")
 
 
+def test_passwords_are_hashed_with_the_light_argon2_settings(manager: AuthManager) -> None:
+    assert "$argon2id$v=19$m=19456,t=2,p=1$" in manager.hash_password("pw")
+
+
 def test_verify_password_accepts_right_password(manager: AuthManager) -> None:
     assert manager.verify_password("pw", manager.hash_password("pw"))
 
