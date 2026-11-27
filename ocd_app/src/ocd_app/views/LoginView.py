@@ -2,6 +2,7 @@
 
 import pygame
 from ocd_app.components.Button import Button
+from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Color, Theme
@@ -80,6 +81,9 @@ class LoginView(AbcView):
             field: self._render(field.value.upper(), theme.GRID * 2, theme.GRIS_TEXTE) for field in LoginField
         }
 
+        # Shown while the API checks the account (the request runs in the background)
+        self._loading: LoadingOverlay | None = None
+
         self._sync_buttons()
         super().__init__(screen, navigation_manager)
 
@@ -92,6 +96,8 @@ class LoginView(AbcView):
         Args:
             event (Event): The Pygame event to process.
         """
+        if self._loading is not None:
+            return  # nothing can be typed nor sent while the account is checked
         if event.type == pygame.MOUSEMOTION:
             self.refresh_rects([button.rect for button in self.buttons if button.update_hover(event.pos)])
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -127,11 +133,32 @@ class LoginView(AbcView):
     # --- actions -----------------------------------------------------------------
 
     def _submit(self) -> None:
-        """Send the form: go to the home screen when logged in, show the message otherwise."""
+        """Send the form in the background, with a loading meanwhile (see update)."""
         if self.view_model.submit():
-            self._go_home()
+            label = "LOGGING IN" if self.view_model.mode is AuthMode.LOGIN else "CREATING ACCOUNT"
+            self._loading = LoadingOverlay(self.theme, label)
+            self.refresh()
             return
         self.refresh_rects([self._message_area, self.field_rects[LoginField.PASSWORD]])
+
+    def update(self, dt_ms: int) -> None:
+        """
+        Animate the loading, and apply the answer of the API once it came: the home screen when
+        logged in, the message otherwise.
+
+        Args:
+            dt_ms (int): The time since the last frame, in milliseconds.
+        """
+        if self._loading is None:
+            return
+        logged_in = self.view_model.finish()
+        if logged_in is True:
+            self._go_home()
+        elif logged_in is False:
+            self._loading = None
+            self.refresh()
+        elif self._loading.update(dt_ms):
+            self.refresh()
 
     def _toggle(self) -> None:
         """Switch between login and registration: the title, the buttons and the message change."""
@@ -171,6 +198,9 @@ class LoginView(AbcView):
 
         for button in self.buttons:
             button.draw(self.screen)
+
+        if self._loading is not None:
+            self._loading.draw(self.screen)
 
     def _draw_field(self, rect: Rect, label: Surface, text: str, focused: bool) -> None:
         """Draw a text field with its label above it and a cursor when it is focused."""

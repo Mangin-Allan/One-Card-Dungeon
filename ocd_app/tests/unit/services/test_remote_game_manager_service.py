@@ -24,6 +24,26 @@ def bridge(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     return bridge
 
 
+@pytest.fixture(autouse=True)
+def background_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The jobs sent to a thread (leaving the game) run at once, so the tests can check them."""
+    monkeypatch.setattr(RemoteGameManagerService, "start_thread", staticmethod(lambda job: job()))
+
+
+def test_leaving_does_not_wait_for_the_server(bridge: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Waiting for the answer of the server would freeze the game: it is done in a thread.
+    jobs: list[Any] = []
+    monkeypatch.setattr(RemoteGameManagerService, "start_thread", staticmethod(jobs.append))
+    service = RemoteGameManagerService("r1", 0, MagicMock())
+
+    service.leave()
+
+    bridge.send_and_wait.assert_not_called()
+    assert len(jobs) == 1
+    jobs[0]()
+    assert [c[0] for c in bridge.method_calls[-2:]] == ["send_and_wait", "close"]
+
+
 def test_the_game_ends_when_the_other_player_leaves(bridge: MagicMock) -> None:
     service = RemoteGameManagerService("r1", 1, MagicMock())
     updated = MagicMock()
@@ -99,7 +119,12 @@ def test_a_connection_lost_for_good_ends_the_game(bridge: MagicMock) -> None:
 
 
 def test_leaving_tells_the_server_before_closing(bridge: MagicMock) -> None:
-    """LEAVE: the server sends the other player to the menu at once, without waiting for a return."""
+    """
+    LEAVE: the server sends the other player to the menu at once, without waiting for a return.
+
+    It is sent waiting for the server to get it: only queued (emit), it was lost by the closing
+    connection, and the server took the exit for a crash (30 s before ending the game).
+    """
     service = RemoteGameManagerService("r1", 0, MagicMock())
     updated = MagicMock()
     service.set_on_state_updated(updated)
@@ -108,7 +133,7 @@ def test_leaving_tells_the_server_before_closing(bridge: MagicMock) -> None:
     service._on_connection_cut()
     service._on_connection_closed()
 
-    assert bridge.mock_calls[-2:] == [call.send({"action": "LEAVE"}), call.close()]
+    assert bridge.mock_calls[-2:] == [call.send_and_wait({"action": "LEAVE"}), call.close()]
     updated.assert_not_called()
 
 

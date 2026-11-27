@@ -1,4 +1,5 @@
 from ocd_lib.managers.MonsterManager import MonsterManager
+from ocd_lib.managers.VerifManager import VerifManager
 from utils.ascii_map import ascii_map, make_monster, make_player
 
 # range is counted in cost points: 2 per straight step, 3 per diagonal step
@@ -44,6 +45,48 @@ def test_move_does_not_step_on_player():
     game_map = ascii_map(["PM.", "...", "..."], [make_player()])
     MonsterManager().move(game_map)
     assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (1, 0)
+
+
+def test_move_steps_back_to_its_range_when_the_player_came_close():
+    # the player is next to the monster (distance 2): it steps back to hit from its range (4)
+    game_map = ascii_map(["..PM.", ".....", ".....", ".....", "....."], [make_player()], make_monster(range=4))
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (4, 0)
+
+
+def test_move_keeps_the_distance_of_its_range_when_it_can():
+    # range 5 (a diagonal step + a straight step): from next to the player, it ends 5 away and still hits
+    game_map = ascii_map([".....", ".....", "..PM.", ".....", "....."], [make_player()], make_monster(range=5, move=5))
+    monster, player = game_map.monsters[0], game_map.players[0]
+    MonsterManager().move(game_map)
+    dx, dy = abs(monster.posx - player.posx), abs(monster.posy - player.posy)
+    assert min(dx, dy) * 3 + abs(dx - dy) * 2 == 5
+    assert VerifManager.is_in_range(monster, player, game_map)
+
+
+def test_move_does_not_step_back_behind_a_wall_that_hides_the_player():
+    # (1, 0) is 4 away from the player, its range, but the wall hides the player: it stays where it hits
+    game_map = ascii_map([".....", "M#...", ".P...", ".....", "....."], [make_player()], make_monster(range=4, move=4))
+    MonsterManager().move(game_map)
+    assert (game_map.monsters[0].posx, game_map.monsters[0].posy) == (0, 1)
+
+
+def test_move_goes_around_a_monster_that_takes_the_tile_next_to_the_player():
+    # M..MP. : the second monster (range 2) can't hit from behind the first one: it goes around it
+    rows = ["M..MP.", "......", "......", "......", "......", "......"]
+    game_map = ascii_map(rows, [make_player()], make_monster(range=2, move=2))
+    for _ in range(5):
+        MonsterManager().move(game_map)
+    player = game_map.players[0]
+    assert all(VerifManager.is_in_range(monster, player, game_map) for monster in game_map.monsters)
+
+
+def test_move_stays_when_the_player_is_walled_off():
+    # the player is walled in a corner: no tile hits it and no path leads to it, the monster waits
+    game_map = ascii_map(["P#...", "##...", ".....", ".....", "....M"], [make_player()], make_monster(range=2, move=2))
+    MonsterManager().move(game_map)
+    monster = game_map.monsters[0]
+    assert (monster.posx, monster.posy) == (4, 4)
 
 
 def test_attack_without_monster_deals_no_damage():

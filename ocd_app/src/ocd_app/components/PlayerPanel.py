@@ -13,7 +13,7 @@ from pygame import Rect, Surface
 
 class PlayerPanel:
     """
-    The panel of a player without a skill on the screen: the PLAYER title above 4 stat cards
+    The panel of a player without a skill on the screen: their pseudo above 4 stat cards
     (move, attack, defense, range). Each card shows the base stat, then the total of the turn,
     or the slot of a die while the dice are assigned. A character with a skill gets a subclass
     (see PlayerPanelFactory).
@@ -99,6 +99,7 @@ class PlayerPanel:
         total_stats: tuple[int, ...],
         assignment: DiceAssignmentViewModel | None,
         dragged_die: int | None,
+        title: str = "PLAYER",
     ) -> None:
         """
         Draw the title and the 4 cards: the slots of the dice while they are assigned, the totals otherwise.
@@ -109,13 +110,14 @@ class PlayerPanel:
             total_stats (tuple[int, ...]): The stats of the turn, in the order of the cards.
             assignment (DiceAssignmentViewModel | None): The dice being assigned, None outside the assignment.
             dragged_die (int | None): The die being dragged, drawn under the mouse instead of in its slot.
+            title (str): Shown above the cards: the pseudo of the player.
         """
         pygame.draw.rect(surface, self.theme.FER_NOIR, self.rect)
         small_font = self.theme.get_font(self.theme.GRID * 2)
         stat_font = self.theme.get_font(self.theme.GRID * 3)
 
-        title = small_font.render("PLAYER", False, self.theme.CUIVRE_TEXTE)
-        surface.blit(title, title.get_rect(midtop=(self.rect.centerx, self.rect.top + 8)))
+        title_surface = small_font.render(title, False, self.theme.CUIVRE_TEXTE)
+        surface.blit(title_surface, title_surface.get_rect(midtop=(self.rect.centerx, self.rect.top + 8)))
 
         shown_slots = assignment.available_slots if assignment is not None else ()
         slot_rects = self.slot_rects(shown_slots)

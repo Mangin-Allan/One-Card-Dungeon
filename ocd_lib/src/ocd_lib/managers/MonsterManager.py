@@ -1,6 +1,8 @@
 from ocd_lib.managers.AbcEntityManager import EntityManager
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Map import Map
+from ocd_lib.models.entities.AbcEntity import AbcEntity
+from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 
 
 class MonsterManager(EntityManager):
@@ -19,7 +21,11 @@ class MonsterManager(EntityManager):
 
     def move(self, map_actuelle: Map) -> None:
         """
-        Move the monsters on the map toward the closest player.
+        Move each monster to hit the closest player from as far as it can.
+
+        A monster that can reach a tile from where it hits the player goes to the one farthest
+        from the player, within its range: it keeps its distance, and steps back when the player
+        comes close. Otherwise, it walks toward the player.
 
         Args:
             map_actuelle (Map): The map containing the monsters to move.
@@ -36,11 +42,21 @@ class MonsterManager(EntityManager):
 
             target_player = map_actuelle.players[id_target_player]
 
-            # 2. Si le monstre est déjà à portée d'attaque et en ligne de vue, il ne bouge pas
-            if VerifManager.is_in_range(monster, target_player, map_actuelle):
+            # 2. S'il peut atteindre une case d'où il touche le joueur, il y va : la plus éloignée
+            #    du joueur (sa portée, si possible). Un joueur qui s'approche le fait donc reculer.
+            spot = self._firing_spot(monster, target_player, map_actuelle)
+            if spot is not None:
+                monster.posx, monster.posy = spot
                 continue
 
-            # 3. Déplacement pas à pas selon les points de mouvement disponibles
+            # 3. Sinon il va vers la case de tir libre la plus proche, en contournant les autres
+            #    monstres : derrière un monstre collé au joueur, il ne pourrait pas frapper.
+            spot = self._step_toward_firing_spot(monster, target_player, map_actuelle)
+            if spot is not None:
+                monster.posx, monster.posy = spot
+                continue
+
+            # 4. Aucune case de tir accessible : il s'approche, pas à pas, selon ses points de mouvement
             remaining_move = monster.move
 
             directions = [
@@ -110,6 +126,76 @@ class MonsterManager(EntityManager):
 
                 if VerifManager.is_in_range(monster, target_player, map_actuelle):
                     break
+
+    @staticmethod
+    def _firing_tiles(
+        monster: AbcEntity, target: AbcPlayer, map_actuelle: Map, tiles: dict[tuple[int, int], int]
+    ) -> list[tuple[int, int]]:
+        """The tiles, among `tiles`, from where the monster would hit the target (range and line of sight)."""
+        start = (monster.posx, monster.posy)
+        firing: list[tuple[int, int]] = []
+        for x, y in tiles:
+            monster.posx, monster.posy = x, y
+            if VerifManager.is_in_range(monster, target, map_actuelle):
+                firing.append((x, y))
+        monster.posx, monster.posy = start
+        return firing
+
+    @staticmethod
+    def _firing_spot(monster: AbcEntity, target: AbcPlayer, map_actuelle: Map) -> tuple[int, int] | None:
+        """
+        Find the tile where the monster should end its move to hit the target.
+
+        Among the tiles the monster can reach (its own included), the ones from where it hits the
+        target (range and line of sight); the farthest from the target wins, then the cheapest to
+        reach (a monster already well placed stays).
+
+        Args:
+            monster (AbcEntity): The monster that moves.
+            target (AbcPlayer): The player it wants to hit.
+            map_actuelle (Map): The map on which they are.
+
+        Returns:
+            tuple[int, int] | None: The (x, y) tile, or None if no reachable tile hits the target.
+        """
+        tiles = {(monster.posx, monster.posy): 0} | VerifManager.reachable_tiles(monster, map_actuelle)
+        firing = MonsterManager._firing_tiles(monster, target, map_actuelle, tiles)
+        if not firing:
+            return None
+
+        def distance(tile: tuple[int, int]) -> int:
+            # même distance que la portée : 2 par pas droit, 3 par pas en diagonale
+            dx, dy = abs(target.posx - tile[0]), abs(target.posy - tile[1])
+            return min(dx, dy) * 3 + abs(dx - dy) * 2
+
+        return max(firing, key=lambda tile: (distance(tile), -tiles[tile]))
+
+    @staticmethod
+    def _step_toward_firing_spot(monster: AbcEntity, target: AbcPlayer, map_actuelle: Map) -> tuple[int, int] | None:
+        """
+        Find the tile where the monster should end its move to get closer to a tile from where
+        it hits the target, when none can be reached this turn.
+
+        The goal is the free firing tile (range and line of sight) the cheapest to reach, going
+        around the walls and the other entities; the monster goes as far as it can on the way.
+
+        Args:
+            monster (AbcEntity): The monster that moves.
+            target (AbcPlayer): The player it wants to hit.
+            map_actuelle (Map): The map on which they are.
+
+        Returns:
+            tuple[int, int] | None: The (x, y) tile, or None if no firing tile can be reached at all.
+        """
+        blocked = VerifManager.occupied_tiles(monster, map_actuelle)
+        costs = VerifManager.paths_from(monster.posx, monster.posy, map_actuelle, blocked)
+        firing = MonsterManager._firing_tiles(monster, target, map_actuelle, costs)
+        if not firing:
+            return None
+        goal = min(firing, key=lambda tile: costs[tile])
+        to_goal = VerifManager.paths_from(goal[0], goal[1], map_actuelle, blocked)
+        reachable = {tile: cost for tile, cost in costs.items() if cost <= monster.move}
+        return min(reachable, key=lambda tile: (to_goal.get(tile, float("inf")), reachable[tile]))
 
     def attaque(self, map_actuelle: Map) -> list[int]:
         """

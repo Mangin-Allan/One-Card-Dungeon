@@ -1,4 +1,5 @@
 import pytest
+from ocd_lib.actions.errors.StatAtMax import StatAtMax
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.interfaces.IAction import IAction
@@ -57,3 +58,14 @@ def test_add_hp(player: int, base_hp: int):
     action.execute(map)
 
     assert map.players[player].hp == current_player.max_hp
+
+@pytest.mark.parametrize("stat", ["range", "attack", "defense", "move"])
+def test_a_base_stat_at_6_can_not_go_higher(stat: str):
+    map: Map = sample_map()
+    player = map.players[0]
+    setattr(player, stat, 6)
+
+    with pytest.raises(StatAtMax):
+        RewardStatAction(player=0, **{stat: 1}).execute(map)
+
+    assert getattr(player, stat) == 6

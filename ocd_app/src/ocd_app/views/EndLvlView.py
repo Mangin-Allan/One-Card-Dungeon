@@ -110,7 +110,8 @@ class EndLevelView(AbcView):
                 option.label,
                 lambda idx=option.index: self._handle_stat(idx),
             )
-            stat_button.enabled = self.view_model.can_choose_stat  # a dead player only heals
+            # a dead player only heals, and a stat at its maximum can't go higher
+            stat_button.enabled = self.view_model.can_choose_stat and option.available
             self.buttons.append(stat_button)
 
         title_font = self.theme.get_font(28)

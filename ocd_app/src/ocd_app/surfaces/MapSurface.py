@@ -3,6 +3,7 @@
 from random import Random
 
 import pygame
+from ocd_app.services.Themes import Theme
 from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.TileSurface import TileSurface
 from ocd_lib.models.board.Map import Map
@@ -27,7 +28,7 @@ class MapSurface(Surface):
             Redraw only the tiles of the entities that moved or changed.
     """
 
-    def __init__(self, game_map: Map, lvl: int, changed: list[pygame.Rect]) -> None:
+    def __init__(self, game_map: Map, lvl: int, changed: list[pygame.Rect], local_player: int = 0) -> None:
         """
         Create the surfaces of the tiles and the entities, then draw the whole map.
 
@@ -35,6 +36,7 @@ class MapSurface(Surface):
             game_map (Map): The map shown.
             lvl (int): The level of the map, which chooses the tile style.
             changed (list[pygame.Rect]): Given to the entity surfaces, which add their rect when redrawn.
+            local_player (int): The index of the player of this screen, shown green; the other one is blue.
 
         Raises:
             ValueError: If the map has no tile, or the tiles do not have the same size.
@@ -50,8 +52,12 @@ class MapSurface(Surface):
             [TileSurface(tile, lvl, rng) for tile in row] for row in game_map.grid.tiles
         ]
         self.entity_surfaces = [
-            *(EntitySurface(entity, changed) for entity in game_map.monsters),
-            *(EntitySurface(entity, changed) for entity in game_map.players),
+            *(EntitySurface(entity, changed, Theme.DE_MONSTRE) for entity in game_map.monsters),
+            # each player sees themself green and the other player blue
+            *(
+                EntitySurface(entity, changed, Theme.DE_JOUEUR if index == local_player else Theme.DE_PARTENAIRE)
+                for index, entity in enumerate(game_map.players)
+            ),
         ]
         self._entity_states = {
             id(entity_surface.entity): (

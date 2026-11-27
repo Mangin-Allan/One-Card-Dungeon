@@ -1029,3 +1029,17 @@ def test_the_partner_is_named_by_their_class_before_the_server_sends_the_pseudos
 
     assert vm.partner is not None
     assert vm.partner_name == str(getattr(vm.partner, "name", type(vm.partner).__name__))
+
+
+def test_the_panel_of_the_player_shows_their_pseudo_sent_by_the_game_server() -> None:
+    gm = build_multiplayer_game_manager(StateRollDice)
+    gm.pseudos = ["Mind", "Dorian"]
+    vm = GameViewModel(gm)  # player 2
+
+    assert vm.player_name == "Dorian"
+
+
+def test_the_panel_of_a_solo_player_shows_the_pseudo_of_the_account() -> None:
+    vm = GameViewModel(build_game_manager())
+
+    assert vm.player_name == "testplayer"

@@ -7,6 +7,7 @@ from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.shared.ISaveService import ISaveService
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
@@ -371,6 +372,17 @@ class GameViewModel:
             return None
         partner_idx = 1 - self.player_index
         return players[partner_idx] if 0 <= partner_idx < len(players) else None
+
+    @property
+    def player_name(self) -> str:
+        """
+        Pseudo of the player of this screen: the one sent by the game server in multiplayer,
+        the one of the logged account in solo.
+        """
+        pseudos = self.game_manager.player_pseudos
+        if 0 <= self.player_index < len(pseudos):
+            return pseudos[self.player_index]
+        return IAuthService.instance().session.player or "PLAYER"
 
     @property
     def partner_name(self) -> str:
