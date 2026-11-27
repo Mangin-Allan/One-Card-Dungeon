@@ -3,7 +3,7 @@ import logging
 import queue
 import threading
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from ocd_app.services.Config import Config
 from ocd_app.services.WebSocketBridge import WebSocketBridge
@@ -184,7 +184,9 @@ class RemoteGameManagerService(IGameManagerService):
         if msg_type in ("FULL_STATE", "STATE_DELTA", "TURN_STARTED"):
             self._pending.put(msg)
             if msg_type == "FULL_STATE":
-                self._player_pseudos = [str(pseudo) for pseudo in msg.get("player_pseudos") or []]
+                raw_pseudos: Any = msg.get("player_pseudos")
+                pseudos = cast(list[Any], raw_pseudos) if isinstance(raw_pseudos, list) else []
+                self._player_pseudos = [str(pseudo) for pseudo in pseudos]
                 self.synced = True  # the game screen can be shown: consume_dirty applies the state
             self._notify_state_updated()
 
