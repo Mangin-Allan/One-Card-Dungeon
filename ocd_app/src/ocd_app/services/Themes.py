@@ -22,6 +22,8 @@ class Theme:
         BOIS_BORD, GRIS_TEXTE, GRIS_BORD (Color):
             The variants used by the panels and the buttons.
         VERT_ZONE (Color): The veil over the tiles the player can move to.
+        DE_MONSTRE, DE_JOUEUR, DE_PARTENAIRE (Color): The tints of the dice of the entities: the
+            monsters, the player of the screen, and the other player (multiplayer).
         GRID (int): All the spacings are multiples of this size in pixels.
         BUTTON_HEIGHT (int): The standard height of a button (touch target >= 44 px).
         FONT_PATH (Path): Where the Pixelify Sans font is searched.
@@ -46,6 +48,9 @@ class Theme:
     GRIS_TEXTE: Color = (0xB5, 0xBE, 0xC1)
     GRIS_BORD: Color = (0x3E, 0x49, 0x4C)
     VERT_ZONE: Color = (0x3C, 0xD0, 0x50)
+    DE_MONSTRE: Color = (180, 0, 0)
+    DE_JOUEUR: Color = (0, 180, 0)
+    DE_PARTENAIRE: Color = (0, 90, 200)
     GRID: int = 8  # all the spacings are multiples of 8 px
     BUTTON_HEIGHT: int = 52  # standard height (touch target >= 44 px)
     

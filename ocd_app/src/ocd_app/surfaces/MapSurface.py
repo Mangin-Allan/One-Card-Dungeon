@@ -3,15 +3,11 @@
 from random import Random
 
 import pygame
-from ocd_app.surfaces.EntitySurface import Color, EntitySurface
+from ocd_app.services.Themes import Theme
+from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.TileSurface import TileSurface
 from ocd_lib.models.board.Map import Map
 from pygame.surface import Surface
-
-# The tints of the dice: each player sees themself green and the other player blue.
-MONSTER_COLOR: Color = (180, 0, 0)
-LOCAL_PLAYER_COLOR: Color = (0, 180, 0)
-OTHER_PLAYER_COLOR: Color = (0, 90, 200)
 
 
 class MapSurface(Surface):
@@ -56,9 +52,10 @@ class MapSurface(Surface):
             [TileSurface(tile, lvl, rng) for tile in row] for row in game_map.grid.tiles
         ]
         self.entity_surfaces = [
-            *(EntitySurface(entity, changed, MONSTER_COLOR) for entity in game_map.monsters),
+            *(EntitySurface(entity, changed, Theme.DE_MONSTRE) for entity in game_map.monsters),
+            # each player sees themself green and the other player blue
             *(
-                EntitySurface(entity, changed, LOCAL_PLAYER_COLOR if index == local_player else OTHER_PLAYER_COLOR)
+                EntitySurface(entity, changed, Theme.DE_JOUEUR if index == local_player else Theme.DE_PARTENAIRE)
                 for index, entity in enumerate(game_map.players)
             ),
         ]

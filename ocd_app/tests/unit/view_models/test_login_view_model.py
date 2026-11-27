@@ -1,9 +1,19 @@
+from collections.abc import Callable
+
+import pytest
+from ocd_app.services.AuthResult import AuthResult
 from ocd_app.services.FakeAuthService import FakeAuthService
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 from ocd_app.view_models.LoginViewModel import LoginViewModel
+
+
+@pytest.fixture(autouse=True)
+def request_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The request sent in a thread runs at once, so the tests can check its result."""
+    monkeypatch.setattr(LoginViewModel, "start_thread", staticmethod(lambda job: job()))
 
 
 def make() -> tuple[LoginViewModel, Session]:
@@ -85,6 +95,7 @@ def test_the_test_account_logs_in_and_opens_the_session() -> None:
     fill(view_model, "testplayer", "testmdp")
 
     assert view_model.submit()
+    assert view_model.finish() is True
     assert session.player == "testplayer"
 
 
@@ -92,7 +103,8 @@ def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
     view_model, session = make()
     fill(view_model, "testplayer", "bad")
 
-    assert not view_model.submit()
+    assert view_model.submit()
+    assert view_model.finish() is False
     assert view_model.message == "WRONG PSEUDO OR PASSWORD"
     assert view_model.password == ""
     assert session.player is None
@@ -112,6 +124,7 @@ def test_register_creates_the_account_and_opens_the_session() -> None:
 
     assert view_model.mode is AuthMode.REGISTER
     assert view_model.submit()
+    assert view_model.finish() is True
     assert session.player == "alice"
 
 
@@ -120,7 +133,8 @@ def test_register_with_a_taken_pseudo_shows_a_message() -> None:
     view_model.toggle_mode()
     fill(view_model, "testplayer", "x")
 
-    assert not view_model.submit()
+    assert view_model.submit()
+    assert view_model.finish() is False
     assert view_model.message == "PSEUDO ALREADY TAKEN"
 
 
@@ -144,3 +158,42 @@ def test_an_expired_session_is_told_once_on_the_login_screen() -> None:
     assert LoginViewModel(auth).message == "SESSION EXPIRED, LOG IN AGAIN"
     assert auth.session.expired is False
     assert LoginViewModel(auth).message == ""
+
+
+def test_the_request_is_sent_in_the_background_without_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Hashing the password takes the API a while (Argon2): waiting for it froze the game.
+    jobs: list[Callable[[], None]] = []
+    monkeypatch.setattr(LoginViewModel, "start_thread", staticmethod(jobs.append))
+    view_model, session = make()
+    fill(view_model, "testplayer", "testmdp")
+
+    assert view_model.submit()
+    assert view_model.sending is True
+    assert view_model.finish() is None  # no answer yet
+    assert view_model.submit() is False  # one request at a time
+    assert len(jobs) == 1
+
+    jobs[0]()
+
+    assert view_model.finish() is True
+    assert view_model.sending is False
+    assert session.player == "testplayer"
+
+
+def test_the_result_is_given_once() -> None:
+    view_model, _ = make()
+    fill(view_model, "testplayer", "testmdp")
+    view_model.submit()
+
+    assert view_model.finish() is True
+    assert view_model.finish() is None
+
+
+def test_an_unreachable_server_shows_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    view_model, _ = make()
+    monkeypatch.setattr(view_model.auth, "login", lambda pseudo, password: AuthResult.SERVER_UNREACHABLE)
+    fill(view_model, "bob", "pw")
+    view_model.submit()
+
+    assert view_model.finish() is False
+    assert view_model.message == "SERVER UNREACHABLE"

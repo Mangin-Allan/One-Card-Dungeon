@@ -2,10 +2,9 @@
 
 import pygame
 from ocd_app.managers.AssetManager import AssetManager
+from ocd_app.services.Themes import Color
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from pygame.surface import Surface
-
-Color = tuple[int, int, int]
 
 
 class EntitySurface(Surface):

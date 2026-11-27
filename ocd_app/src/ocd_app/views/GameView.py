@@ -11,7 +11,7 @@ from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.surfaces.EntitySurface import EntitySurface
-from ocd_app.surfaces.MapSurface import OTHER_PLAYER_COLOR, MapSurface
+from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
@@ -292,7 +292,7 @@ class GameView(AbcView):
         self.screen.blit(header_surf, (panel_rect.left + 12, panel_rect.top + 8))
 
         # Son dé bleu, comme sur la carte : sa couleur et ses PV (vide une fois mort)
-        partner_die = pygame.transform.scale(EntitySurface.die_image(partner, OTHER_PLAYER_COLOR), (28, 28))
+        partner_die = pygame.transform.scale(EntitySurface.die_image(partner, self.theme.DE_PARTENAIRE), (28, 28))
         self.screen.blit(partner_die, (panel_rect.right - 12 - 28, panel_rect.top + 8))
 
         stats = self.view_model.partner_stats

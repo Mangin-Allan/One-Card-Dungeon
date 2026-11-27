@@ -402,6 +402,16 @@ class RemoteGameManagerService(IGameManagerService):
         """Ask the server to start the game again (player 1): it sends the new game to both players."""
         self.bridge.send({"action": "RESTART"})
 
+    @staticmethod
+    def start_thread(job: Callable[[], None]) -> None:
+        """
+        Run a job in a new thread, which doesn't keep the application open (like AutoSave).
+
+        Args:
+            job (Callable[[], None]): The job.
+        """
+        threading.Thread(target=job, daemon=True).start()
+
     def leave(self) -> None:
         """
         Leave the game: LEAVE tells the server it is on purpose, so it sends the other player to
@@ -409,7 +419,12 @@ class RemoteGameManagerService(IGameManagerService):
 
         LEAVE is sent waiting for the server to get it: only queued, it was lost by the closing
         connection, and the server took the exit for a crash (30 s before ending the game).
+        The wait is done in a thread: the game goes back to the menu at once, without freezing.
         """
         self._left = True
-        self.bridge.send_and_wait({"action": "LEAVE"})
-        self.bridge.close()
+
+        def leave_now() -> None:
+            self.bridge.send_and_wait({"action": "LEAVE"})
+            self.bridge.close()
+
+        self.start_thread(leave_now)

@@ -1,5 +1,8 @@
 """State of the Login / Register screen, independent from pygame."""
 
+import threading
+from collections.abc import Callable
+
 from ocd_app.services.AuthResult import AuthResult
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.view_models.AuthMode import AuthMode
@@ -39,8 +42,14 @@ class LoginViewModel:
             Remove the last character of the focused field.
         toggle_mode(self) -> None:
             Switch between login and registration.
+        sending (property) -> bool:
+            Whether a request is waiting for the answer of the API.
+        start_thread(job) -> None:
+            Run a job in a new thread (how the request is sent by default).
         submit(self) -> bool:
-            Send the pseudo and the password.
+            Send the pseudo and the password, in the background.
+        finish(self) -> bool | None:
+            Apply the answer of the API once it came.
     """
 
     MAX_LENGTH: int = 16
@@ -58,6 +67,9 @@ class LoginViewModel:
         self.pseudo = ""
         self.password = ""
         self.message = ""
+        self._sending = False
+        # Written by the thread of the request, read by the game loop (finish).
+        self._result: AuthResult | None = None
         if self.auth.session.expired:
             self.auth.session.expired = False
             self.message = "SESSION EXPIRED, LOG IN AGAIN"
@@ -111,18 +123,59 @@ class LoginViewModel:
         self.mode = AuthMode.REGISTER if self.mode is AuthMode.LOGIN else AuthMode.LOGIN
         self.message = ""
 
+    @property
+    def sending(self) -> bool:
+        """Whether a request is waiting for the answer of the API (the screen shows a loading)."""
+        return self._sending
+
+    @staticmethod
+    def start_thread(job: Callable[[], None]) -> None:
+        """
+        Run a job in a new thread, which doesn't keep the application open.
+
+        Args:
+            job (Callable[[], None]): The job.
+        """
+        threading.Thread(target=job, daemon=True).start()
+
     def submit(self) -> bool:
         """
-        Send the pseudo and the password to log in or to register.
+        Send the pseudo and the password to log in or to register, in the background: the API
+        takes a while to check a password (Argon2), and the game must not freeze meanwhile.
 
         Returns:
-            bool: True when the player is logged in, False with a message otherwise.
+            bool: True if the request is sent (finish gives its result), False if a field is
+                empty (with a message) or a request is already waiting.
         """
+        if self._sending:
+            return False
         if not self.pseudo or not self.password:
             self.message = "PSEUDO AND PASSWORD REQUIRED"
             return False
         send = self.auth.login if self.mode is AuthMode.LOGIN else self.auth.register
-        result = send(self.pseudo, self.password)
+        pseudo, password = self.pseudo, self.password
+        self._sending = True
+        self._result = None
+
+        def request() -> None:
+            self._result = send(pseudo, password)
+
+        self.start_thread(request)
+        return True
+
+    def finish(self) -> bool | None:
+        """
+        Apply the answer of the API once it came (called by the screen at each frame).
+
+        Returns:
+            bool | None: None while there is no answer (or no request); then, once, True if the
+                player is logged in, False with a message (and the password cleared) otherwise.
+        """
+        result = self._result
+        if not self._sending or result is None:
+            return None
+        self._sending = False
+        self._result = None
         if result is not AuthResult.OK:
             self.message = _MESSAGES[result]
             self.password = ""
