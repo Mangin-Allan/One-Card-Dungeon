@@ -6,9 +6,11 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Color, Theme
+from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.view_models.ButtonModel import ButtonModel
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.views.AbcView import AbcView
+from ocd_app.views.GameView import NETWORK_STATE_UPDATED
 
 
 class EndGameView(AbcView):
@@ -45,6 +47,7 @@ class EndGameView(AbcView):
         navigation_manager: NavigationManager,
         won: bool,
         level: int,
+        game_manager: IGameManagerService | None = None,
     ) -> None:
         """
         Create the popup and draw it.
@@ -55,26 +58,18 @@ class EndGameView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
             won (bool): If the game is won.
             level (int): The index (starting at 0) of the level where the game ended.
+            game_manager (IGameManagerService | None): The game that ended: in multiplayer,
+                player 1 chooses for both and player 2 waits.
         """
         screen_size: tuple[int, int] = screen.get_size()
         self.theme: Theme = navigation_manager.theme
-        self.view_model: EndGameViewModel = EndGameViewModel(won, level, navigation_manager)
+        self.view_model: EndGameViewModel = EndGameViewModel(won, level, navigation_manager, game_manager)
         self.backdrop: pygame.Surface = screen.copy()
-        self.actions: dict[str, Callable[[], None]] = {"replay": self.view_model.replay, "menu": self.view_model.menu}
+        self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self.view_model.menu}
         self.panel: pygame.Rect = pygame.Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
-
-        models: list[ButtonModel] = self.view_model.buttons
-        step: int = self.theme.BUTTON_HEIGHT + self.BUTTON_GAP
-        first_top: int = self.panel.bottom - 40 - len(models) * step
         self.buttons: list[Button] = []
-        button_index: int
-        model: ButtonModel
-        for button_index, model in enumerate(models):
-            rect: pygame.Rect = pygame.Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
-            rect.centerx = self.panel.centerx
-            rect.top = first_top + button_index * step
-            self.buttons.append(Button(rect, self.theme, model.label, self.actions[model.action], primary=model.primary))
+        self._build_buttons()
 
         self.veil: pygame.Surface = pygame.Surface(screen_size, pygame.SRCALPHA)
         self.veil.fill((*self.theme.CHARBON, 200))
@@ -93,6 +88,27 @@ class EndGameView(AbcView):
         ]
         super().__init__(screen, navigation_manager)
 
+    def _build_buttons(self) -> None:
+        """Create the buttons of the view model: none while the player waits (multiplayer)."""
+        models: list[ButtonModel] = self.view_model.buttons
+        step: int = self.theme.BUTTON_HEIGHT + self.BUTTON_GAP
+        first_top: int = self.panel.bottom - 40 - len(models) * step
+        self.buttons = []
+        button_index: int
+        model: ButtonModel
+        for button_index, model in enumerate(models):
+            rect: pygame.Rect = pygame.Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
+            rect.centerx = self.panel.centerx
+            rect.top = first_top + button_index * step
+            self.buttons.append(Button(rect, self.theme, model.label, self.actions[model.action], primary=model.primary))
+
+    def _replay(self) -> None:
+        """Play again; in multiplayer the buttons give way to the waiting text until the new game comes."""
+        self.view_model.replay()
+        if self.view_model.waiting_text is not None:
+            self._build_buttons()
+            self.refresh()
+
     def handle_event(self, event: pygame.event.Event) -> None:
         """
         Run the actions that match a pygame event.
@@ -102,13 +118,15 @@ class EndGameView(AbcView):
         Args:
             event (pygame.event.Event): The event to handle.
         """
-        if event.type == pygame.MOUSEMOTION:
+        if event.type == NETWORK_STATE_UPDATED:
+            self.view_model.on_network_update()
+        elif event.type == pygame.MOUSEMOTION:
             self.refresh_rects([button.rect for button in self.buttons if button.update_hover(event.pos)])
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for button in self.buttons:
                 if button.click(event.pos):
                     break
-        elif event.type == pygame.KEYDOWN and event.key in (pygame.K_RETURN, pygame.K_SPACE):
+        elif event.type == pygame.KEYDOWN and event.key in (pygame.K_RETURN, pygame.K_SPACE) and self.buttons:
             self.buttons[0].on_click()
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             self.view_model.menu()
@@ -137,4 +155,8 @@ class EndGameView(AbcView):
         button: Button
         for button in self.buttons:
             button.draw(self.screen)
+        waiting_text: str | None = self.view_model.waiting_text
+        if waiting_text is not None:
+            waiting: pygame.Surface = self.theme.get_font(18).render(waiting_text, False, self.theme.GRIS_TEXTE)
+            self.screen.blit(waiting, waiting.get_rect(center=(self.panel.centerx, self.panel.bottom - 70)))
 

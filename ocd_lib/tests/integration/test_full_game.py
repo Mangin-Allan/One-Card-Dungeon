@@ -124,8 +124,10 @@ def test_the_player_slowly_dies_and_the_dice_decide_how_fast():
     roll_and_assign(game, (1, 1, 1))
     game.next()
     assert isinstance(game.state, StateMonster)
-    assert game.board.players == []
-    assert map_of(game).players == []
+    assert player.hp <= 0
+    # the dead player stays on the map: the index of each player never changes
+    assert game.board.players == [player]
+    assert map_of(game).players == [player]
 
     game.next()
     assert isinstance(game.state, StateGameOver)

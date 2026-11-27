@@ -24,7 +24,13 @@ class StateMonster(AbcState):
             self.monster_manager.move(board.current_map)
 
     def _execute(self, board: Board):
-        """Apply monster damage and remove players whose health reaches zero."""
+        """
+        Move the monsters and apply their damage.
+
+        A dead player stays on the map, so the index of each player never changes (it is how the
+        multiplayer server knows who plays): the monsters ignore it, and the heal reward of the
+        end of level brings it back.
+        """
         if board.current_map == None:
             raise ValueError(
                 "The board's current map is empty durring the StateMonster phase"
@@ -35,12 +41,6 @@ class StateMonster(AbcState):
             player = board.current_map.players[index]
             # attaque() renvoie la somme des attaques des monstres : la défense s'applique une seule fois ici
             self.player_manager.takeDamage(dammage, player.defense_total, player)
-
-        for player in list(board.players):
-            if player.hp > 0:
-                continue
-            board.players.remove(player)
-            board.current_map.players.remove(player)
 
     def isValidAction(self, action: IAction) -> bool:
         """Return whether ``action`` is a monster action."""

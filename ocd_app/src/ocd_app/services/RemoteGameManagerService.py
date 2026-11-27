@@ -1,9 +1,9 @@
-import copy
 import json
+import logging
 import queue
 import threading
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from ocd_app.services.Config import Config
 from ocd_app.services.WebSocketBridge import WebSocketBridge
@@ -11,12 +11,15 @@ from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
+from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
+from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
@@ -37,8 +40,31 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
 }
 
 
+# Shown in the terminal of the game (WARNING and above, without any logging configuration).
+logger = logging.getLogger(__name__)
+
+# About 40 s of reconnection (1 s, 2 s, 4 s, then 5 s between attempts): longer than the 30 s the
+# server waits for a player whose connection was cut. After that, the game is over on the server.
+_RECONNECTION_ATTEMPTS = 10
+
+
+def _mirror_state(state_cls: type[AbcState]) -> AbcState:
+    """
+    The state the server is in, without entering it here: creating a state plays it on the board
+    (StateMonster moves the monsters, StateEndLvl creates the next map...), which only the server
+    does. The client board changes only with what the server sends.
+    """
+    return state_cls.__new__(state_cls)
+
+
 class RemoteGameManagerService(IGameManagerService):
-    """Implémentation réseau de IGameManagerService synchronisée par deltas WebSocket."""
+    """
+    Implémentation réseau de IGameManagerService synchronisée par deltas WebSocket.
+
+    The server plays the game: the board here only shows the states it sends. The monsters are
+    known by the key the server gives them (their place at the start of the level), so a dead
+    monster removed by the server is the one removed here.
+    """
 
     def __init__(
         self,
@@ -51,12 +77,13 @@ class RemoteGameManagerService(IGameManagerService):
         self._room_id = room_id
         self._player_index = player_index
         self._board = initial_board
-        self._state: AbcState = StateRollDice(self._board)
+        self._state: AbcState = _mirror_state(StateRollDice)
         self._last_save_data: dict[str, Any] | None = None
         # The game at the start of the current turn, sent by the server to player 1 (autosave).
         self._turn_save: str | None = None
         self._ended = False
         self._left = False
+        self._reconnecting = False
         # The states sent by the server, applied by the game loop (consume_dirty) and not by the
         # network thread: the board is only changed while the views are not drawing it.
         self._pending: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -67,6 +94,14 @@ class RemoteGameManagerService(IGameManagerService):
         self._active_player_index: int = 0
         self._rolled_players: list[int] = []
         self._assigned_players: list[int] = []
+        self._rewarded_players: list[int] = []
+        # The pseudos of the players, sent by the server with the whole game (FULL_STATE).
+        self._player_pseudos: list[str] = []
+        # The monster of each key of the server, for the current map.
+        self._monster_keys: dict[str, AbcEntity] = {}
+        self._keyed_map: object | None = None
+        # How many times the server started the game again: a new round creates the map again.
+        self._round = 0
         # Set before the connection: the server sends the state as soon as it is connected.
         self._on_state_updated: Callable[[], None] | None = None
 
@@ -80,10 +115,13 @@ class RemoteGameManagerService(IGameManagerService):
             # The current access token of the session, renewed if the server refuses it.
             auth_service=IAuthService.instance() if auth is None else auth,
             on_message=self._on_server_message,
-            # Lost connection = game over: the server ends the game when a player is
-            # disconnected, so there is no point in reconnecting to it.
-            on_disconnect=self._on_connection_lost,
-            reconnection=False,
+            # A cut connection (network, proxy) comes back by itself: the server keeps the game
+            # for a while. Over for good (no reconnection left), the game is over.
+            on_disconnect=self._on_connection_cut,
+            on_connect=self._on_connection_back,
+            on_closed=self._on_connection_closed,
+            reconnection=True,
+            reconnection_attempts=_RECONNECTION_ATTEMPTS,
         )
         self.bridge.start()
 
@@ -96,6 +134,10 @@ class RemoteGameManagerService(IGameManagerService):
         return self._player_index
 
     @property
+    def player_pseudos(self) -> list[str]:
+        return self._player_pseudos
+
+    @property
     def active_player_index(self) -> int:
         return self._active_player_index
 
@@ -106,6 +148,10 @@ class RemoteGameManagerService(IGameManagerService):
     @property
     def assigned_players(self) -> list[int]:
         return self._assigned_players
+
+    @property
+    def rewarded_players(self) -> list[int]:
+        return self._rewarded_players
 
     def consume_dirty(self) -> bool:
         """Apply the states received from the server, then return True once if the game changed."""
@@ -138,6 +184,9 @@ class RemoteGameManagerService(IGameManagerService):
         if msg_type in ("FULL_STATE", "STATE_DELTA", "TURN_STARTED"):
             self._pending.put(msg)
             if msg_type == "FULL_STATE":
+                raw_pseudos: Any = msg.get("player_pseudos")
+                pseudos = cast(list[Any], raw_pseudos) if isinstance(raw_pseudos, list) else []
+                self._player_pseudos = [str(pseudo) for pseudo in pseudos]
                 self.synced = True  # the game screen can be shown: consume_dirty applies the state
             self._notify_state_updated()
 
@@ -146,13 +195,39 @@ class RemoteGameManagerService(IGameManagerService):
             self._save_event.set()
 
         elif msg_type == "GAME_ENDED":
+            if not self._left:
+                logger.warning("game %s ended by the server: %s left", self._room_id, msg.get("pseudo"))
             self._ended = True
             self._notify_state_updated()
 
-    def _on_connection_lost(self) -> None:
-        """The connection to the game server is lost (network cut, server stopped): the game is over."""
+        elif msg_type == "ERROR":
+            logger.warning("game %s: the server refused an action: %s", self._room_id, msg.get("message"))
+
+    @property
+    def is_reconnecting(self) -> bool:
+        """Whether the connection is cut and coming back: the game waits for it."""
+        return self._reconnecting
+
+    def _on_connection_cut(self) -> None:
+        """The connection is cut (network, proxy): it comes back by itself, the game waits."""
+        if self._left or self._ended:
+            return
+        self._reconnecting = True
+        self._notify_state_updated()
+
+    def _on_connection_back(self) -> None:
+        """The connection is back: the server sends the whole game again (FULL_STATE)."""
+        if not self._reconnecting:
+            return
+        logger.warning("game %s: connection back", self._room_id)
+        self._reconnecting = False
+        self._notify_state_updated()
+
+    def _on_connection_closed(self) -> None:
+        """The connection is over for good (no reconnection left, server stopped): the game is over."""
         if self._left:
             return
+        self._reconnecting = False
         self._ended = True
         self._notify_state_updated()
 
@@ -161,11 +236,43 @@ class RemoteGameManagerService(IGameManagerService):
             return
         self._board.createMap(level)
 
+    def _keyed_monsters(self) -> dict[str, AbcEntity]:
+        """The monsters of the current map by key: their index when the map was created."""
+        current_map = self._board.current_map
+        if current_map is not self._keyed_map:
+            self._keyed_map = current_map
+            monsters = current_map.monsters if current_map is not None else []
+            self._monster_keys = {str(idx): monster for idx, monster in enumerate(monsters)}
+        return self._monster_keys
+
+    def _match_monsters(self, keys: list[str]) -> None:
+        """
+        Give the monsters of the map the keys of the full state of the server (connection, new level),
+        keeping the ones already known: a monster missing here is a copy of the monster of the grid.
+        """
+        current_map = self._board.current_map
+        if current_map is None:
+            return
+        known = self._keyed_monsters()
+        if list(known) == keys:
+            return
+        unknown = [m for m in current_map.monsters if all(m is not k for k in known.values())]
+        matched: dict[str, AbcEntity] = {}
+        for key in keys:
+            monster = known.get(key) or (unknown.pop(0) if unknown else current_map.grid.monster.model_copy())
+            matched[key] = monster
+        current_map.monsters[:] = list(matched.values())
+        self._monster_keys = matched
+
     def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
+        game_round = int(state_data.get("round", self._round))
         if "level" in state_data:
-            self._sync_board_level(int(state_data["level"]))
-        state_cls = STATE_CLASS_MAP.get(state_data["current_state"], StateRollDice)
-        self._state = state_cls(self._board)
+            if game_round != self._round:  # the game started again: a new map, even on the same level
+                self._board.createMap(int(state_data["level"]))
+            else:
+                self._sync_board_level(int(state_data["level"]))
+        self._round = game_round
+        self._match_monsters(list(state_data.get("monsters", {})))
         self._apply_delta(state_data)
         self.dirty = True
 
@@ -176,7 +283,7 @@ class RemoteGameManagerService(IGameManagerService):
         if "current_state" in changes:
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])
             if state_cls:
-                self._state = state_cls(self._board)
+                self._state = _mirror_state(state_cls)
 
         if "active_player_index" in changes:
             self._active_player_index = changes["active_player_index"]
@@ -184,15 +291,20 @@ class RemoteGameManagerService(IGameManagerService):
             self._rolled_players = list(changes["rolled_players"])
         if "assigned_players" in changes:
             self._assigned_players = list(changes["assigned_players"])
+        if "rewarded_players" in changes:
+            self._rewarded_players = list(changes["rewarded_players"])
 
         current_map = self._board.current_map
         if not current_map:
             return
-        if "removed_monsters" in changes:
-            for idx_str in sorted(changes["removed_monsters"], key=int, reverse=True):
-                idx = int(idx_str)
-                if 0 <= idx < len(current_map.monsters):
-                    current_map.monsters.pop(idx)
+        monsters = self._keyed_monsters()
+        for key in changes.get("removed_monsters", []):
+            removed = monsters.pop(str(key), None)
+            if removed is None:
+                continue
+            removed.hp = 0  # only the dead monsters are removed: the map doesn't show it any more
+            # by identity: two monsters with the same fields are still two monsters
+            current_map.monsters[:] = [m for m in current_map.monsters if m is not removed]
         self.dirty = True
 
         # Mise à jour incrémentale des joueurs
@@ -206,16 +318,11 @@ class RemoteGameManagerService(IGameManagerService):
                     if hasattr(player, k):
                         setattr(player, k, v)
 
-        # Mise à jour incrémentale des monstres (sans IndexError)
-        for idx_str, fields in changes.get("monsters", {}).items():
-            idx = int(idx_str)
-            if idx >= len(current_map.monsters):
-                if current_map.monsters:
-                    while len(current_map.monsters) <= idx:
-                        current_map.monsters.append(copy.deepcopy(current_map.monsters[0]))
-                else:
-                    continue
-            monster = current_map.monsters[idx]
+        # Mise à jour incrémentale des monstres, par clé
+        for key, fields in changes.get("monsters", {}).items():
+            monster = monsters.get(str(key))
+            if monster is None:
+                continue
             for k, v in fields.items():
                 if hasattr(monster, k):
                     setattr(monster, k, v)
@@ -246,6 +353,10 @@ class RemoteGameManagerService(IGameManagerService):
                 "action": "ATTACK",
                 "monster": action.monster,
             })
+        elif isinstance(action, RangerAction):
+            self.bridge.send({"action": "SKILL", "energy_dice_index": action.energy_dice_index})
+        elif isinstance(action, ISkillAction):
+            self.bridge.send({"action": "SKILL"})
         elif isinstance(action, RewardHpAction):
             self.bridge.send({"action": "REWARD_HP"})
         elif isinstance(action, RewardStatAction):
@@ -287,7 +398,15 @@ class RemoteGameManagerService(IGameManagerService):
     def has_ended(self) -> bool:
         return self._ended
 
+    def restart(self) -> None:
+        """Ask the server to start the game again (player 1): it sends the new game to both players."""
+        self.bridge.send({"action": "RESTART"})
+
     def leave(self) -> None:
-        """Close the connection: the game server ends the game for the other player."""
+        """
+        Leave the game: LEAVE tells the server it is on purpose, so it sends the other player to
+        the menu at once instead of waiting for a reconnection. Then the connection is closed.
+        """
         self._left = True
+        self.bridge.send({"action": "LEAVE"})
         self.bridge.close()

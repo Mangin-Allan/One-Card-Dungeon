@@ -140,7 +140,9 @@ class HomeViewModel:
 
     def join_loaded_game(self) -> bool:
         """
-        The guest joins the game the leader has loaded (the guest stays in the main menu meanwhile).
+        Join the game the game server sends the player to, from the main menu: the game the leader
+        has loaded (the guest stays in the main menu meanwhile), or the game the player was in
+        before a crash, which waits for them for a while.
 
         Returns:
             bool: True if the game is opened.

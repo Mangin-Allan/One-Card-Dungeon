@@ -20,6 +20,7 @@ class EndLvlViewModel:
     Logic and presentation state for the level-cleared reward popup. Independent from Pygame.
 
     The player chooses one reward: heal, or +1 on one of the four base stats.
+    A dead player (multiplayer) can only heal: the heal brings it back for the next floor.
 
     Attributes:
         current_hp (int): The hp of the player now.
@@ -34,6 +35,8 @@ class EndLvlViewModel:
             The text of the heal button, with the hp.
         can_heal (property) -> bool:
             Whether the player has lost hp.
+        can_choose_stat (property) -> bool:
+            Whether a stat can be chosen: not by a dead player.
         stat_options (property) -> tuple[StatRewardOption, ...]:
             The four stat rewards.
         choose_heal(self) -> None:
@@ -72,6 +75,8 @@ class EndLvlViewModel:
 
     @property
     def subtitle(self) -> str:
+        if not self.can_choose_stat:
+            return "You died: heal to come back on the next floor"
         return "Choose a reward before the next floor"
 
     @property
@@ -83,6 +88,11 @@ class EndLvlViewModel:
     def can_heal(self) -> bool:
         """Whether the heal is useful: the player has lost hp."""
         return self.current_hp < self.max_hp
+
+    @property
+    def can_choose_stat(self) -> bool:
+        """Whether a stat upgrade can be chosen: a dead player has to heal to come back."""
+        return self.current_hp > 0
 
     @property
     def stat_options(self) -> tuple[StatRewardOption, ...]:

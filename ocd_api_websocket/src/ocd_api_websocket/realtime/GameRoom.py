@@ -16,6 +16,7 @@ from ocd_api_websocket.realtime.lobby_manager import (
 from ocd_api_websocket.realtime.StateSerializer import StateSerializer
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.managers.GameManager import GameManager
+from ocd_lib.models.board.Map import Map
 from ocd_lib.state.AbcState import AbcState
 
 DIFFICULTY_FILE_MAP: dict[DifficultyMode, str] = {
@@ -48,6 +49,11 @@ class GameRoom:
         rewarded_players (set[int]): Indices of players who have claimed end-of-level rewards[cite: 25].
         turn_state (AbcState | None): The state (`StateMonster` or `StateRollDice`) whose game was
             last sent to player 1 for its autosave (`TURN_STARTED`), `None` before the first one.
+        end_tasks (dict[int, asyncio.Task[None]]): For each player whose connection was cut, the
+            task that ends the game if the player doesn't come back in time.
+        turn_map (Map | None): The map of `turn_state`: a Roll Dice on another map is a new level.
+        round (int): How many times the game was started again (`restart`): the clients create
+            their map again when it changes, even on the same level.
     """
 
     def __init__(self, room_id: str, party: Party) -> None:
@@ -68,11 +74,9 @@ class GameRoom:
         self.player_pseudos = list(party.members)
         self.player_classes: list[str] = []
         self.serializer = StateSerializer()
-
-        if party.launch_mode == LaunchMode.LOAD:
-            self._init_from_save(party)
-        else:
-            self._init_new_game(party)
+        self._party = party
+        self.round = 0
+        self._init_game()
 
         # Réseau & Concurrence : player_index (0 ou 1) -> sid Socket.IO actif
         self.sids: dict[int, str] = {}
@@ -84,9 +88,33 @@ class GameRoom:
         self.assigned_players: set[int] = set()
         self.rewarded_players: set[int] = set()
         self.turn_state: AbcState | None = None
+        self.turn_map: Map | None = None
+        self.end_tasks: dict[int, asyncio.Task[None]] = {}
 
     def set_emitter(self, emit_fn: EmitFn) -> None:
         self._emit = emit_fn
+
+    def _init_game(self) -> None:
+        """Create the game of the party: a new game, or the saved one."""
+        if self._party.launch_mode == LaunchMode.LOAD:
+            self._init_from_save(self._party)
+        else:
+            self._init_new_game(self._party)
+
+    def restart(self) -> None:
+        """
+        Start the game again, after a victory or a defeat: a new game with the same classes and
+        difficulty, or the same save again for a loaded game. The turn trackers start again too.
+        """
+        self._init_game()
+        self.serializer = StateSerializer()
+        self.round += 1
+        self.active_player_index = 0
+        self.rolled_players.clear()
+        self.assigned_players.clear()
+        self.rewarded_players.clear()
+        self.turn_state = None
+        self.turn_map = None
 
     def _init_new_game(self, party: Party) -> None:
         """

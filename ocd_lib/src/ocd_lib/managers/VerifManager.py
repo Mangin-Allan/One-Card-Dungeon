@@ -167,10 +167,11 @@ class VerifManager(BaseModel):
             )
 
         # --- 3. Validation : coût <= points de mouvement, case marchable et libre ---
-        # un monstre mort reste sur la carte jusqu'à la fin du tour, mais ne bloque plus
+        # un monstre mort reste sur la carte jusqu'à la fin du tour, un joueur mort jusqu'au
+        # niveau suivant (spectateur) : ils ne bloquent plus
         occupied = any(
             other.posx == new_x and other.posy == new_y and other.hp > 0 for other in map.monsters
-        ) or any(other.posx == new_x and other.posy == new_y for other in map.players)
+        ) or any(other.posx == new_x and other.posy == new_y and other.hp > 0 for other in map.players)
 
         return (
             distance <= available_move and tiles[new_y][new_x].walkable and not occupied
@@ -193,7 +194,7 @@ class VerifManager(BaseModel):
         """
         # un monstre mort reste sur la carte jusqu'à la fin du tour, mais ne bloque plus
         occupied = {(monster.posx, monster.posy) for monster in map.monsters if monster.hp > 0} | {
-            (other.posx, other.posy) for other in map.players if other is not player
+            (other.posx, other.posy) for other in map.players if other is not player and other.hp > 0
         }
         costs = VerifManager._get_shortest_paths(player.posx, player.posy, map, occupied)
         return {tile: cost for tile, cost in costs.items() if 0 < cost <= player.move_total}

@@ -1,6 +1,8 @@
 """Socket.IO server handling lobby presence, party setup, and real-time gameplay."""
 
+import asyncio
 import json
+import logging
 import os
 from collections.abc import Callable
 from ctypes import ArgumentError
@@ -15,9 +17,11 @@ from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
+from ocd_lib.state.StateWin import StateWin
 from socketio.async_server import AsyncServer
 
 
@@ -69,7 +73,74 @@ def _next_alive_player_index(players: list[AbcPlayer], start_index: int) -> int 
     return None
 
 
+# What a dead player (a spectator until the next level) can still do: save, choose its reward,
+# and start the game again once it is over.
+_DEAD_PLAYER_ACTIONS = ("SAVE_GAME", "REWARD_HP", "REWARD_STAT", "RESTART")
+
+
+def _start_next_level_once_rewarded(room: GameRoom, num_players: int) -> None:
+    """In StateEndLvl, start the next level once every player has chosen its reward."""
+    gm = room.game_manager
+    if not isinstance(gm.state, StateEndLvl) or not set(range(num_players)).issubset(room.rewarded_players):
+        return
+    room.active_player_index = 0
+    room.rolled_players.clear()
+    room.assigned_players.clear()
+    room.rewarded_players.clear()
+    gm.next()
+
+
 _JWT_ALGORITHM = "HS256"
+
+# Shown in the logs of the server: uvicorn prints this logger at the INFO level.
+logger = logging.getLogger("uvicorn.error")
+
+# How long a game waits for a player whose connection was cut (network, proxy) to come back,
+# before it ends for the other player. A player who leaves on purpose sends LEAVE: no wait.
+RECONNECT_GRACE_SECONDS = 30.0
+
+
+async def _end_game(room_manager: RoomManager, room: GameRoom, pseudo: str, why: str) -> None:
+    """End a game for everyone: the room is removed and the players still connected go to the menu."""
+    if room_manager.get_room(room.room_id) is not room:
+        return  # already ended
+    room_manager.remove_room(room.room_id)
+    for task in room.end_tasks.values():
+        task.cancel()
+    room.end_tasks.clear()
+    logger.info("game %s ended: %s %s", room.room_id, pseudo, why)
+    await room.broadcast({"type": "GAME_ENDED", "pseudo": pseudo})
+
+
+async def _end_if_not_back(room_manager: RoomManager, room: GameRoom, player_index: int) -> None:
+    """End the game if the player whose connection was cut has not come back in time."""
+    await asyncio.sleep(RECONNECT_GRACE_SECONDS)
+    room.end_tasks.pop(player_index, None)
+    if player_index in room.sids:
+        return  # came back
+    await _end_game(room_manager, room, room.player_pseudos[player_index], "did not come back")
+
+
+def _game_ready(room: GameRoom, player_index: int, save_data: dict[str, Any] | None) -> dict[str, Any]:
+    """
+    The GAME_READY message of a player: the game to join, and its board when it is not a new one.
+
+    Args:
+        room (GameRoom): The game.
+        player_index (int): The index of the player in the game.
+        save_data (dict[str, Any] | None): The board of the game, None for a new game.
+
+    Returns:
+        dict[str, Any]: The message.
+    """
+    return {
+        "type": "GAME_READY",
+        "mode": "SOLO" if len(room.player_pseudos) == 1 else "COOP",
+        "room_id": room.room_id,
+        "player_index": player_index,
+        "ws_url": f"/ws/game/{room.room_id}/{player_index}",
+        "save_data": save_data,
+    }
 
 
 def _verify_jwt_token(token: str) -> str | None:
@@ -95,15 +166,25 @@ async def _send_turn_save(room: GameRoom) -> None:
 
     Player 1 keeps it as the crash copy of the game (autosave), left if a player crashes. It is
     sent once the monsters have played (`StateMonster`, the game waits for Roll Dice) and before
-    the dice are rolled (`StateRollDice`, for a game which starts or is loaded): a saved game
-    starts again before the dice. Nothing is sent once every player is dead.
+    the dice are rolled (`StateRollDice`) for a game which starts, is loaded or enters a new
+    level: a saved game starts again before the dice. The Roll Dice that follows the monsters on
+    the same map is the same turn, already sent: sending it again was a second write to the API
+    at each turn. Nothing is sent once every player is dead.
     """
     gm = room.game_manager
     if not isinstance(gm.state, (StateMonster, StateRollDice)) or gm.state is room.turn_state:
         return
     if not any(player.hp > 0 for player in gm.board.players):
         return
+    same_turn = (
+        isinstance(gm.state, StateRollDice)
+        and isinstance(room.turn_state, StateMonster)
+        and gm.board.current_map is room.turn_map
+    )
     room.turn_state = gm.state
+    room.turn_map = gm.board.current_map
+    if same_turn:
+        return
     await room.send_to_player(0, {"type": "TURN_STARTED", "save_data": json.loads(gm.serialise())})
 
 
@@ -137,10 +218,19 @@ def register_sio_handlers(app_state: Any) -> None:
             pseudo = str(pseudo_raw)
             party = await lobby_manager.connect(pseudo, sid)
             await sio.save_session(sid, {"channel": "lobby", "pseudo": pseudo, "user_id": subject})
-            await emit_to_sid(sid, {
-                "type": "PARTY_UPDATED",
-                "party": party.to_dict(),
-            })
+            playing = room_manager.find_room_of(pseudo)
+            if playing is None:
+                await emit_to_sid(sid, {
+                    "type": "PARTY_UPDATED",
+                    "party": party.to_dict(),
+                })
+                return True
+            # Back after a crash, while the game still waits: the party is made again and the
+            # player is sent back into the game, from where it is.
+            room, player_index = playing
+            await lobby_manager.restore_party(room.player_pseudos, room.player_classes)
+            logger.info("game %s: %s (player %d) sent back into the game", room.room_id, pseudo, player_index + 1)
+            await emit_to_sid(sid, _game_ready(room, player_index, json.loads(room.game_manager.serialise())))
             return True
 
         if channel == "game":
@@ -159,7 +249,15 @@ def register_sio_handlers(app_state: Any) -> None:
                 return False
 
             room.set_emitter(emit_to_sid)
+            returning = room.end_tasks.pop(player_index, None)
+            if returning is not None:
+                returning.cancel()  # back in time: the game goes on
             room.sids[player_index] = sid
+            logger.info(
+                "game %s: %s (player %d) %s",
+                room_id, room.player_pseudos[player_index], player_index + 1,
+                "reconnected" if returning is not None else "connected",
+            )
             await sio.save_session(sid, {
                 "channel": "game",
                 "room_id": room_id,
@@ -182,7 +280,7 @@ def register_sio_handlers(app_state: Any) -> None:
 
         return False
 
-    async def disconnect(sid: str) -> None:
+    async def disconnect(sid: str, reason: Any = None) -> None:
         session = await sio.get_session(sid)
         if not session:
             await lobby_manager.disconnect_by_sid(sid)
@@ -195,10 +293,17 @@ def register_sio_handlers(app_state: Any) -> None:
             player_index = int(session["player_index"])
             room = room_manager.get_room(room_id)
             if room and room.sids.get(player_index) == sid:
-                # Un joueur qui quitte termine la partie pour tout le monde : l'autre est renvoyé au menu.
+                # Connection cut (network, proxy): the game waits for the player to come back. A
+                # player who leaves on purpose has sent LEAVE first: the game is already ended.
                 room.sids.pop(player_index, None)
-                room_manager.remove_room(room_id)
-                await room.broadcast({"type": "GAME_ENDED", "pseudo": room.player_pseudos[player_index]})
+                logger.info(
+                    "game %s: %s (player %d) disconnected (%s), waiting %.0fs for them",
+                    room_id, room.player_pseudos[player_index], player_index + 1, reason,
+                    RECONNECT_GRACE_SECONDS,
+                )
+                room.end_tasks[player_index] = asyncio.create_task(
+                    _end_if_not_back(room_manager, room, player_index)
+                )
 
     async def on_client_message(sid: str, data: dict[str, Any]) -> None:
         session = await sio.get_session(sid)
@@ -329,9 +434,19 @@ async def _handle_game_message(
         return
 
     action_type = data.get("action")
-    num_players = len(gm.board.current_map.players)
+    if action_type == "LEAVE":  # left on purpose: the other player goes to the menu at once
+        await _end_game(room_manager, room, room.player_pseudos[player_index], "left the game")
+        return
+
+    players = gm.board.current_map.players
+    num_players = len(players)
+    if not 0 <= player_index < num_players:
+        return
 
     async with room.lock:
+        # A dead player watches the other one until the next level, where the heal brings it back.
+        if players[player_index].hp <= 0 and action_type not in _DEAD_PLAYER_ACTIONS:
+            return
         try:
             # 1. Sauvegarde : seul le joueur 1 (le chef, qui a lancé la partie) sauvegarde,
             # au même format qu'en solo ; l'API connaît déjà les joueurs de la sauvegarde.
@@ -346,6 +461,27 @@ async def _handle_game_message(
                     "type": "GAME_SAVED",
                     "save_data": json.loads(gm.serialise()),
                 })
+                return
+
+            # Fin de partie : seul le joueur 1 choisit de rejouer (ou de quitter, en se déconnectant)
+            if action_type == "RESTART":
+                if player_index != 0:
+                    await emit_to_sid(sid, {
+                        "type": "ERROR",
+                        "message": "Seul le joueur 1 peut relancer la partie.",
+                    })
+                    return
+                if not isinstance(gm.state, (StateGameOver, StateWin)):
+                    return
+                room.restart()
+                gm = room.game_manager
+                await room.broadcast({
+                    "type": "FULL_STATE",
+                    "room_id": room.room_id,
+                    "player_pseudos": room.player_pseudos,
+                    "state": room.serializer.build_full_snapshot(gm, room),
+                })
+                await _send_turn_save(room)
                 return
 
             # 2. Phase de dés
@@ -371,6 +507,11 @@ async def _handle_game_message(
                     room.active_player_index = first_alive if first_alive is not None else 0
                     gm.next()
 
+            elif action_type == "SKILL":
+                if player_index in room.assigned_players:
+                    return
+                gm.execute(ActionFactory.build_skill(player_index, players[player_index], data))
+
             # 3. Fin de phase / tour
             elif action_type == "NEXT_PHASE":
                 if isinstance(gm.state, (StateRollDice, StateAssignDice)):
@@ -384,9 +525,12 @@ async def _handle_game_message(
                         })
                         return
 
+                    # The last monster killed: the other players have nothing left to do, the level
+                    # ends with this turn (StatePlayer.next goes to StateEndLvl or StateWin).
+                    monsters_left = any(m.hp > 0 for m in gm.board.current_map.monsters)
                     next_alive = _next_alive_player_index(
                         gm.board.current_map.players, room.active_player_index + 1
-                    )
+                    ) if monsters_left else None
                     if next_alive is not None:
                         room.active_player_index = next_alive
                     else:
@@ -395,23 +539,24 @@ async def _handle_game_message(
                         room.assigned_players.clear()
                         gm.next()
                 elif isinstance(gm.state, StateEndLvl):
-                    all_indices = set(range(num_players))
-                    if all_indices.issubset(room.rewarded_players):
-                        room.active_player_index = 0
-                        room.rolled_players.clear()
-                        room.assigned_players.clear()
-                        room.rewarded_players.clear()
-                        gm.next()
+                    _start_next_level_once_rewarded(room, num_players)
                 else:
                     gm.next()
 
-            # 4. Récompenses de fin de niveau
+            # 4. Récompenses de fin de niveau : le niveau suivant commence quand tous ont choisi
             elif action_type in ("REWARD_HP", "REWARD_STAT"):
                 if player_index in room.rewarded_players:
+                    return
+                if action_type == "REWARD_STAT" and players[player_index].hp <= 0:
+                    await room.send_to_player(player_index, {
+                        "type": "ERROR",
+                        "message": "Un joueur mort revient au niveau suivant avec le soin.",
+                    })
                     return
                 action = ActionFactory.build_action(player_index, data)
                 gm.execute(action)
                 room.rewarded_players.add(player_index)
+                _start_next_level_once_rewarded(room, num_players)
 
             # 5. Actions sur le plateau
             else:
@@ -425,14 +570,26 @@ async def _handle_game_message(
                 action = ActionFactory.build_action(player_index, data)
                 gm.execute(action)
 
+            # Les monstres ont tué tout le monde : deux spectateurs ne peuvent plus jouer, la partie
+            # est perdue sans attendre une action (StateMonster.next -> StateGameOver).
+            if isinstance(gm.state, StateMonster) and not any(p.hp > 0 for p in gm.board.players):
+                gm.next()
+
             # 6. Diffusion du delta aux joueurs
             delta_payload = room.serializer.compute_delta(gm, room)
             await room.broadcast(delta_payload)
             await _send_turn_save(room)
 
-        except (IActionError, ArgumentError, RuntimeError) as e:
+        except (IActionError, ArgumentError, RuntimeError, ValueError) as e:
             await room.send_to_player(player_index, {
                 "type": "ERROR",
                 "error_code": type(e).__name__,
                 "message": str(e),
+            })
+        except Exception as e:  # a bug: written in the logs instead of being lost, the game goes on
+            logger.exception("game %s: action %s of player %d failed", room_id, data, player_index + 1)
+            await room.send_to_player(player_index, {
+                "type": "ERROR",
+                "error_code": type(e).__name__,
+                "message": "Erreur du serveur.",
             })

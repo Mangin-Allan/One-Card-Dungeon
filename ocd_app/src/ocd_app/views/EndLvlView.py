@@ -104,14 +104,14 @@ class EndLevelView(AbcView):
                 btn_width,
                 btn_height,
             )
-            self.buttons.append(
-                Button(
-                    rect,
-                    self.theme,
-                    option.label,
-                    lambda idx=option.index: self._handle_stat(idx),
-                )
+            stat_button = Button(
+                rect,
+                self.theme,
+                option.label,
+                lambda idx=option.index: self._handle_stat(idx),
             )
+            stat_button.enabled = self.view_model.can_choose_stat  # a dead player only heals
+            self.buttons.append(stat_button)
 
         title_font = self.theme.get_font(28)
         subtitle_font = self.theme.get_font(16)

@@ -462,7 +462,12 @@ class GameView(AbcView):
             button.enabled = self.view_model.can_use_skill and self._dice_animation is None
             button.update_hover(self._mouse_pos)
 
-        if self.view_model.is_state_active(StatePlayer) and not self.view_model.is_my_action_turn():
+        if (
+            self.view_model.is_state_active(StatePlayer)
+            and not self.view_model.is_my_action_turn()
+            and not self.view_model.is_spectating
+            and not self.view_model.game_manager.is_reconnecting
+        ):
             self._waiting_button.label = f"{partner_name} TURN"
             self._waiting_button.enabled = True
 
@@ -471,8 +476,11 @@ class GameView(AbcView):
         return self.view_model.new_dice_assignment()
 
     def _on_skill(self) -> None:
-        """Roll the dice again with the skill: the dice go back to the tray and roll."""
-        if self.view_model.use_skill():
+        """
+        Roll the dice again with the skill: the dice go back to the tray and roll.
+        In multiplayer, the new dice come from the server: they roll when they are received.
+        """
+        if self.view_model.use_skill() and not self.view_model.game_manager.is_multiplayer:
             self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
             self._dice_assignment = self._new_dice_assignment()
             self._dragged_die = None
@@ -807,6 +815,9 @@ class GameView(AbcView):
             return
         changed, level_changed = self.view_model.sync_network_state()
         if not changed:
+            # The connection was cut or is back: only the buttons change (RECONNECTING).
+            self._sync_action_buttons()
+            self.refresh()
             return
 
         if level_changed:
@@ -836,7 +847,7 @@ class GameView(AbcView):
         if self.view_model.is_won:
             self.draw()
             self.view_model.open_victory()
-        elif self.view_model.is_end_level:
+        elif self.view_model.should_open_end_level:
             self.draw()
             self.view_model.open_end_level(
                 return_view=lambda s, m: GameView(s, m, self.view_model.game_manager)

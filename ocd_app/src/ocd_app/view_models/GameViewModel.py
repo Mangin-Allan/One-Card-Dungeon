@@ -2,14 +2,12 @@
 
 from ctypes import ArgumentError
 from dataclasses import dataclass
-from typing import Any, cast
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.shared.IGameManagerService import IGameManagerService
-from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.shared.ISaveService import ISaveService
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
@@ -69,6 +67,10 @@ class GameViewModel:
             The tiles of the monsters the player can attack (empty while the zones are hidden).
         is_game_over, is_end_level, is_won (property) -> bool:
             Whether the game or the level is over.
+        is_spectating (property) -> bool:
+            Whether the player is dead in multiplayer: it watches the other one until the next level.
+        should_open_end_level (property) -> bool:
+            Whether the rewards popup is to be opened: the level is over and no reward is chosen yet.
         open_victory(self) -> None:
             Open the victory popup.
         player_hp, player_base_stats (property):
@@ -188,10 +190,23 @@ class GameViewModel:
 
     @property
     def is_game_over(self) -> bool:
-        """Return whether the game has reached StateGameOver or player died."""
-        return self.is_state_active(StateGameOver) or (
-            self.is_state_active(StateMonster) and self.player.hp <= 0
+        """
+        Return whether the game is lost: StateGameOver, or the solo player died.
+        In multiplayer, a dead player watches the other one (is_spectating): the game is lost
+        once every player is dead (StateGameOver).
+        """
+        if self.is_state_active(StateGameOver):
+            return True
+        return (
+            not self.game_manager.is_multiplayer
+            and self.is_state_active(StateMonster)
+            and self.player.hp <= 0
         )
+
+    @property
+    def is_spectating(self) -> bool:
+        """Whether the player is dead in multiplayer: it watches until the heal of the next level."""
+        return self.game_manager.is_multiplayer and self.player.hp <= 0
 
     @property
     def move_zone(self) -> frozenset[tuple[int, int]]:
@@ -224,6 +239,14 @@ class GameViewModel:
         return self.is_state_active(StateEndLvl)
 
     @property
+    def should_open_end_level(self) -> bool:
+        """
+        Whether the rewards popup is to be opened: the level is over and the player has not chosen
+        its reward yet. In multiplayer, the player who has chosen waits for the other one.
+        """
+        return self.is_end_level and self.player_index not in self.game_manager.rewarded_players
+
+    @property
     def is_won(self) -> bool:
         """Return whether the last level is cleared (StateWin)."""
         return self.is_state_active(StateWin)
@@ -236,7 +259,10 @@ class GameViewModel:
 
         self._discard_crash_copy()
         level = self.level
-        self.navigation_manager.goto(lambda screen, manager: EndGameView(screen, manager, won=True, level=level))
+        game_manager = self.game_manager
+        self.navigation_manager.goto(
+            lambda screen, manager: EndGameView(screen, manager, won=True, level=level, game_manager=game_manager)
+        )
 
     def _discard_crash_copy(self) -> None:
         """The game is over: there is nothing left to go on with in its crash copy."""
@@ -251,9 +277,10 @@ class GameViewModel:
 
         self._discard_crash_copy()
         level = self.level
+        game_manager = self.game_manager
         self.navigation_manager.goto(
             lambda screen, manager: EndGameView(
-                screen, manager, won=False, level=level
+                screen, manager, won=False, level=level, game_manager=game_manager
             )
         )
 
@@ -347,25 +374,26 @@ class GameViewModel:
 
     @property
     def partner_name(self) -> str:
-        """Pseudo ou nom de classe du partenaire."""
+        """
+        Pseudo of the partner, or the name of their class.
+
+        The pseudos come from the game server, in player order: the party of the lobby can't be
+        used, as it is made again (solo) when the lobby connection is cut during the game.
+        """
         p = self.partner
         if p is None:
             return ""
-        party: dict[str, Any] = getattr(IPartyService.instance(), "party", None) or {}
-        raw_members: Any = party.get("members")
-        members: list[str] = (
-            [str(m) for m in cast(list[Any], raw_members)]
-            if isinstance(raw_members, list)
-            else []
-        )
+        pseudos = self.game_manager.player_pseudos
         partner_idx = 1 - self.player_index
-        if 0 <= partner_idx < len(members):
-            return members[partner_idx]
+        if 0 <= partner_idx < len(pseudos):
+            return pseudos[partner_idx]
         return str(getattr(p, "name", type(p).__name__))
 
     @property
     def can_roll_dice(self) -> bool:
         """Whether the player can currently roll the dice."""
+        if self.is_spectating or self.game_manager.is_reconnecting:
+            return False
         phase = self.my_dice_phase
         if phase is not None:
             return phase == "ROLL"
@@ -382,12 +410,18 @@ class GameViewModel:
     @property
     def can_end_turn(self) -> bool:
         """Whether the player can currently end their turn."""
-        return self.is_state_active(StatePlayer) and self.is_my_action_turn()
+        return self.is_state_active(StatePlayer) and self.is_my_action_turn() and not self.game_manager.is_reconnecting
 
     @property
     def waiting_button_state(self) -> tuple[bool, str]:
         """Return (is_visible, label) for the multiplayer waiting indicator."""
         partner_name = self.partner_name.upper()
+        if self.game_manager.is_reconnecting:  # the connection is cut: nothing can be sent
+            return True, "RECONNECTING"
+        if self.is_spectating and not self.is_end_level:
+            return True, "SPECTATING"
+        if self.is_end_level and not self.should_open_end_level:
+            return True, f"WAITING {partner_name}"
         phase = self.my_dice_phase
 
         if phase is not None:
@@ -440,7 +474,7 @@ class GameViewModel:
             ("move", p.move_total, "move"),
             ("attack", p.attack_total, "attack"),
             ("defense", p.defense_total, "defense"),
-            ("range", p.range, "range"),
+            ("range", p.range_total, "range"),
         )
 
     @property
@@ -452,7 +486,14 @@ class GameViewModel:
     def heal_player(self) -> None:
         """Execute the heal reward action in StateEndLvl and advance state."""
         self.game_manager.execute(RewardHpAction(self.player_index))
+        self._reward_chosen()
         self.game_manager.next()
+
+    def _reward_chosen(self) -> None:
+        """In multiplayer, the reward is chosen until the server says so: the popup is not opened again."""
+        rewarded = self.game_manager.rewarded_players
+        if self.game_manager.is_multiplayer and self.player_index not in rewarded:
+            rewarded.append(self.player_index)
 
     def upgrade_player_stat(self, stats: tuple[int, int, int, int]) -> None:
         """
@@ -465,6 +506,7 @@ class GameViewModel:
         self.game_manager.execute(
             RewardStatAction(self.player_index, range=range_, attack=attack, defense=defense, move=move)
         )
+        self._reward_chosen()
         self.game_manager.next()
 
     def is_state_active(self, state_type: type[AbcState]) -> bool:
@@ -537,10 +579,20 @@ class GameViewModel:
         return self.game_manager.auto_save.save()
 
     def roll_dice(self) -> bool:
-        """Roll player dice if currently in StateMonster (advancing to StateRollDice) or StateRollDice."""
+        """
+        Roll player dice if currently in StateMonster (advancing to StateRollDice) or StateRollDice.
+        In multiplayer, the new turn comes from the server later: the roll is sent right after it,
+        the server plays both in their order (one click).
+        """
+        if self.is_spectating:
+            return False
         if self.is_state_active(StateMonster):
             self.game_manager.next()
             self.autosave()  # already written after the monsters, unless the game was loaded meanwhile
+            if self.game_manager.is_multiplayer:
+                self.game_manager.execute(RollDiceAction(self.player_index))
+                self.audio.play(SoundEffect.DICE)
+                return False
         if not self.is_state_active(StateRollDice):
             return False
         previous_state = self.game_manager.state()

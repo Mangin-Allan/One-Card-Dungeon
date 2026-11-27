@@ -119,6 +119,16 @@ class IGameManagerService(ABC):
         """Indices of players who have assigned their dice this turn."""
         return []
 
+    @property
+    def rewarded_players(self) -> list[int]:
+        """Indices of players who have chosen their reward of the end of level."""
+        return []
+
+    @property
+    def player_pseudos(self) -> list[str]:
+        """The pseudos of the players, in player order, as the game server knows them (multiplayer)."""
+        return []
+
     def consume_dirty(self) -> bool:
         """Return True once if remote state changed since last check."""
         return False
@@ -128,10 +138,19 @@ class IGameManagerService(ABC):
         return
 
     @property
+    def is_reconnecting(self) -> bool:
+        """Whether the connection to the game server is cut and coming back (multiplayer)."""
+        return False
+
+    @property
     def has_ended(self) -> bool:
         """True once the other player has left the game (multiplayer): the game can't go on."""
         return False
 
     def leave(self) -> None:
         """Leave the game; in multiplayer, the other player is sent back to the menu."""
+        return
+
+    def restart(self) -> None:
+        """Start the same game again once it is over (multiplayer, player 1: for both players)."""
         return
