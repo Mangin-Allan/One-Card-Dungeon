@@ -22,8 +22,12 @@ class VerifManager(BaseModel):
             Check if the second entity is in range and in line of sight of the first one.
         is_valid_movement(entity: AbcEntity, new_x: int, new_y: int, map: Map) -> bool:
             Check if an entity can move to the given tile.
-        reachable_tiles(player: AbcPlayer, map: Map) -> dict[tuple[int, int], int]:
-            The tiles the player can move to now, with the cost of the cheapest path.
+        reachable_tiles(entity: AbcEntity, map: Map) -> dict[tuple[int, int], int]:
+            The tiles the entity can move to now, with the cost of the cheapest path.
+        occupied_tiles(entity: AbcEntity, map: Map) -> set[tuple[int, int]]:
+            The tiles taken by the other live entities.
+        paths_from(start_x: int, start_y: int, map: Map, blocked) -> dict[tuple[int, int], int]:
+            The cost of the cheapest path from a tile to every tile, without move limit.
         more_close_player(entity: AbcEntity, map: Map) -> int:
             Find the index of the player closest to the entity.
         more_close_attackable_player(entity: AbcEntity, map: Map) -> int:
@@ -178,26 +182,60 @@ class VerifManager(BaseModel):
         )
 
     @staticmethod
-    def reachable_tiles(player: AbcPlayer, map: Map) -> dict[tuple[int, int], int]:
+    def reachable_tiles(entity: AbcEntity, map: Map) -> dict[tuple[int, int], int]:
         """
-        Find the tiles the player can move to now, with the cost of the cheapest path to each one.
+        Find the tiles the entity can move to now, with the cost of the cheapest path to each one.
         The path goes around the walls (a diagonal step may cut the corner of a wall)
-        and can't go through a live monster or another player.
+        and can't go through another live monster or player.
 
         Args:
-            player (AbcPlayer): The player who moves.
-            map (Map): The map on which the player is.
+            entity (AbcEntity): The player or the monster who moves: a player has the move points
+                of this turn (move_total), a monster its move.
+            map (Map): The map on which the entity is.
 
         Returns:
             dict[tuple[int, int], int]: The cost of each (x, y) tile reachable with the move points
-                of the player, without the tile where the player stands.
+                of the entity, without the tile where it stands.
         """
-        # un monstre mort reste sur la carte jusqu'à la fin du tour, mais ne bloque plus
-        occupied = {(monster.posx, monster.posy) for monster in map.monsters if monster.hp > 0} | {
-            (other.posx, other.posy) for other in map.players if other is not player and other.hp > 0
-        }
-        costs = VerifManager._get_shortest_paths(player.posx, player.posy, map, occupied)
-        return {tile: cost for tile, cost in costs.items() if 0 < cost <= player.move_total}
+        move_points = entity.move_total if isinstance(entity, AbcPlayer) else entity.move
+        costs = VerifManager.paths_from(entity.posx, entity.posy, map, VerifManager.occupied_tiles(entity, map))
+        return {tile: cost for tile, cost in costs.items() if 0 < cost <= move_points}
+
+    @staticmethod
+    def occupied_tiles(entity: AbcEntity, map: Map) -> set[tuple[int, int]]:
+        """
+        Find the tiles the entity can't cross nor stop on: the ones of the other live entities.
+        A dead monster stays on the map until the end of the turn, but doesn't take its tile.
+
+        Args:
+            entity (AbcEntity): The entity that moves (its own tile is free for it).
+            map (Map): The map on which the entities are.
+
+        Returns:
+            set[tuple[int, int]]: The (x, y) tiles taken by another live monster or player.
+        """
+        return {
+            (monster.posx, monster.posy) for monster in map.monsters if monster is not entity and monster.hp > 0
+        } | {(other.posx, other.posy) for other in map.players if other is not entity and other.hp > 0}
+
+    @staticmethod
+    def paths_from(
+        start_x: int, start_y: int, map: Map, blocked: set[tuple[int, int]] | None = None
+    ) -> dict[tuple[int, int], int]:
+        """
+        Find the cost of the cheapest path from a tile to every tile it can reach, without move limit.
+
+        Args:
+            start_x (int): The x position of the start.
+            start_y (int): The y position of the start.
+            map (Map): The map on which to compute the paths.
+            blocked (set[tuple[int, int]] | None): Tiles that can't be crossed nor reached
+                (the ones taken by other entities, see occupied_tiles), None for none.
+
+        Returns:
+            dict[tuple[int, int], int]: The minimal cost to reach each (x, y) tile, the start included (0).
+        """
+        return VerifManager._get_shortest_paths(start_x, start_y, map, blocked)
 
     @staticmethod
     def _get_shortest_paths(
