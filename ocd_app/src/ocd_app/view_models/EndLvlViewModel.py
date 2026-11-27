@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ocd_lib.actions.RewardStatAction import RewardStatAction
+
 
 @dataclass(frozen=True)
 class StatRewardOption:
@@ -13,6 +15,7 @@ class StatRewardOption:
     label: str
     icon_name: str
     delta: tuple[int, int, int, int]
+    available: bool = True  # False when the stat is already at its maximum
 
 
 class EndLvlViewModel:
@@ -105,13 +108,15 @@ class EndLvlViewModel:
                 1 if index == 2 else 0,
                 1 if index == 3 else 0,
             )
+            available = value < RewardStatAction.MAX_BASE_STAT
             options.append(
                 StatRewardOption(
                     index=index,
                     key=stat_key,
-                    label=f"{stat_key.capitalize()} : {value} (+1)",
+                    label=f"{stat_key.capitalize()} : {value} {'(+1)' if available else '(max)'}",
                     icon_name=icon_name,
                     delta=delta,
+                    available=available,
                 )
             )
         return tuple(options)
