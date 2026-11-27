@@ -3,14 +3,15 @@
 import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_lib.models.entities.AbcEntity import AbcEntity
-from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from pygame.surface import Surface
+
+Color = tuple[int, int, int]
 
 
 class EntitySurface(Surface):
     """
-    A surface that shows an entity of the game as a die: the pips are its hp,
-    green for a player and red for a monster. It redraws itself when the entity changes.
+    A surface that shows an entity of the game as a die: the pips are its hp, the die is tinted
+    by its side (see MapSurface). It redraws itself when the entity changes.
 
     Attributes:
         liste (list[pygame.Rect]): Where the surface adds its rect each time it is redrawn.
@@ -20,17 +21,21 @@ class EntitySurface(Surface):
             The entity shown.
         redraw(self) -> None:
             Draw the entity again from its current state.
+        die_image(entity: AbcEntity, color: Color) -> Surface:
+            The die of an entity, also drawn alone (the panel of the other player).
     """
 
-    def __init__(self, entity: AbcEntity, liste: list[pygame.Rect]) -> None:
+    def __init__(self, entity: AbcEntity, liste: list[pygame.Rect], color: Color) -> None:
         """
         Create the surface of an entity and listen to its changes.
 
         Args:
             entity (AbcEntity): The entity shown.
             liste (list[pygame.Rect]): Where the rect of the surface is added after each redraw.
+            color (Color): The tint of the die (added to the black die).
         """
-        image = self._get_image(entity)
+        self._color = color
+        image = self.die_image(entity, color)
 
         super().__init__(image.get_size(), image.get_flags())
         self._entity = entity
@@ -45,17 +50,18 @@ class EntitySurface(Surface):
 
     def redraw(self) -> None:
         """Redraw the surface using the current state of its entity."""
-        image = self._get_image(self._entity)
+        image = self.die_image(self._entity, self._color)
         self._draw(image)
         self.liste.append(self.get_rect())
 
     @staticmethod
-    def _get_image(entity: AbcEntity) -> Surface:
+    def die_image(entity: AbcEntity, color: Color) -> Surface:
         """
         Build the die of an entity: the black die tinted by its side, with the pips of its hp.
 
         Args:
             entity (AbcEntity): The entity shown.
+            color (Color): The tint of the die.
 
         Returns:
             Surface: The image of the die, transparent when the entity is dead.
@@ -75,7 +81,6 @@ class EntitySurface(Surface):
         if pips is None:
             raise ValueError("An entity's health points must be between 1 and 6.")
 
-        color = (0, 180, 0) if isinstance(entity, AbcPlayer) else (180, 0, 0)
         image = dice.copy()
         image.fill(color, special_flags=pygame.BLEND_RGB_ADD)
         image.blit(pips, (0, 0))

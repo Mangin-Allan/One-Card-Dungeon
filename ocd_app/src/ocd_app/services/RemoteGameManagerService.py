@@ -406,7 +406,10 @@ class RemoteGameManagerService(IGameManagerService):
         """
         Leave the game: LEAVE tells the server it is on purpose, so it sends the other player to
         the menu at once instead of waiting for a reconnection. Then the connection is closed.
+
+        LEAVE is sent waiting for the server to get it: only queued, it was lost by the closing
+        connection, and the server took the exit for a crash (30 s before ending the game).
         """
         self._left = True
-        self.bridge.send({"action": "LEAVE"})
+        self.bridge.send_and_wait({"action": "LEAVE"})
         self.bridge.close()

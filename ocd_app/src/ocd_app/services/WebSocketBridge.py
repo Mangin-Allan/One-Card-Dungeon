@@ -9,6 +9,7 @@ import requests
 from ocd_app.shared.IAuthService import IAuthService
 from socketio.client import Client
 from socketio.exceptions import ConnectionError as SioConnectionError
+from socketio.exceptions import TimeoutError as SioTimeoutError
 
 
 class _SocketIOClientProtocol(Protocol):
@@ -41,6 +42,14 @@ class _SocketIOClientProtocol(Protocol):
         namespace: str | None = None,
         callback: Callable[..., Any] | None = None,
     ) -> None: ...
+
+    def call(
+        self,
+        event: str,
+        data: Any = None,
+        namespace: str | None = None,
+        timeout: float = 60,
+    ) -> Any: ...
 
     def wait(self) -> None: ...
     def disconnect(self) -> None: ...
@@ -190,6 +199,25 @@ class WebSocketBridge:
     def send(self, payload: dict[str, Any]) -> None:
         if self.sio.connected:
             self.sio.emit("client_message", payload)
+
+    def send_and_wait(self, payload: dict[str, Any], timeout: float = 2.0) -> bool:
+        """
+        Send a message and wait until the server got it (its acknowledgement), at most `timeout`.
+
+        `send` only queues the message, sent later by the thread of Socket.IO: a connection
+        closed right after loses it. A last message (LEAVE) goes this way.
+
+        Returns:
+            bool: True if the server got it, False if not connected or no answer in time.
+        """
+        if not self.sio.connected:
+            return False
+        try:
+            self.sio.call("client_message", payload, timeout=timeout)
+        except SioTimeoutError:
+            logger.warning("%s: no answer of the server to %s", self.base_url, payload)
+            return False
+        return True
 
     def close(self) -> None:
         if self.sio.connected:

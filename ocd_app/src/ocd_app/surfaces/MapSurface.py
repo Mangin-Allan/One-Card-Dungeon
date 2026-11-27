@@ -3,10 +3,15 @@
 from random import Random
 
 import pygame
-from ocd_app.surfaces.EntitySurface import EntitySurface
+from ocd_app.surfaces.EntitySurface import Color, EntitySurface
 from ocd_app.surfaces.TileSurface import TileSurface
 from ocd_lib.models.board.Map import Map
 from pygame.surface import Surface
+
+# The tints of the dice: each player sees themself green and the other player blue.
+MONSTER_COLOR: Color = (180, 0, 0)
+LOCAL_PLAYER_COLOR: Color = (0, 180, 0)
+OTHER_PLAYER_COLOR: Color = (0, 90, 200)
 
 
 class MapSurface(Surface):
@@ -27,7 +32,7 @@ class MapSurface(Surface):
             Redraw only the tiles of the entities that moved or changed.
     """
 
-    def __init__(self, game_map: Map, lvl: int, changed: list[pygame.Rect]) -> None:
+    def __init__(self, game_map: Map, lvl: int, changed: list[pygame.Rect], local_player: int = 0) -> None:
         """
         Create the surfaces of the tiles and the entities, then draw the whole map.
 
@@ -35,6 +40,7 @@ class MapSurface(Surface):
             game_map (Map): The map shown.
             lvl (int): The level of the map, which chooses the tile style.
             changed (list[pygame.Rect]): Given to the entity surfaces, which add their rect when redrawn.
+            local_player (int): The index of the player of this screen, shown green; the other one is blue.
 
         Raises:
             ValueError: If the map has no tile, or the tiles do not have the same size.
@@ -50,8 +56,11 @@ class MapSurface(Surface):
             [TileSurface(tile, lvl, rng) for tile in row] for row in game_map.grid.tiles
         ]
         self.entity_surfaces = [
-            *(EntitySurface(entity, changed) for entity in game_map.monsters),
-            *(EntitySurface(entity, changed) for entity in game_map.players),
+            *(EntitySurface(entity, changed, MONSTER_COLOR) for entity in game_map.monsters),
+            *(
+                EntitySurface(entity, changed, LOCAL_PLAYER_COLOR if index == local_player else OTHER_PLAYER_COLOR)
+                for index, entity in enumerate(game_map.players)
+            ),
         ]
         self._entity_states = {
             id(entity_surface.entity): (
