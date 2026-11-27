@@ -15,6 +15,7 @@ from ocd_api_rest.entitys.RefreshTokenEntity import RefreshToken
 from ocd_api_rest.repositorys.RefreshTokenRepository import RefreshTokenRepository
 from ocd_api_rest.services.UserAuthService import UserAuthService
 from ocd_api_rest.shared.AuthManager import AuthManager
+from pwdlib import PasswordHash
 
 T = TypeVar("T")
 
@@ -185,3 +186,33 @@ def test_a_logout_ends_the_session(
 
     assert refresh_repository.rows == {}
     assert run(token_service.refresh(tokens.refresh_token)) is None
+
+
+def test_a_hash_made_with_the_old_settings_is_made_again_at_login(repository: MagicMock) -> None:
+    manager = AuthManager("test-secret")
+    old_hash = PasswordHash.recommended().hash("pw")  # 64 MiB, 3 passes, 4 threads
+    alice = Player(id=5, username="alice", pwd_hash=old_hash)
+    repository.get_by_username = AsyncMock(return_value=alice)
+    repository.update = AsyncMock(return_value=alice)
+    service = UserAuthService(
+        repository=repository,
+        auth_manager=manager,
+        refresh_repository=cast(RefreshTokenRepository, FakeRefreshRepository()),
+    )
+
+    assert run(service.getToken("alice", "pw")) is not None
+
+    repository.update.assert_awaited_once_with(5, alice)
+    assert alice.pwd_hash != old_hash
+    assert "m=19456,t=2,p=1" in alice.pwd_hash
+    assert manager.verify_password("pw", alice.pwd_hash)
+
+
+def test_a_hash_with_the_current_settings_is_kept_at_login(
+    token_service: UserAuthService, repository: MagicMock
+) -> None:
+    repository.update = AsyncMock()
+
+    login(token_service)
+
+    repository.update.assert_not_awaited()

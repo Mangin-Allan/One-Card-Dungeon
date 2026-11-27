@@ -10,6 +10,7 @@ from typing import ClassVar
 
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
 
 
 class AuthManager:
@@ -29,7 +30,12 @@ class AuthManager:
     _ALGORITHM: ClassVar[str] = "HS256"
     ACCESS_TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(minutes=15)
     REFRESH_TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(hours=24)
-    _password_hash: ClassVar[PasswordHash] = PasswordHash.recommended()
+    # The minimum of OWASP for Argon2id (19 MiB, 2 passes, 1 thread), and not the default of pwdlib
+    # (64 MiB, 3 passes, 4 threads): with the little CPU of the deployed API, the default took
+    # about 4.5 s per login. The hashes made with other settings are made again at login.
+    _password_hash: ClassVar[PasswordHash] = PasswordHash(
+        (Argon2Hasher(time_cost=2, memory_cost=19456, parallelism=1),)
+    )
 
     def __init__(self, secret_key: str) -> None:
         """Stores the token signing key.
@@ -78,6 +84,19 @@ class AuthManager:
             bool: ``True`` if the password matches the hash.
         """
         return self._password_hash.verify(plain_password, hashed_password)
+
+    def verify_and_update(self, plain_password: str, hashed_password: str) -> tuple[bool, str | None]:
+        """Checks a password, and hashes it again if its hash was made with other settings.
+
+        Args:
+            plain_password (str): Password sent by the client.
+            hashed_password (str): Stored hash.
+
+        Returns:
+            tuple[bool, str | None]: Whether the password matches the hash, and the new hash to
+                store if the old one must be replaced (None otherwise).
+        """
+        return self._password_hash.verify_and_update(plain_password, hashed_password)
 
     def create_acces_token(self, data: str) -> str:
         """Creates a signed token whose subject is ``data``.
