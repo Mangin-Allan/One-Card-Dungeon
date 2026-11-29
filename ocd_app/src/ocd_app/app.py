@@ -6,6 +6,7 @@ from pathlib import Path
 import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.Config import Config
 from ocd_app.services.Preferences import PreferencesStore
@@ -33,6 +34,7 @@ def main(start_view: ViewFactory = LoginView) -> None:
     if not assets_dir.exists():
         assets_dir = Path(__file__).resolve().parents[2] / "assets"
     AssetManager.instance(str(assets_dir))
+    InternationalisationService.getInstance(assets_dir)
 
     running = True
 

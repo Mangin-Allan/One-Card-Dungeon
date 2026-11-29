@@ -20,14 +20,14 @@ class HomeAction(Enum):
     QUIT = "quit"
 
 
-class HomeMenuItem(Enum):
-    """The items of the home menu."""
+# class HomeMenuItem(Enum):
+#     """The items of the home menu."""
 
-    NEW_GAME = "NEW GAME"
-    LOAD_GAME = "LOAD GAME"
-    LEADERBOARD = "LEADERBOARD"
-    SETTING = "SETTING"
-    QUIT = "QUIT"
+#     NEW_GAME = "NEW GAME"
+#     LOAD_GAME = "LOAD GAME"
+#     LEADERBOARD = "LEADERBOARD"
+#     SETTING = "SETTING"
+#     QUIT = "QUIT"
 
 
 class HomeViewModel:
@@ -74,10 +74,6 @@ class HomeViewModel:
         self.profile_hovered = False
         self.message = ""
 
-    @property
-    def menu_items(self) -> tuple[HomeMenuItem, ...]:
-        """Return the menu items in their display order."""
-        return tuple(HomeMenuItem)
 
     def update_hover(self, button_index: int, profile_hovered: bool) -> None:
         """
@@ -188,19 +184,6 @@ class HomeViewModel:
     def quit(self) -> HomeAction:
         """Request application shutdown."""
         return HomeAction.QUIT
-
-    def _show_placeholder(self, item: HomeMenuItem) -> HomeAction:
-        """
-        Show in the footer that a screen does not exist yet.
-
-        Args:
-            item (HomeMenuItem): The item of the missing screen.
-
-        Returns:
-            HomeAction: NONE, nothing to do for the view.
-        """
-        self.message = f"{item.value} - COMING SOON"
-        return HomeAction.NONE
 
     def activate_button(self, index: int) -> HomeAction:
         """

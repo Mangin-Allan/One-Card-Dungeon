@@ -14,6 +14,7 @@ from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
 from ocd_app.services.GameId import new_game_id
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.AsyncTaskRunner import AsyncTask
@@ -65,6 +66,7 @@ class NewGameView(AbcView):
         """
         self.view_model = NewGameViewModel(player_count, navigation_manager)
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         self.buttons: list[Button] = []
         self.difficulty_buttons: dict[Difficulty, Button] = {}
         self._dialog_open = False
@@ -109,11 +111,11 @@ class NewGameView(AbcView):
 
     def _player_label(self, player: int) -> str:
         if not self._is_multiplayer():
-            return f"Player {player + 1}"
+            return self.i18n.getValue("new_game_player").format(number=player + 1)
         members = getattr(IPartyService.instance(), "party", {}).get("members", [])
         if 0 <= player < len(members):
             return members[player]
-        return f"Player {player + 1}"
+        return self.i18n.getValue("new_game_player").format(number=player + 1)
 
     # --- events & update -----------------------------------------------------
 
@@ -155,7 +157,7 @@ class NewGameView(AbcView):
                 self._launch_task = None
                 if err is not None:
                     self._loading = None
-                    self.message = str(err)
+                    self.message = f"{self.i18n.getValue('new_game_creation_error')}: {err}"
                     self.refresh()
         
         service = IPartyService.instance()
@@ -214,14 +216,14 @@ class NewGameView(AbcView):
         theme = self.theme
         self._draw_decor()
         self._draw_text(
-            "New Game",
+            self.i18n.getValue("new_game_new_game"),
             theme.GRID * 5,
             theme.CUIVRE_TEXTE,
             midtop=(self.screen.get_width() // 2, self.TITLE_Y),
         )
 
         self._draw_text(
-            "Character",
+            self.i18n.getValue("new_game_character"),
             theme.GRID * 3,
             theme.OS_CLAIR,
             topleft=(self.MARGIN, self.CHARACTER_SECTION_Y),
@@ -230,7 +232,7 @@ class NewGameView(AbcView):
             self._draw_character_row(player, character)
 
         self._draw_text(
-            "Difficulty",
+            self.i18n.getValue("new_game_difficulty"),
             theme.GRID * 3,
             theme.OS_CLAIR,
             topleft=(self.MARGIN, self._difficulty_y()),
@@ -239,7 +241,7 @@ class NewGameView(AbcView):
 
         status_msg = self.message
         if not status_msg and self._is_multiplayer() and not self._is_leader():
-            status_msg = "WAITING FOR PARTY LEADER TO START..."
+            status_msg = self.i18n.getValue("new_game_multiplayer_waiting")
         if status_msg:
             self._draw_text(
                 status_msg,
@@ -285,7 +287,7 @@ class NewGameView(AbcView):
                 self.theme.BUTTON_HEIGHT,
             )
             action = partial(self._select_difficulty, difficulty)
-            button = Button(rect, self.theme, difficulty.value, action)
+            button = Button(rect, self.theme, self.i18n.getValue(f"new_game_{difficulty.value}"), action)
             self.difficulty_buttons[difficulty] = button
             self.buttons.append(button)
             self._dirty_on_click[button] = self._difficulty_dirty_rects
@@ -300,7 +302,7 @@ class NewGameView(AbcView):
     def _add_start_button(self, screen_size: tuple[int, int]) -> Button:
         width, height = screen_size
         rect = Rect(width // 2 - 80, height - self.theme.BUTTON_HEIGHT - 24, 160, self.theme.BUTTON_HEIGHT)
-        button = Button(rect, self.theme, "Start", self._start, primary=True)
+        button = Button(rect, self.theme, self.i18n.getValue("new_game_start_button"), self._start, primary=True)
         self.buttons.append(button)
         self._dirty_on_click[button] = lambda: [button.rect]
         return button
@@ -334,18 +336,19 @@ class NewGameView(AbcView):
             if hasattr(service, "set_difficulty"):
                 service.set_difficulty(Difficulty.PERSONALIZED.name, custom_map_data=custom_data)
         except (OSError, ValueError, TypeError, KeyError) as e:
-            self.message = f"INVALID MAP FILE: {e}"
+            error_label = self.i18n.getValue("new_game_invalid_map_file")
+            self.message = f"{error_label}: {e}"
 
     def _start(self) -> None:
         config = self.view_model.build_config()
 
         if self._is_multiplayer():
             if not self._is_leader():
-                self.message = "ONLY LEADER CAN START"
+                self.message = self.i18n.getValue("new_game_only_leader_warn")
                 return
             service = IPartyService.instance()
             if hasattr(service, "launch_game"):
-                self._loading = LoadingOverlay(self.theme, "CREATING ROOM")
+                self._loading = LoadingOverlay(self.theme, self.i18n.getValue("new_game_creating_room"))
                 self._launch_task = AsyncTask(service.launch_game)
                 self.refresh()
             return
@@ -411,7 +414,8 @@ class NewGameView(AbcView):
         label_color = self.theme.CUIVRE_TEXTE if is_me else self.theme.GRIS_TEXTE
 
         character_font = self.theme.get_font(preferred_size)
-        character_rect = character_font.render(character, False, self.theme.OS_CLAIR).get_rect(
+        translated_character = self.i18n.getValue(f"new_game_{character}")
+        character_rect = character_font.render(translated_character, False, self.theme.OS_CLAIR).get_rect(
             center=(middle_x, middle_y)
         )
         max_label_width = max(
@@ -430,13 +434,15 @@ class NewGameView(AbcView):
             label_surface,
             label_surface.get_rect(midleft=(self.MARGIN, middle_y)),
         )
-        self._draw_text(character, preferred_size, self.theme.OS_CLAIR, center=(middle_x, middle_y))
+        self._draw_text(translated_character, preferred_size, self.theme.OS_CLAIR, center=(middle_x, middle_y))
 
     def _draw_custom_file(self) -> None:
         if not self.view_model.needs_custom_file:
             return
         file = self.view_model.custom_file
-        label = f"Map: {file.name}" if file else "Map: none selected"
+        map_label = self.i18n.getValue("new_game_map")
+        file_label = file.name if file else self.i18n.getValue("new_game_none_selected")
+        label = f"{map_label}: {file_label}"
         color = self.theme.OS_CLAIR if file else self.theme.GRIS_TEXTE
         self._draw_text(
             label,

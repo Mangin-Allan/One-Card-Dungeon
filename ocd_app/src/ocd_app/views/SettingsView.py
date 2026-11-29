@@ -9,6 +9,7 @@ from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Config import Config
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Preferences import Language, PreferencesStore
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.SettingsViewModel import SettingsAction, SettingsViewModel
@@ -67,6 +68,7 @@ class SettingsView(AbcView):
         self.view_model: SettingsViewModel = SettingsViewModel(PreferencesStore(Path(Config.PREFERENCES_FILE)))
         width, _ = screen.get_size()
         theme = self.theme
+        self.i18n = InternationalisationService.getInstance()
 
         # 1. Layout: the three rows, then the controls at the right of each row.
         row_width = min(self.ROW_WIDTH, width - 2 * self.MARGIN)
@@ -104,12 +106,12 @@ class SettingsView(AbcView):
         ]
 
         # 2. Static texts: rendered once, only blitted by draw().
-        self._title: Surface = self._render("SETTINGS", theme.GRID * 5, theme.OS_CLAIR)
+        self._title: Surface = self._render(self.i18n.getValue("settings_title"), theme.GRID * 5, theme.OS_CLAIR)
         self._title_rect: Rect = self._title.get_rect(center=(width // 2, self.MARGIN + 34))
         self._row_labels: list[Surface] = [
-            self._render("LANGUAGE", theme.GRID * 3, theme.OS_CLAIR),
-            self._render("MUSIC", theme.GRID * 3, theme.OS_CLAIR),
-            self._render("SOUND EFFECTS", theme.GRID * 3, theme.OS_CLAIR),
+            self._render(self.i18n.getValue("settings_language"), theme.GRID * 3, theme.OS_CLAIR),
+            self._render(self.i18n.getValue("settings_music"), theme.GRID * 3, theme.OS_CLAIR),
+            self._render(self.i18n.getValue("settings_sound_effects"), theme.GRID * 3, theme.OS_CLAIR),
         ]
 
         self._sync_buttons()

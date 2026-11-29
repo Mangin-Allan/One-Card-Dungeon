@@ -17,10 +17,10 @@ if TYPE_CHECKING:
 class Difficulty(Enum):
     """The difficulties proposed to the players. The value is the label shown on the button."""
 
-    EASY = "Easy"
-    MEDIUM = "Medium"
-    HARD = "Hard"
-    PERSONALIZED = "Personalized"
+    EASY = "easy"
+    MEDIUM = "medium"
+    HARD = "hard"
+    PERSONALIZED = "personalized"
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ class NewGameViewModel:
             Go back to the main menu.
     """
 
-    CHARACTERS = ("PlayerBase", "Barbarian", "Paladin", "Ranger", "Witch")
+    CHARACTERS = ("player_base", "barbarian", "paladin", "ranger", "witch")
     MAX_PLAYERS = 2
 
     def __init__(self, player_count: int = 1, navigation_manager: NavigationManager | None = None) -> None:

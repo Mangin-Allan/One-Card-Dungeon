@@ -3,6 +3,8 @@
 from abc import ABC, abstractmethod
 from typing import Any, ClassVar
 
+from ocd_app.services.PartyError import PartyError
+from ocd_app.services.PartyStatus import PartyStatus
 from ocd_app.shared.IAuthService import IAuthService
 
 
@@ -16,7 +18,7 @@ class IPartyService(ABC):
         search(self, text: str, exclude: str | None) -> list[str]:
             Find the players whose pseudo contains the text (case ignored), without exclude.
         invite(self, sender: str, receiver: str) -> bool:
-            Invite a player; True when they accept and the party is created.
+            Invite a player; True when the request was sent.
     """
 
     _instance: ClassVar["IPartyService | None"] = None
@@ -24,14 +26,18 @@ class IPartyService(ABC):
     party: dict[str, Any]
     pending_invites: list[dict[str, Any]]
     game_ready_event: dict[str, Any] | None = None
-    last_error: str = ""
-    invite_status: str = "IDLE"
-    leave_status: str = "IDLE"
+    last_error: PartyError = PartyError.NONE
+    last_error_message: str = ""
+    invite_status: PartyStatus = PartyStatus.IDLE
+    leave_status: str
 
     def __init__(self) -> None:
         """Create the service, which will be shared by all views."""
         self.party = {}
         self.pending_invites = []
+        self.last_error = PartyError.NONE
+        self.last_error_message = ""
+        self.invite_status = PartyStatus.IDLE
         self.leave_status = "IDLE"
         super().__init__()
 
@@ -74,7 +80,7 @@ class IPartyService(ABC):
             receiver (str): The pseudo of the invited player.
 
         Returns:
-            bool: True when the invited player accepts and the party is created.
+            bool: True when the invite request was sent.
         """
 
     def accept_invite(self, invite_id: str) -> None:

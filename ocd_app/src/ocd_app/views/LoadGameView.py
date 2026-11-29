@@ -7,6 +7,8 @@ from collections.abc import Callable
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
+from ocd_app.services.SaveSummary import SaveSummary
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.LoadGameViewModel import LoadGameAction, LoadGameViewModel
 from ocd_app.views.AbcView import AbcView
@@ -63,6 +65,7 @@ class LoadGameView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
         """
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         width, height = screen.get_size()
         table_width = min(self.TABLE_WIDTH, width - 2 * self.MARGIN - self.SCROLLBAR_GAP - self.SCROLLBAR_WIDTH)
         table_left = (width - table_width - self.SCROLLBAR_GAP - self.SCROLLBAR_WIDTH) // 2
@@ -84,9 +87,9 @@ class LoadGameView(AbcView):
         self.back_button = Button(Rect(self.MARGIN, self.MARGIN, 64, 56), self.theme, "<", self._back)
         self.delete_buttons = self._create_delete_buttons()
         self._create_delete_popup(width, height)
-        self._title = self._render("LOAD GAME", self.theme.GRID * 5, self.theme.OS_CLAIR)
+        self._title = self._render(self.i18n.getValue("load_title"), self.theme.GRID * 5, self.theme.OS_CLAIR)
         self._title_rect = self._title.get_rect(center=(width // 2, self.MARGIN + 34))
-        self._empty_message = self._render("NO SAVED GAME", self.theme.GRID * 3, self.theme.GRIS_TEXTE)
+        self._empty_message = self._render(self.i18n.getValue("load_no_game"), self.theme.GRID * 3, self.theme.GRIS_TEXTE)
         super().__init__(screen, navigation_manager)
 
     def handle_event(self, event: Event) -> None:
@@ -176,6 +179,19 @@ class LoadGameView(AbcView):
         if self.view_model.update() and self.navigation_manager.current_view is self:
             self.refresh()
 
+    def _get_save_kind(self, save: SaveSummary) -> str:
+        """Generate the save kind string to display from the save data"""
+
+        save_kind = f"{self.i18n.getValue("load_with_player")} - {save.players[1]}" if save.is_multiplayer else self.i18n.getValue("load_solo")
+        if save.is_crash:
+            save_kind += f" - {self.i18n.getValue("load_crash")}"
+
+        return save_kind
+
+    def _get_save_time(self, save: SaveSummary) -> str:
+        """Generate the save time string to display from the save data"""
+        return save.saved_at.astimezone().strftime("%d/%m/%y %H:%M")
+
     def _draw_rows(self) -> None:
         """Draw the visible saves: name, date and cross."""
         for row, rect in enumerate(self.row_rects):
@@ -190,9 +206,10 @@ class LoadGameView(AbcView):
             name = self._truncate(save.title, self.theme.GRID * 3, rect.width - 300)
             name_surface = self._render(name, self.theme.GRID * 3, self.theme.OS_CLAIR)
             self.screen.blit(name_surface, (rect.left + 18, rect.top + 13))
-            save_surface = self._render(self._truncate(save.kind, self.theme.GRID * 2, rect.width - 300), self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
+
+            save_surface = self._render(self._truncate(self._get_save_kind(save), self.theme.GRID * 2, rect.width - 300), self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
             self.screen.blit(save_surface, (rect.left + 18, rect.top + 43))
-            date_surface = self._render(save.date, self.theme.GRID * 2, self.theme.GRIS_TEXTE)
+            date_surface = self._render(self._get_save_time(save), self.theme.GRID * 2, self.theme.GRIS_TEXTE)
             delete_button = self.delete_buttons[row]
             date_right = delete_button.rect.left - 12
             self.screen.blit(date_surface, date_surface.get_rect(midright=(date_right, rect.centery)))
@@ -288,15 +305,15 @@ class LoadGameView(AbcView):
         button_top = self.delete_popup_rect.bottom - 24 - self.theme.BUTTON_HEIGHT
         self.cancel_delete_button = Button(
             Rect(self.delete_popup_rect.left + 24, button_top, button_width, self.theme.BUTTON_HEIGHT),
-            self.theme, "Cancel", self._cancel_delete, primary=True,
+            self.theme, self.i18n.getValue("load_cancel"), self._cancel_delete, primary=True,
         )
         self.confirm_delete_button = Button(
             Rect(self.delete_popup_rect.right - 24 - button_width, button_top, button_width, self.theme.BUTTON_HEIGHT),
-            self.theme, "Delete", self._confirm_delete,
+            self.theme, self.i18n.getValue("load_delete"), self._confirm_delete,
         )
         self._delete_veil = Surface((width, height), pygame.SRCALPHA)
         self._delete_veil.fill((*self.theme.CHARBON, 200))
-        self._delete_title = self._render("DELETE THIS SAVE?", self.theme.GRID * 3, self.theme.OS_CLAIR)
+        self._delete_title = self._render(self.i18n.getValue("load_delete_confirm_title"), self.theme.GRID * 3, self.theme.OS_CLAIR)
 
     def _handle_delete_popup_event(self, event: Event) -> None:
         """While the popup is open, only its buttons and Escape (cancel) respond."""
@@ -334,7 +351,7 @@ class LoadGameView(AbcView):
         pygame.draw.rect(self.screen, self.theme.GRIS_BORD, popup, 2)
         pygame.draw.rect(self.screen, self.theme.ROUILLE, (popup.left + 32, popup.top, popup.width - 64, 2))
         self.screen.blit(self._delete_title, self._delete_title.get_rect(center=(popup.centerx, popup.top + 36)))
-        name = self._truncate(f"{pending.title} {pending.kind} - {pending.date}", self.theme.GRID * 2, popup.width - 48)
+        name = self._truncate(f"{pending.title} {self._get_save_kind(pending)} - {self._get_save_time(pending)}", self.theme.GRID * 2, popup.width - 48)
         name_surface = self._render(name, self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
         self.screen.blit(name_surface, name_surface.get_rect(center=(popup.centerx, popup.top + 72)))
         self.cancel_delete_button.draw(self.screen)

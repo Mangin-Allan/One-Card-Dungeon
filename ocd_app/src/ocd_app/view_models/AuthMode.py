@@ -6,5 +6,5 @@ from enum import Enum
 class AuthMode(Enum):
     """Whether the login screen logs in an account or creates one. The value is the title of the screen."""
 
-    LOGIN = "LOGIN"
-    REGISTER = "REGISTER" 
+    LOGIN = "login_title"
+    REGISTER = "register_title" 

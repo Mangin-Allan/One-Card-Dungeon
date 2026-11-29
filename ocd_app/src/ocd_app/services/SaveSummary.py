@@ -43,14 +43,8 @@ class SaveSummary:
         return self.players[0] if self.players else self.name
 
     @property
-    def partner(self) -> str:
-        """"WITH" the second player for a coop game ("WITH bob"), else "SOLO"."""
-        return f"WITH {self.players[1]}" if len(self.players) > 1 else "SOLO"
-
-    @property
-    def kind(self) -> str:
-        """The partner, and "CRASH" for a crash copy ("WITH bob - CRASH"), to tell it from the save."""
-        return f"{self.partner} - CRASH" if self.is_crash else self.partner
+    def is_multiplayer(self) -> bool:
+        return len(self.players) > 1
 
     @property
     def save_id(self) -> int | None:
@@ -62,7 +56,3 @@ class SaveSummary:
         """The crash copy a game loaded from this one goes on writing: itself if it is one."""
         return self.id if self.is_crash else None
 
-    @property
-    def date(self) -> str:
-        """The day and the hour of the save, in local time ("20/11/26 14:10")."""
-        return self.saved_at.astimezone().strftime("%d/%m/%y %H:%M")

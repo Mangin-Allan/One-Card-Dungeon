@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from ocd_app.view_models.ButtonModel import ButtonModel
-
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 
@@ -64,15 +62,6 @@ class PauseMenuViewModel:
         self.on_exit = on_exit
         self.has_ended = has_ended
         self.on_ended = on_ended
-
-    @property
-    def buttons(self) -> list[ButtonModel]:
-        """The buttons of the popup, the first one is the primary action."""
-        return [
-            ButtonModel("resume", "Resume", True),
-            ButtonModel("save_and_exit", "Save and exit", False),
-            ButtonModel("exit", "Exit", False),
-        ]
 
     def resume(self) -> None:
         """Go back to the game, or to the main menu if the other player has left it."""

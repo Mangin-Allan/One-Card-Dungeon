@@ -2,6 +2,8 @@ from typing import Any
 
 import httpx
 from ocd_app.services.Config import Config
+from ocd_app.services.PartyError import PartyError
+from ocd_app.services.PartyStatus import PartyStatus
 from ocd_app.services.WebSocketBridge import WebSocketBridge
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
@@ -29,9 +31,10 @@ class ApiPartyService(IPartyService):
         self.party: dict[str, Any] = {}
         self.pending_invites: list[dict[str, Any]] = []
         self.game_ready_event: dict[str, Any] | None = None
-        self.last_error: str = ""
-        self.invite_status: str = "IDLE"  # "IDLE" | "PENDING" | "ACCEPTED" | "ERROR"
-        self.leave_status: str = "IDLE"  # "IDLE" | "PENDING" | "DONE" | "ERROR"
+        self.last_error: PartyError = PartyError.NONE
+        self.last_error_message: str = ""
+        self.invite_status: PartyStatus = PartyStatus.IDLE
+        self.leave_status: str = "IDLE"
 
         self.bridge = WebSocketBridge(
             base_url=self.ws_base,
@@ -47,25 +50,35 @@ class ApiPartyService(IPartyService):
         match msg_type:
             case "PARTY_UPDATED":
                 self.party = msg["party"]
-                if len(self.party.get("members", [])) > 1:
-                    self.last_error = ""
-                    self.invite_status = "ACCEPTED"
-                elif self.leave_status == "PENDING":
+                if self.leave_status == "PENDING":
                     self.leave_status = "DONE"
-                elif self.invite_status == "PENDING":
-                    self.last_error = "INVITE_DECLINED"
-                    self.invite_status = "ERROR"
+                elif len(self.party.get("members", [])) > 1:
+                    self.last_error = PartyError.NONE
+                    self.last_error_message = ""
+                    self.invite_status = PartyStatus.ACCEPTED
+                elif self.invite_status is PartyStatus.PENDING:
+                    self.last_error = PartyError.INVITE_DECLINED
+                    self.last_error_message = ""
+                    self.invite_status = PartyStatus.ERROR
 
             case "INVITE_SENT":
-                self.last_error = ""
+                self.last_error = PartyError.NONE
+                self.last_error_message = ""
 
             case "INVITE_DECLINED":
-                self.last_error = "INVITE_DECLINED"
-                self.invite_status = "ERROR"
+                self.last_error = PartyError.INVITE_DECLINED
+                self.last_error_message = ""
+                self.invite_status = PartyStatus.ERROR
 
             case "INVITE_ERROR":
-                self.last_error = msg.get("reason", "PLAYER_OFFLINE")
-                self.invite_status = "ERROR"
+                reason = msg.get("reason")
+                self.last_error = (
+                    PartyError.__members__.get(reason, PartyError.OTHER)
+                    if isinstance(reason, str)
+                    else PartyError.OTHER
+                )
+                self.last_error_message = ""
+                self.invite_status = PartyStatus.ERROR
 
             case "PARTY_INVITE":
                 self.pending_invites.append(msg)
@@ -77,19 +90,30 @@ class ApiPartyService(IPartyService):
                 pass
 
             case "ERROR":
-                self.last_error = msg.get("message", "PLAYER_OFFLINE")
                 if self.leave_status == "PENDING":
+                    self.last_error_message = str(msg.get("message", "No error message from API!"))
                     self.leave_status = "ERROR"
                 else:
-                    self.invite_status = "ERROR"
+                    reason = msg.get("message")
+                    self.last_error = (
+                        PartyError.__members__.get(reason, PartyError.OTHER)
+                        if isinstance(reason, str)
+                        else PartyError.OTHER
+                    )
+                    self.last_error_message = (
+                        "" if isinstance(reason, str) and reason in PartyError.__members__ else str(reason or "")
+                    )
+                    self.invite_status = PartyStatus.ERROR
 
             case _:
-                self.last_error = f"Unknown message type: {msg_type}"
+                self.last_error = PartyError.OTHER
+                self.last_error_message = f"Unknown message type: {msg_type}"
 
     def invite(self, sender: str, receiver: str) -> bool:
         """Envoie l'invitation de manière non-bloquante (0 freeze Pygame)."""
-        self.last_error = ""
-        self.invite_status = "PENDING"
+        self.last_error = PartyError.NONE
+        self.last_error_message = ""
+        self.invite_status = PartyStatus.PENDING
         self.bridge.send({"type": "SEND_INVITE", "to": receiver})
         return True
 
@@ -103,15 +127,16 @@ class ApiPartyService(IPartyService):
     def leave_party(self) -> bool:
         """Ask the lobby to dissolve the current group and report the updated party to both players."""
         if len(self.party.get("members", [])) < 2:
-            self.last_error = "NOT_IN_PARTY"
+            self.last_error_message = "NOT_IN_PARTY"
             self.leave_status = "ERROR"
             return False
         if not self.bridge.is_connected:
-            self.last_error = "CONNECTION_LOST"
+            self.last_error_message = "CONNECTION_LOST"
             self.leave_status = "ERROR"
             return False
 
-        self.last_error = ""
+        self.last_error = PartyError.NONE
+        self.last_error_message = ""
         self.leave_status = "PENDING"
         self.bridge.send({"type": "LEAVE_PARTY"})
         return True
@@ -119,18 +144,19 @@ class ApiPartyService(IPartyService):
     def leave_party_and_wait(self) -> bool:
         """Ask the lobby to dissolve the group and wait for the server's acknowledgement."""
         if not self.bridge.is_connected:
-            self.last_error = "CONNECTION_LOST"
+            self.last_error_message = "CONNECTION_LOST"
             self.leave_status = "ERROR"
             return False
 
-        self.last_error = ""
+        self.last_error = PartyError.NONE
+        self.last_error_message = ""
         self.leave_status = "PENDING"
         if not self.bridge.send_and_wait({"type": "LEAVE_PARTY"}):
-            self.last_error = "LEAVE_PARTY_NOT_CONFIRMED"
+            self.last_error_message = "LEAVE_PARTY_NOT_CONFIRMED"
             self.leave_status = "ERROR"
             return False
 
-        if self.last_error:
+        if self.last_error_message:
             self.leave_status = "ERROR"
             return False
 
@@ -140,14 +166,16 @@ class ApiPartyService(IPartyService):
     def select_class(self, player_class: str) -> None:
         self.bridge.send({"type": "SELECT_CLASS", "player_class": player_class})
 
-    def set_difficulty(self, difficulty: str, custom_map_data: dict[str, str] | None = None) -> None:
+    def set_difficulty(self, difficulty: str, custom_map_data: dict[str, Any] | None = None) -> None:
         self.bridge.send({
             "type": "SET_DIFFICULTY",
             "difficulty": difficulty,
             "custom_map_data": custom_map_data,
         })
 
-    def set_launch_mode(self, mode: str, save_id: str | None = None, save_data: dict[str, str] | None = None) -> None:
+    def set_launch_mode(
+        self, mode: str, save_id: str | None = None, save_data: dict[str, Any] | None = None
+    ) -> None:
         self.bridge.send({
             "type": "SET_LAUNCH_MODE",
             "launch_mode": mode,
