@@ -52,8 +52,17 @@ activer_caches()
 
 ACTION_REFUSEE = (ArgumentError, IActionError)
 
-MAP_PATH = "ocd_lib/src/ocd_lib/loaders/difficultyLevel/onePlayer/DifficultyMapMedium.json"
+DOSSIER_CARTES = "ocd_lib/src/ocd_lib/loaders/difficultyLevel/onePlayer"
+MAP_PATH = f"{DOSSIER_CARTES}/DifficultyMapMedium.json"
 BASE_GRIDS = GridLoader().load(MAP_PATH)
+
+# Entraînement multi-difficulté : chaque seed est jouée sur chaque carte, avec son poids. La fitness
+# d'une carte est divisée par sa référence, le niveau de la sim 013 (fitness moyenne sur 100 à 300
+# parties) : 1.0 = aussi bon que la 013 sur cette carte. Sans ça, Medium (scores bien plus hauts)
+# écraserait Hard, où la 013 meurt aux étages 2 à 4.
+CARTES_ENTRAINEMENT = {"Medium": 1.0, "Hard": 1.0}
+REFERENCE_FITNESS = {"Easy": 12662.0, "Medium": 7186.0, "Hard": 392.0}
+GRILLES = {carte: GridLoader().load(f"{DOSSIER_CARTES}/DifficultyMap{carte}.json") for carte in REFERENCE_FITNESS}
 
 POPULATION_SIZE = 90
 NB_GENERATIONS = 100
@@ -451,13 +460,13 @@ def compute_fitness(
     return max(0.0, score)
 
 
-def jouer_une_partie(w: np.ndarray, seed: int) -> float:
+def jouer_une_partie(w: np.ndarray, seed: int, carte: str = "Medium") -> float:
     random.seed(seed)
     np.random.seed(seed)
 
     w_dices, w_action, w_reward = split_genome(w)
     player = creer_joueur_solo()
-    board = Board(BASE_GRIDS, [player], 0)
+    board = Board(GRILLES[carte], [player], 0)
     gm = GameManager(board)
 
     etage_courant = 0
@@ -552,28 +561,48 @@ def jouer_une_partie(w: np.ndarray, seed: int) -> float:
     )
 
 
-def jouer_partie_tache(args: tuple[np.ndarray, int]) -> float:
-    """Une partie d'un génome sur une seed : unité de travail parallèle optimale."""
-    w, seed = args
-    return jouer_une_partie(w, seed)
+def jouer_partie_tache(args: tuple[np.ndarray, int, str]) -> float:
+    """Une partie d'un génome sur une seed et une carte : unité de travail parallèle optimale."""
+    w, seed, carte = args
+    return jouer_une_partie(w, seed, carte)
 
 
-def evaluer_individu(args: tuple[np.ndarray, list[int]]) -> float:
-    w, seeds = args
-    return float(np.mean([jouer_une_partie(w, seed) for seed in seeds]))
 
 
 def evaluer_population(
-    executor: Executor, population: list[np.ndarray], seeds: list[int]
+    executor: Executor,
+    population: list[np.ndarray],
+    seeds: list[int],
+    cartes: dict[str, float] | None = None,
 ) -> list[float]:
-    """Parallélise chaque paire (génome, seed) pour exploiter tous les cœurs disponibles."""
-    taches = [(w, seed) for w in population for seed in seeds]
+    """
+    Fitness de chaque génome : sur chaque carte, la moyenne de ses parties divisée par la référence
+    de la carte, puis la moyenne pondérée des cartes (CARTES_ENTRAINEMENT par défaut).
+    Chaque triplet (génome, carte, seed) est une tâche, pour exploiter tous les cœurs.
+    """
+    cartes = CARTES_ENTRAINEMENT if cartes is None else cartes
+    taches = [(w, seed, carte) for w in population for carte in cartes for seed in seeds]
     if not taches:
         return []
     chunksize = max(1, len(taches) // ((os.cpu_count() or 1) * 4))
     scores = list(executor.map(jouer_partie_tache, taches, chunksize=chunksize))
-    n = len(seeds)
-    return [float(np.mean(scores[i * n : (i + 1) * n])) for i in range(len(population))]
+    n, poids = len(seeds), list(cartes.values())
+    par_genome = len(cartes) * n
+    fitnesses = []
+    for i in range(len(population)):
+        bloc = scores[i * par_genome : (i + 1) * par_genome]
+        relatives = [float(np.mean(bloc[j * n : (j + 1) * n])) / REFERENCE_FITNESS[carte] for j, carte in enumerate(cartes)]
+        fitnesses.append(float(np.average(relatives, weights=poids)))
+    return fitnesses
+
+
+def valider_par_carte(
+    evaluer: Callable[[list[np.ndarray], list[int], dict[str, float]], list[float]], genome: np.ndarray
+) -> tuple[float, dict[str, float]]:
+    """Score de validation du génome (SEEDS_VALIDATION) sur chaque carte, et leur moyenne pondérée."""
+    par_carte = {carte: evaluer([genome], SEEDS_VALIDATION, {carte: 1.0})[0] for carte in CARTES_ENTRAINEMENT}
+    total = float(np.average(list(par_carte.values()), weights=list(CARTES_ENTRAINEMENT.values())))
+    return total, par_carte
 
 
 def affiner_finalistes(
@@ -657,6 +686,11 @@ def nouvelle_population(
     return suivante
 
 
+def texte_cartes(par_carte: dict[str, float]) -> str:
+    """Les scores relatifs de chaque carte, pour le journal (ex. "Medium 1.02 | Hard 1.35")."""
+    return " | ".join(f"{carte} {score:.2f}" for carte, score in par_carte.items())
+
+
 def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.ndarray) -> None:
     """Écrit le génome record et sa fitness sur les seeds de validation."""
     w_dices, w_action, w_reward = split_genome(genome)
@@ -667,6 +701,9 @@ def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.nda
                 "fitness": score,
                 "dice_vec_size": DICE_VEC_SIZE,
                 "features": FEATURES_GENOME,
+                # fitness relative : moyenne pondérée de fitness / référence sur chaque carte
+                "cartes": CARTES_ENTRAINEMENT,
+                "reference_fitness": REFERENCE_FITNESS,
                 "reward_vec_size": REWARD_VEC_SIZE,
                 "weights_dices": w_dices.tolist(),
                 "weights_action": w_action.tolist(),
@@ -689,8 +726,8 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
     seeds_fixes = [rng_seeds.randint(0, 10_000_000) for _ in range(NB_PARTIES_EVAL)]
 
     with ProcessPoolExecutor() as executor:
-        def evaluer_lot(lot: list[np.ndarray], seeds: list[int]) -> list[float]:
-            return evaluer_population(executor, lot, seeds)
+        def evaluer_lot(lot: list[np.ndarray], seeds: list[int], cartes: dict[str, float] | None = None) -> list[float]:
+            return evaluer_population(executor, lot, seeds, cartes)
 
         for gen in range(1, NB_GENERATIONS + 1):
             if gen > 1:
@@ -708,7 +745,7 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
             )
             best_score_gen, best_w_gen = classement[0]
             mean_score_gen = float(np.mean(fitnesses))
-            score_validation = evaluer_lot([best_w_gen], SEEDS_VALIDATION)[0]
+            score_validation, validation_cartes = valider_par_carte(evaluer_lot, best_w_gen)
 
             if score_validation > meilleur_global_score:
                 meilleur_global_score = score_validation
@@ -720,10 +757,10 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
 
             print(
                 f"Gen {gen:03d}/{NB_GENERATIONS} | "
-                f"Max: {best_score_gen:7.2f} | "
-                f"Moy: {mean_score_gen:7.2f} | "
-                f"Valid: {score_validation:7.2f} | "
-                f"Record: {meilleur_global_score:7.2f}"
+                f"Max: {best_score_gen:5.2f} | "
+                f"Moy: {mean_score_gen:5.2f} | "
+                f"Valid: {score_validation:5.2f} ({texte_cartes(validation_cartes)}) | "
+                f"Record: {meilleur_global_score:5.2f}"
             )
 
             population = nouvelle_population(classement, population, fitnesses, gens_sans_progres)

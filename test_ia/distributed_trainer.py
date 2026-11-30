@@ -23,13 +23,14 @@ from genetic_trainer import (
     NB_PARTIES_EVAL,
     NB_SEEDS_RENOUVELEES,
     POPULATION_SIZE,
-    SEEDS_VALIDATION,
     affiner_finalistes,
     creer_population_initiale,
     ecrire_meilleur_genome,
     evaluer_population,
     nouvelle_population,
     sigma_mutation,
+    texte_cartes,
+    valider_par_carte,
 )
 
 # PC des salles qui répondent en SSH : salle A10 (28 cœurs chacun) et salle C21 (16 cœurs chacun,
@@ -154,10 +155,12 @@ class RemoteWorkerPool:
                 self.workers[host] = proc
         print(f"Workers SSH actifs ({len(self.workers)}) : {', '.join(self.workers.keys()) or 'aucun (mode local)'}")
 
-    def evaluate(self, population: list[np.ndarray], seeds: list[int]) -> list[float]:
+    def evaluate(
+        self, population: list[np.ndarray], seeds: list[int], cartes: dict[str, float] | None = None
+    ) -> list[float]:
         active_hosts = list(self.workers.keys())
         if not active_hosts:
-            return evaluer_population(self.local_pool, population, seeds)
+            return evaluer_population(self.local_pool, population, seeds, cartes)
 
         # File d'attente : chaque machine prend un paquet, puis le suivant dès qu'elle a fini.
         # Les machines chargées (autres utilisateurs) en font moins, sans faire attendre les autres.
@@ -170,7 +173,7 @@ class RemoteWorkerPool:
         def interroger(host: str, indices: list[int]) -> list[float]:
             proc = self.workers.get(host)
             assert proc is not None and proc.stdin is not None and proc.stdout is not None
-            msg = json.dumps({"genomes": [population[i].tolist() for i in indices], "seeds": seeds}) + "\n"
+            msg = json.dumps({"genomes": [population[i].tolist() for i in indices], "seeds": seeds, "cartes": cartes}) + "\n"
             proc.stdin.write(msg)
             proc.stdin.flush()
             resp = proc.stdout.readline()
@@ -202,7 +205,7 @@ class RemoteWorkerPool:
         # Paquets restants (toutes les machines sont tombées) : joués ici
         while not file_paquets.empty():
             indices = file_paquets.get_nowait()
-            scores = evaluer_population(self.local_pool, [population[i] for i in indices], seeds)
+            scores = evaluer_population(self.local_pool, [population[i] for i in indices], seeds, cartes)
             for i, score in zip(indices, scores):
                 fitnesses[i] = score
         return fitnesses
@@ -276,7 +279,7 @@ def lancer_entrainement_distribue(
             )
             best_score_gen, best_w_gen = classement[0]
             mean_score_gen = float(np.mean(fitnesses))
-            score_validation = cluster.evaluate([best_w_gen], SEEDS_VALIDATION)[0]
+            score_validation, validation_cartes = valider_par_carte(cluster.evaluate, best_w_gen)
 
             if score_validation > meilleur_global_score:
                 meilleur_global_score = score_validation
@@ -298,6 +301,7 @@ def lancer_entrainement_distribue(
                 "max_fitness": round(float(best_score_gen), 4),
                 "mean_fitness": round(float(mean_score_gen), 4),
                 "validation_fitness": round(float(score_validation), 4),
+                "validation_par_carte": {c: round(s, 4) for c, s in validation_cartes.items()},
                 "record_fitness": round(float(meilleur_global_score), 4),
                 "sigma": sigma_courant,
                 "active_workers": len(cluster.workers),
@@ -311,10 +315,10 @@ def lancer_entrainement_distribue(
 
             print(
                 f"Gen {gen:03d}/{NB_GENERATIONS} ({dt:4.1f}s | tot {elapsed/60:4.1f}m) | "
-                f"Max: {best_score_gen:7.2f} | "
-                f"Moy: {mean_score_gen:7.2f} | "
-                f"Valid: {score_validation:7.2f} | "
-                f"Record: {meilleur_global_score:7.2f}"
+                f"Max: {best_score_gen:5.2f} | "
+                f"Moy: {mean_score_gen:5.2f} | "
+                f"Valid: {score_validation:5.2f} ({texte_cartes(validation_cartes)}) | "
+                f"Record: {meilleur_global_score:5.2f}"
             )
             if gen % 25 == 0 or gen == NB_GENERATIONS:
                 sauvegarder_population(gen, classement, historique, checkpoints_dir)

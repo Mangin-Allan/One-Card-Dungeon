@@ -20,7 +20,8 @@ def main() -> None:
             genomes = [np.array(w, dtype=np.float32) for w in payload["genomes"]]
             seeds = payload["seeds"]
 
-            fitnesses = evaluer_population(executor, genomes, seeds)
+            # cartes : None pour les cartes d'entraînement, sinon {carte: poids} (validation par carte)
+            fitnesses = evaluer_population(executor, genomes, seeds, payload.get("cartes"))
             sys.stdout.write(json.dumps(fitnesses) + "\n")
             sys.stdout.flush()
 
