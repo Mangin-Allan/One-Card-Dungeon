@@ -14,6 +14,7 @@ from ocd_lib.state.StateRollDice import StateRollDice
 
 if TYPE_CHECKING:
     from ocd_app.services.AutoSave import AutoSave
+    from ocd_app.view_models.BotDriver import BotDriver
 
 
 class IGameManagerService(ABC):
@@ -26,6 +27,8 @@ class IGameManagerService(ABC):
         save_id (int | None): The save of this game in the API, None until it is saved.
         crash_id (int | None): The crash copy of this game in the API (autosave), None until written.
         auto_save (AutoSave | None): The autosave of the game, kept with it between its screens.
+        bot_driver (BotDriver | None): The bot that plays this game while the player watches, None
+            when the player plays. Kept with the game between its screens.
 
     Methods:
         next(self) -> None:
@@ -93,6 +96,7 @@ class IGameManagerService(ABC):
     save_id: int | None = None
     crash_id: int | None = None
     auto_save: AutoSave | None = None
+    bot_driver: BotDriver | None = None
 
     @abstractmethod
     def serialise(self) -> str:

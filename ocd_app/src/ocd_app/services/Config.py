@@ -16,6 +16,8 @@ class Config:
             OCD_GAME_SERVER_URL (the deployed server by default).
         GAME_SOCKET_URL (str): The Socket.IO address of the multiplayer server (lobby, games), from
             OCD_GAME_SOCKET_URL (the deployed server by default).
+        BOT_GENOME_FILE (str): The genome (best_genome.json of a training) the bot plays with, from
+            OCD_BOT_GENOME; empty for the genome shipped with the game.
     """
 
     WINDOW_ASPECT_RATIO = 9 / 7
@@ -33,3 +35,5 @@ class Config:
         "OCD_GAME_SOCKET_URL",
         "wss://codefirst.iut.uca.fr/kubernetes/web-socket/iut-inf63-projets-etudiants-onecarddungeon/api-websocket",
     )
+    # Le bot joue avec ce génome : changer de génome, c'est juste changer ce chemin
+    BOT_GENOME_FILE = os.getenv("OCD_BOT_GENOME", "")

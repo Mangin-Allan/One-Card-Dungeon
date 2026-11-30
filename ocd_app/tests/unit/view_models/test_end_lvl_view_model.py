@@ -2,7 +2,12 @@
 
 from unittest.mock import Mock
 
+from ocd_app.view_models.BotDriver import BotDriver
+from ocd_app.view_models.BotStep import BotStep
+from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
+from ocd_lib.actions.RewardHpAction import RewardHpAction
+from ocd_lib.actions.RewardStatAction import RewardStatAction
 
 _STATS = (("move", 1, "move"), ("attack", 1, "attack"), ("defense", 1, "defense"), ("range", 1, "range"))
 
@@ -27,3 +32,45 @@ def test_a_base_stat_at_6_can_not_be_chosen() -> None:
 
     assert [option.available for option in vm.stat_options] == [True, False, True, True]
     assert vm.stat_options[1].key == "attack"
+    assert "max" in vm.stat_options[1].label.lower()
+
+
+def bot_choosing(step: BotStep | None) -> Mock:
+    driver = Mock(spec=BotDriver)
+    driver.update.return_value = step
+    return driver
+
+
+def test_the_bot_upgrades_the_stat_it_chose() -> None:
+    on_upgrade = Mock()
+    driver = bot_choosing(BotStep(BotStepKind.REWARD, RewardStatAction(0, defense=1)))
+    vm = EndLvlViewModel(3, 6, _STATS, Mock(), on_upgrade, bot_driver=driver)
+
+    assert vm.is_bot_choice is True
+    assert vm.update_bot(700) is True
+    on_upgrade.assert_called_once_with((0, 0, 1, 0))
+
+
+def test_the_bot_heals_when_it_chose_the_heal() -> None:
+    on_heal = Mock()
+    vm = EndLvlViewModel(3, 6, _STATS, on_heal, Mock(), bot_driver=bot_choosing(BotStep(BotStepKind.REWARD, RewardHpAction(0))))
+
+    assert vm.update_bot(700) is True
+    on_heal.assert_called_once()
+
+
+def test_nothing_is_chosen_before_the_delay_of_the_bot() -> None:
+    on_heal, on_upgrade = Mock(), Mock()
+    vm = EndLvlViewModel(3, 6, _STATS, on_heal, on_upgrade, bot_driver=bot_choosing(None))
+
+    assert vm.update_bot(10) is False
+    on_heal.assert_not_called()
+    on_upgrade.assert_not_called()
+
+
+def test_the_player_chooses_when_there_is_no_bot() -> None:
+    vm = EndLvlViewModel(3, 6, _STATS, Mock(), Mock())
+
+    assert vm.is_bot_choice is False
+    assert vm.update_bot(10_000) is False
+

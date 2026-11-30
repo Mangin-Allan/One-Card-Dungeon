@@ -157,6 +157,11 @@ class EndLevelView(AbcView):
         self.view_model.choose_stat(stat_index)
         self.navigation_manager.goto(self._return_view)
 
+    def update(self, dt_ms: int) -> None:
+        """In a game played by the bot, let it choose the reward, then go back to the game."""
+        if self.navigation_manager.current_view is self and self.view_model.update_bot(dt_ms):
+            self.navigation_manager.goto(self._return_view)
+
     def handle_event(self, event: pygame.event.Event) -> None:
         """
         Handle the hover and the click of the reward buttons.
@@ -164,6 +169,8 @@ class EndLevelView(AbcView):
         Args:
             event (pygame.event.Event): The Pygame event to process.
         """
+        if self.view_model.is_bot_choice:
+            return  # le bot choisit : les boutons montrent les récompenses, sans être cliquables
         if event.type == pygame.MOUSEMOTION:
             changed = [
                 btn.rect
