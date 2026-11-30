@@ -72,12 +72,13 @@ POIDS_BUILD = {
 # la lecture directe (positif = l'IA recherche ce comportement). Les noms des deux versions du
 # vecteur sont listés : un nom absent du schéma est ignoré (m{i}_ = un emplacement par monstre).
 INDICATEURS_STYLE = {
-    "Kiting (tirer sans être touché)": [("m{i}_kiting_advantage", +1), ("has_kiting_advantage", +1)],
-    "Garde ses distances": [("m{i}_path_dist", +1), ("min_monster_path_dist", +1), ("mean_monster_dist", +1)],
+    "Kiting (tirer sans être touché)": [("m{i}_kiting_advantage", +1), ("has_kiting_advantage", +1), ("safe_kite", +1)],
+    "Garde ses distances": [("m{i}_path_dist", +1), ("min_monster_path_dist", +1), ("mean_monster_dist", +1), ("threat_margin", +1)],
     "Se met à couvert": [("real_incoming_damage", -1), ("is_completely_safe", +1), ("can_be_hit_count", -1)],
-    "Fuit les monstres qui arrivent": [("threat_next_turn", -1), ("threat_damage", -1)],
+    "Fuit les monstres qui arrivent": [("threat_next_turn", -1), ("threat_damage", -1), ("lethal_threat", -1), ("escape_tiles", +1)],
     "Veut vider la salle vite": [
         ("monsters_hp_left", -1), ("m{i}_hits_left", -1), ("sum_monsters_hp_ratio", -1), ("alive_monsters_ratio", -1),
+        ("hit_next_turn", +1), ("kills_next_turn", +1),
     ],
 }
 

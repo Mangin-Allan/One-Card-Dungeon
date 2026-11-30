@@ -2,6 +2,7 @@ import numpy as np
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Map import Map
+from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.models.entities.Monster import Monster
 
@@ -10,15 +11,40 @@ from ocd_lib.models.entities.Monster import Monster
 # bonus fixe qui ne dépend jamais des monstres à venir : l'IA ne peut pas voir à quoi elles servent.
 # False : vecteur d'origine (14 features), pour comparer les deux versions à l'entraînement.
 FEATURES_PLACEMENT = True
+# Features relatives dans S_action : menace mesurée selon le move, la portée et l'attaque des
+# monstres face à la position et aux PV du joueur. Sans elles, la menace est tout ou rien
+# (_threat_attack) : rester à 1 ou à 6 cases hors de la zone d'un monstre vaut pareil, donc l'IA
+# n'a aucun repère pour se placer juste hors de portée. Elles dépendent de la position : une
+# feature fixe pendant tout le tour (ex. écart de portée) s'annulerait entre les actions comparées.
+# False : vecteur de 19 features, pour comparer les deux versions à l'entraînement.
+FEATURES_RELATIVES = True
+# Features du prochain tour dans S_action : le plateau est noté après la riposte des monstres, donc
+# au début du tour suivant. Elles disent ce que le joueur pourra y faire avec un dé moyen : frapper
+# (les monstres reculent pour tirer de loin, il faut d'abord réduire l'écart), annuler la riposte,
+# tuer, ou se replier hors de portée.
+FEATURES_PROCHAIN_TOUR = True
+# Choix des dés par simulation complète du tour pour chaque assignation (les poids S_dices ne
+# servent alors pas : la planification note les tours avec les poids S_action).
+PLANIFIER_DES = True
+# Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
+# level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
+SANS_POIDS_INUTILES = True
 # Valeur moyenne d'un dé : le move d'un tour est move de base + dé (la portée, elle, n'a pas de dé).
 DE_MOYEN = 3.5
 
-DICE_VEC_SIZE = 6
-ACTION_VEC_SIZE = 19
+DICE_VEC_SIZE = 0 if SANS_POIDS_INUTILES and PLANIFIER_DES else 6
+ACTION_VEC_SIZE = (
+    19 - (1 if SANS_POIDS_INUTILES else 0) + (3 if FEATURES_RELATIVES else 0) + (4 if FEATURES_PROCHAIN_TOUR else 0)
+)
 REWARD_VEC_SIZE = 18 if FEATURES_PLACEMENT else 14
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 43 flottants (39 sans placement)
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 43 avec tous les réglages actuels
 
 DISTANCE_MAX = 15.0
+# Marge de menace au-delà de laquelle être plus loin ne change plus rien, en points de déplacement
+# comme optimal_travel (2 par case orthogonale, 3 en diagonale) : environ 3 cases.
+MARGE_MENACE_MAX = 6.0
+# Nombre de cases de repli hors menace à partir duquel en avoir plus ne change plus rien.
+REPLI_MAX = 8.0
 TOURS_MOITIE = 15.0
 TOURS_SANS_COUP = 200.0
 
@@ -339,20 +365,159 @@ _FEATURES_PLACEMENT_SCHEMA = [
 if FEATURES_PLACEMENT:
     SCHEMA_METADATA["weights_reward"].extend(_FEATURES_PLACEMENT_SCHEMA)
 
+_FEATURES_RELATIVES_SCHEMA = [
+    {
+        "index": 19,
+        "name": "threat_margin",
+        "description": "Plus petite marge entre le trajet d'un monstre et sa zone d'attaque (path - move - range en points de déplacement, / 6, entre -1 et 1)",
+        "neg_1": "Se place au cœur de la zone que les monstres peuvent atteindre",
+        "pos_1": "Se place hors de la zone que les monstres peuvent atteindre à leur tour",
+    },
+    {
+        "index": 20,
+        "name": "safe_kite",
+        "description": "1 si un monstre est à portée de tir et ne peut pas atteindre le joueur à son tour, même en se déplaçant",
+        "neg_1": "Ignore les positions de tir sans riposte possible",
+        "pos_1": "Cherche à tirer depuis une case que le monstre ne peut pas atteindre",
+    },
+    {
+        "index": 21,
+        "name": "lethal_threat",
+        "description": "1 si les dégâts possibles au prochain tour des monstres atteignent les PV du joueur",
+        "neg_1": "Évite les positions où la riposte peut le tuer",
+        "pos_1": "Accepte les positions où la riposte peut le tuer",
+    },
+]
+if FEATURES_RELATIVES:
+    SCHEMA_METADATA["weights_action"].extend(_FEATURES_RELATIVES_SCHEMA)
 
-def _path_cost(monster: Monster, player: AbcPlayer, current_map: Map) -> float:
+_FEATURES_PROCHAIN_TOUR_SCHEMA = [
+    {
+        "name": "hit_next_turn",
+        "description": "Marge entre le move du prochain tour (move + dé moyen) et le trajet vers la case de tir la plus proche (/ 6, entre -1 et 1, -1 si aucune)",
+        "neg_1": "Se place loin des cases d'où il pourrait frapper au prochain tour",
+        "pos_1": "Se place pour pouvoir frapper au prochain tour",
+    },
+    {
+        "name": "block_chance",
+        "description": "Probabilité que défense + dé annule la riposte des monstres qui le menacent (1 si aucune menace)",
+        "neg_1": "Accepte une riposte que la défense n'annulera pas",
+        "pos_1": "Se place là où sa défense peut annuler la riposte",
+    },
+    {
+        "name": "kills_next_turn",
+        "description": "Monstres qu'il pourra tuer au prochain tour : case de tir atteignable et PV x défense <= attaque + dé moyen (/ 4)",
+        "neg_1": "Ignore les monstres qu'il pourrait achever",
+        "pos_1": "Se place pour achever des monstres au prochain tour",
+    },
+    {
+        "name": "escape_tiles",
+        "description": "Cases atteignables au prochain tour hors de la zone de menace des monstres (/ 8, plafonné à 1)",
+        "neg_1": "Accepte de se retrouver sans repli",
+        "pos_1": "Garde des cases de repli hors de portée",
+    },
+]
+if FEATURES_PROCHAIN_TOUR:
+    SCHEMA_METADATA["weights_action"].extend(_FEATURES_PROCHAIN_TOUR_SCHEMA)
+
+if SANS_POIDS_INUTILES:
+    SCHEMA_METADATA["weights_action"] = [
+        f for f in SCHEMA_METADATA["weights_action"] if f["name"] != "level_progress"
+    ]
+    if PLANIFIER_DES:
+        SCHEMA_METADATA["weights_dices"] = []
+# Index = position dans le vecteur, recalculée car les réglages ajoutent ou retirent des features.
+for _features in SCHEMA_METADATA.values():
+    for _i, _feature in enumerate(_features):
+        _feature["index"] = _i
+
+
+def _path_cost(monster: AbcEntity, player: AbcPlayer, current_map: Map) -> float:
     """Coût de trajet réel entre un monstre et le joueur (murs contournés, mis en cache par position)."""
     return VerifManager.optimal_travel(monster.posx, monster.posy, player.posx, player.posy, current_map)
 
 
-def _threat_attack(alive_monsters: list[Monster], player: AbcPlayer, current_map: Map) -> int:
-    """Somme des attaques des monstres déjà à portée ou capables d'arriver à portée à leur tour."""
-    return sum(
-        m.attack
-        for m in alive_monsters
-        if VerifManager.is_in_range(m, player, current_map)
-        or _path_cost(m, player, current_map) <= m.move + m.range
+def _can_threaten(monster: AbcEntity, player: AbcPlayer, current_map: Map) -> bool:
+    """Le monstre est déjà à portée, ou peut y arriver à son tour."""
+    return (
+        VerifManager.is_in_range(monster, player, current_map)
+        or _path_cost(monster, player, current_map) <= monster.move + monster.range
     )
+
+
+def _threat_attack(alive_monsters: list[AbcEntity], player: AbcPlayer, current_map: Map) -> int:
+    """Somme des attaques des monstres déjà à portée ou capables d'arriver à portée à leur tour."""
+    return sum(m.attack for m in alive_monsters if _can_threaten(m, player, current_map))
+
+
+def _place(entity: AbcEntity, tile: tuple[int, int]) -> None:
+    """
+    Place l'entité sur `tile` le temps d'un calcul, en écrivant ses attributs privés pydantic.
+    Le setter de posx/posy (~1,4 µs) prévient les écouteurs de l'interface : inutile pour un
+    déplacement qu'on annule aussitôt, et trop lent pour chaque plateau du beam search.
+    """
+    private = entity.__pydantic_private__
+    if private is None or "_posx" not in private:
+        entity.posx, entity.posy = tile
+        return
+    private["_posx"], private["_posy"] = tile
+
+
+def _next_turn_vector(
+    player: AbcPlayer, alive_monsters: list[AbcEntity], current_map: Map, threat_attack: int
+) -> list[float]:
+    """
+    Ce que le joueur pourra faire au prochain tour avec un dé moyen (FEATURES_PROCHAIN_TOUR).
+
+    Chaque case est testée en y plaçant le joueur (_place), une seule fois par case : cette fonction
+    est appelée pour chaque plateau du beam search.
+    """
+    next_move = player.move + DE_MOYEN
+    next_attack = player.attack + DE_MOYEN
+    costs = VerifManager.paths_from(
+        player.posx, player.posy, current_map, VerifManager.occupied_tiles(player, current_map)
+    )
+
+    firing_cost = float("inf")
+    killable: set[int] = set()
+    escapes = 0
+    player_range = player.range
+    monster_tiles = [(i, m.posx, m.posy) for i, m in enumerate(alive_monsters)]
+    start = (player.posx, player.posy)
+    try:
+        for tile, cost in costs.items():
+            reachable = cost <= next_move
+            in_range = []
+            for i, mx, my in monster_tiles:
+                dx, dy = abs(tile[0] - mx), abs(tile[1] - my)
+                # même distance que la portée : 2 par pas droit, 3 par pas en diagonale
+                if min(dx, dy) * 3 + abs(dx - dy) * 2 <= player_range:
+                    in_range.append(i)
+            if not in_range and not reachable:
+                continue
+            _place(player, tile)
+            hits = [i for i in in_range if VerifManager.has_line_of_sight(player, alive_monsters[i], current_map)]
+            if hits:
+                firing_cost = min(firing_cost, cost)
+            if reachable:
+                killable.update(
+                    i for i in hits if alive_monsters[i].hp * alive_monsters[i].defense <= next_attack
+                )
+                if not any(_can_threaten(m, player, current_map) for m in alive_monsters):
+                    escapes += 1
+    finally:
+        _place(player, start)
+
+    hit_margin = (next_move - firing_cost) / MARGE_MENACE_MAX if firing_cost != float("inf") else -1.0
+    # La riposte est annulée si défense + dé > attaque cumulée (dégâts = attaque // défense)
+    block = 1.0 if threat_attack == 0 else _die_chance(threat_attack - player.defense + 1)
+
+    return [
+        float(np.clip(hit_margin, -1.0, 1.0)),  # Frapper au prochain tour (portée de base)
+        block,                                   # Annuler la riposte
+        len(killable) / 4.0,                     # Monstres tuables au prochain tour
+        min(1.0, escapes / REPLI_MAX),           # Cases de repli hors menace
+    ]
 
 
 def _die_chance(points_needed: int) -> float:
@@ -415,7 +580,7 @@ def precompute_dice_context(board: Board, max_move_total: int) -> dict[str, int 
 
 
 def split_genome(w: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Découpe le génome complet (39) en W_dices (6), W_action (19) et W_reward (14)."""
+    """Découpe le génome complet en W_dices, W_action et W_reward (tailles DICE/ACTION/REWARD_VEC_SIZE)."""
     idx_action_end = DICE_VEC_SIZE + ACTION_VEC_SIZE
     return w[:DICE_VEC_SIZE], w[DICE_VEC_SIZE:idx_action_end], w[idx_action_end:]
 
@@ -472,7 +637,8 @@ def board_to_dice_vector(board: Board, context: dict[str, int | float] | None = 
 
 def board_to_action_vector(board: Board) -> np.ndarray:
     """
-    Vecteur S_action (19 flottants) utilisé pendant StatePlayer / _evaluer_apres_riposte.
+    Vecteur S_action (ACTION_VEC_SIZE flottants, selon les réglages en tête du fichier) utilisé pendant
+    StatePlayer / _evaluer_apres_riposte.
     Invariances par permutation des monstres + suivi continu des PV + coût de trajet Dijkstra.
     """
     if board.current_map is None or board.current_map_index is None:
@@ -503,7 +669,8 @@ def board_to_action_vector(board: Board) -> np.ndarray:
     )
     defense = max(1, player.defense_total)
     real_damage = incoming_attack // defense
-    threat_damage = _threat_attack(alive_monsters, player, current_map) // defense
+    threat_attack = _threat_attack(alive_monsters, player, current_map)
+    threat_damage = threat_attack // defense
 
     hp_ratio = max(0.0, player.hp) / max(1, player.max_hp)
     hp_missing_sq = (1.0 - hp_ratio) ** 2
@@ -520,13 +687,16 @@ def board_to_action_vector(board: Board) -> np.ndarray:
         min(1.0, real_damage / 6.0),            # [6] Dégâts réels immédiats
         min(1.0, threat_damage / 6.0),          # [7] Dégâts potentiels après déplacement ennemi
         1.0 if incoming_attack == 0 else 0.0,   # [8] Totalement hors portée / hors vue ennemie
-        board.current_map_index / total_levels, # [9] Progression dans le donjon
+        # [9] Progression dans le donjon (s'annule entre les actions d'un même tour)
+        *([] if SANS_POIDS_INUTILES else [board.current_map_index / total_levels]),
     ]
 
     # 2. Monstres agrégés (9 valeurs)
     base_monster_hp = max(1, base_monster.hp)
     if not alive_monsters:
         monsters_vec = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        relatives_vec = [1.0, 0.0, 0.0]
+        next_turn_vec = [1.0, 1.0, 0.0, 1.0]
     else:
         hp_ratios = [m.hp / base_monster_hp for m in alive_monsters]
         path_dists = [_path_cost(m, player, current_map) for m in alive_monsters]
@@ -552,7 +722,26 @@ def board_to_action_vector(board: Board) -> np.ndarray:
             has_kiting,
         ]
 
-    return np.array(player_vec + monsters_vec, dtype=np.float32)
+        # 3. Menace relative aux stats des monstres (3 valeurs, FEATURES_RELATIVES)
+        #    puis 4. Prochain tour (4 valeurs, FEATURES_PROCHAIN_TOUR)
+        margins = [p - (m.move + m.range) for p, m in zip(path_dists, alive_monsters)]
+        safe_kite = any(
+            ch and not _can_threaten(m, player, current_map)
+            for ch, m in zip(can_hits, alive_monsters)
+        )
+        relatives_vec = [
+            float(np.clip(min(margins) / MARGE_MENACE_MAX, -1.0, 1.0)),  # Marge de menace
+            1.0 if safe_kite else 0.0,                                     # Tir sans riposte possible
+            # Riposte potentiellement mortelle, avec la défense moyenne du prochain tour (dé relancé)
+            1.0 if threat_attack // (player.defense + DE_MOYEN) >= player.hp else 0.0,
+        ]
+        next_turn_vec = _next_turn_vector(player, alive_monsters, current_map, threat_attack)
+
+    if not FEATURES_RELATIVES:
+        relatives_vec = []
+    if not FEATURES_PROCHAIN_TOUR:
+        next_turn_vec = []
+    return np.array(player_vec + monsters_vec + relatives_vec + next_turn_vec, dtype=np.float32)
 
 
 def board_to_reward_vector(board: Board) -> np.ndarray:
