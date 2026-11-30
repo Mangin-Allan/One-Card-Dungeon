@@ -5,10 +5,18 @@ from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.models.entities.Monster import Monster
 
+# Features de placement dans S_reward : portée et move du joueur comparés à ceux des monstres de
+# l'étage suivant. Sans elles, Move et Range n'ont qu'une feature chacun (leur stat brute), donc un
+# bonus fixe qui ne dépend jamais des monstres à venir : l'IA ne peut pas voir à quoi elles servent.
+# False : vecteur d'origine (14 features), pour comparer les deux versions à l'entraînement.
+FEATURES_PLACEMENT = True
+# Valeur moyenne d'un dé : le move d'un tour est move de base + dé (la portée, elle, n'a pas de dé).
+DE_MOYEN = 3.5
+
 DICE_VEC_SIZE = 6
 ACTION_VEC_SIZE = 19
-REWARD_VEC_SIZE = 14
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 39 flottants
+REWARD_VEC_SIZE = 18 if FEATURES_PLACEMENT else 14
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 43 flottants (39 sans placement)
 
 DISTANCE_MAX = 15.0
 TOURS_MOITIE = 15.0
@@ -298,6 +306,39 @@ SCHEMA_METADATA = {
     ],
 }
 
+_FEATURES_PLACEMENT_SCHEMA = [
+    {
+        "index": 14,
+        "name": "range_margin_next",
+        "description": "Portée du joueur - portée des monstres de l'étage suivant, / 4 (entre -1 et 1)",
+        "neg_1": "Accepte d'avoir moins de portée que les monstres à venir",
+        "pos_1": "Monte la portée pour tirer de plus loin que les monstres à venir",
+    },
+    {
+        "index": 15,
+        "name": "outrange_next",
+        "description": "1 si la portée du joueur dépasse celle des monstres de l'étage suivant",
+        "neg_1": "Ignore le palier de portée des monstres à venir",
+        "pos_1": "Cherche à dépasser la portée des monstres à venir (toucher sans être touché)",
+    },
+    {
+        "index": 16,
+        "name": "move_margin_next",
+        "description": "Move du joueur (base + dé moyen 3.5) - move des monstres de l'étage suivant, / 6 (entre -1 et 1)",
+        "neg_1": "Accepte d'être plus lent que les monstres à venir",
+        "pos_1": "Monte le move pour être plus rapide que les monstres à venir",
+    },
+    {
+        "index": 17,
+        "name": "kite_next",
+        "description": "1 si portée > portée des monstres ET move moyen >= leur move (kiting possible, approximation)",
+        "neg_1": "Ignore la possibilité de kiter les monstres à venir",
+        "pos_1": "Construit un build qui tire puis recule hors de portée",
+    },
+]
+if FEATURES_PLACEMENT:
+    SCHEMA_METADATA["weights_reward"].extend(_FEATURES_PLACEMENT_SCHEMA)
+
 
 def _path_cost(monster: Monster, player: AbcPlayer, current_map: Map) -> float:
     """Coût de trajet réel entre un monstre et le joueur (murs contournés, mis en cache par position)."""
@@ -516,7 +557,7 @@ def board_to_action_vector(board: Board) -> np.ndarray:
 
 def board_to_reward_vector(board: Board) -> np.ndarray:
     """
-    Vecteur S_reward (14 flottants) utilisé pendant StateEndLvl.
+    Vecteur S_reward (REWARD_VEC_SIZE flottants : 18, ou 14 sans FEATURES_PLACEMENT) utilisé pendant StateEndLvl.
     Inclut les probabilités au dé et le bilan estimé du prochain étage (_level_outlook).
     """
     if board.current_map_index is None:
@@ -538,6 +579,17 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
     die_tank = _die_chance(next_monster.attack - player.defense + 1)
     next_dmg, next_turns, next_survival = _level_outlook(player, n_next_monsters, next_monster)
 
+    placement: list[float] = []
+    if FEATURES_PLACEMENT:
+        outrange = player.range > next_monster.range
+        move_moyen = player.move + DE_MOYEN
+        placement = [
+            float(np.clip((player.range - next_monster.range) / 4.0, -1.0, 1.0)),  # [14]
+            1.0 if outrange else 0.0,                                               # [15]
+            float(np.clip((move_moyen - next_monster.move) / 6.0, -1.0, 1.0)),      # [16]
+            1.0 if outrange and move_moyen >= next_monster.move else 0.0,           # [17]
+        ]
+
     return np.array([
         hp_ratio,               # [0] Ratio PV après action
         hp_missing_sq,          # [1] Déficit quadratique de PV (0 si soin)
@@ -553,4 +605,5 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
         next_dmg,               # [11] Dégâts moyens/tour attendus au prochain étage
         next_turns,             # [12] Durée continue estimée du prochain étage
         next_survival,          # [13] Part du prochain étage encaissable avec les PV actuels
+        *placement,             # [14-17] Portée et move face au prochain étage (FEATURES_PLACEMENT)
     ], dtype=np.float32)
