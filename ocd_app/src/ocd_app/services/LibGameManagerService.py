@@ -28,6 +28,8 @@ class LibGameManagerService(IGameManagerService):
             Advance the game state to the next turn.
         execute(self, action: IAction) -> None:
             Execute an action in the current game state.
+        reverse(self, number: int = -1):
+            Allow the user to reverse action that he have executed.
         board(self) -> Board:
             Return the current game board.
         state(self) -> AbcState:
@@ -104,6 +106,8 @@ class LibGameManagerService(IGameManagerService):
         """
         self.manager.execute(action)
 
+    def reverse(self, number: int = -1):
+        self.manager.reverse(number)
 
     def board(self) -> Board:
         """Return the current game board."""

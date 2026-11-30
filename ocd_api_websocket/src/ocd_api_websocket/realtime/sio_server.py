@@ -424,6 +424,7 @@ async def _handle_game_message(
     room_manager: RoomManager,
     emit_to_sid: EmitFn,
 ) -> None:
+    
     room = room_manager.get_room(room_id)
     if not room:
         await emit_to_sid(sid, {"type": "ERROR", "message": f"Salle '{room_id}' introuvable."})
@@ -511,6 +512,14 @@ async def _handle_game_message(
                 if player_index in room.assigned_players:
                     return
                 gm.execute(ActionFactory.build_skill(player_index, players[player_index], data))
+
+            # Reverse action(s)
+            elif action_type == "REVERSE":
+                if "number" in data:
+                    number = data["number"]
+                else:
+                    number = -1
+                gm.reverse(number)
 
             # 3. Fin de phase / tour
             elif action_type == "NEXT_PHASE":

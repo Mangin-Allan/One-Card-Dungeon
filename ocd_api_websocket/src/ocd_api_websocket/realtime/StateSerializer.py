@@ -3,6 +3,7 @@
 import copy
 from typing import Any
 
+from ocd_lib.actions.interfaces.IReversibleAction import IReversibleAction
 from ocd_lib.managers.GameManager import GameManager
 
 
@@ -71,7 +72,17 @@ class StateSerializer:
         raw_rewarded: set[int] = getattr(room, "rewarded_players", set())
 
         snapshot: dict[str, Any] = {
-            "current_state": type(gm.state).__name__,
+            "current_state": {
+                "type": type(gm.state).__name__,
+                "past_actions": {
+                    str(idx): {
+                        "type": type(action).__name__,
+                        "reversible": True if isinstance(action,IReversibleAction) else False,
+                        **({"player": action.player} if isinstance(action,IReversibleAction) else {})
+                    }
+                    for idx, action in enumerate(gm.state.past_actions)
+                }
+            },
             "level": getattr(board, "current_map_index", 0),
             "round": getattr(room, "round", 0),
             "active_player_index": getattr(room, "active_player_index", 0),
@@ -171,6 +182,23 @@ class StateSerializer:
             delta["removed_monsters"] = removed_monsters
         if monster_diffs:
             delta["monsters"] = monster_diffs
+
+        # Diff sur les actions de l'état
+        prev_past_actions = previous["current_state"]["past_actions"]
+        curr_past_actions = current["current_state"]["past_actions"]
+        added_actions: dict[str, Any] = {}
+        for idx in range(len(prev_past_actions),len(curr_past_actions)):
+            added_actions[str(idx)] = curr_past_actions[str(idx)]
+        
+        removed_action = [
+            m_idx for m_idx in prev_past_actions if m_idx not in curr_past_actions
+        ]
+
+        if removed_action:
+            delta["removed_action"] = removed_action
+        if added_actions:
+            delta["current_state"]["past_actions"] = added_actions
+
 
         return {
             "type": "STATE_DELTA",

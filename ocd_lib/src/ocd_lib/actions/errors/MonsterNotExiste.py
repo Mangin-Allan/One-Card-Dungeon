@@ -3,7 +3,7 @@ from ocd_lib.interfaces.IActionError import IActionError
 
 class MonsterNotExiste(IActionError):
     """
-    When an error occure in the monster .
+    When the selected monster dosn't existe.
 
     Methods:
         get_info(self) -> str:

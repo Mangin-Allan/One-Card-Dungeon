@@ -5,11 +5,11 @@ from ocd_api_websocket.realtime.StateSerializer import StateSerializer
 
 
 class DummyState:
-    pass
+    past_actions = ""
 
 
 class NextState:
-    pass
+    past_actions = ""
 
 
 def _make_gm(
@@ -55,7 +55,7 @@ class TestStateSerializer:
         serializer = StateSerializer()
         snap = serializer.build_full_snapshot(gm, room)
 
-        assert snap["current_state"] == "DummyState"
+        assert snap["current_state"]["type"] == "DummyState"
         assert snap["level"] == 1
         assert snap["active_player_index"] == 1
         assert snap["rolled_players"] == [0, 1]
@@ -113,7 +113,7 @@ class TestStateSerializer:
 
         assert res["type"] == "STATE_DELTA"
         changes = res["changes"]
-        assert changes["current_state"] == "NextState"
+        assert changes["current_state"]["type"] == "NextState"
         assert changes["active_player_index"] == 1
         assert changes["rolled_players"] == [0]
         assert changes["players"] == {"0": {"posx": 2}}

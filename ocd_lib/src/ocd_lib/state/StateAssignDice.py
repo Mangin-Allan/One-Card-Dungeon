@@ -22,6 +22,3 @@ class StateAssignDice(AbcState):
 
         return StatePlayer
     
-    def after_action_execution(self, board: Board, action: IAction):
-        """Handle a completed dice-assignment action."""
-        return

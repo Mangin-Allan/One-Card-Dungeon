@@ -11,6 +11,7 @@ from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
+from ocd_lib.actions.interfaces.IReversibleAction import IReversibleAction
 from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.actions.player_actions.RangerAction import RangerAction
@@ -19,6 +20,7 @@ from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
+from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
@@ -36,9 +38,19 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
     "StateMonster": StateMonster,
     "StateEndLvl": StateEndLvl,
     "StateWin": StateWin,
-    "StateGameOver": StateGameOver,
+    "StateGameOver": StateGameOver
 }
 
+# c'est pas beau de faire comme ça mais je ne vois pas d'autre moyen
+class StubNonReversibleAction(IAction):
+    def execute(self, map: Map) -> None:
+        pass
+
+class StubReversibleAction(IAction,IReversibleAction):
+    def execute(self, map: Map) -> None:
+        pass
+    def reverse(self, map: Map) -> None:
+        return super().reverse(map)
 
 # Shown in the terminal of the game (WARNING and above, without any logging configuration).
 logger = logging.getLogger(__name__)
@@ -281,9 +293,20 @@ class RemoteGameManagerService(IGameManagerService):
             self._sync_board_level(int(changes["level"]))
 
         if "current_state" in changes:
-            state_cls = STATE_CLASS_MAP.get(changes["current_state"])
-            if state_cls:
-                self._state = _mirror_state(state_cls)
+            if "type" in changes["current_state"]:
+                state_cls = STATE_CLASS_MAP.get(changes["current_state"]["type"])
+                if state_cls:
+                    self._state = _mirror_state(state_cls)
+                    self._state.past_actions = []
+            if "past_actions" in changes["current_state"]:
+                for action in changes["current_state"]["past_actions"].values():
+                    if action["reversible"] == True:
+                        self._state.past_actions.append(StubReversibleAction(action["player"]))
+                    else:
+                        self._state.past_actions.append(StubNonReversibleAction())
+        else:
+            for key in changes.get("removed_action",[]):
+                self._state.past_actions.pop(int(key))
 
         if "active_player_index" in changes:
             self._active_player_index = changes["active_player_index"]
@@ -333,6 +356,7 @@ class RemoteGameManagerService(IGameManagerService):
         self.bridge.send({"action": "NEXT_PHASE"})
 
     def execute(self, action: IAction) -> None:
+        # TODO: faire un match case ?
         if isinstance(action, RollDiceAction):
             self.bridge.send({"action": "ROLL_DICE"})
         elif isinstance(action, AssignDiceAction):
@@ -367,6 +391,12 @@ class RemoteGameManagerService(IGameManagerService):
                 "defense": action.defense,
                 "move": action.move,
             })
+
+    def reverse(self, number: int = -1):
+        self.bridge.send({
+            "action": "REVERSE",
+            "number": number
+        })
 
     def board(self) -> Board:
         return self._board

@@ -47,7 +47,8 @@ class GameView(AbcView):
     MONSTER_PANEL_HEIGHT = 148
     PLAYER_PANEL_HEIGHT = 152
     DICE_SIZE = 44
-    ACTION_BUTTON_SIZE = (240, 48)
+    ACTION_BUTTON_SIZE = (232, 48)
+    ROLLBACK_BUTTON_SIZE = (48, 48)
     SKILL_BUTTON_WIDTH = 56
     SETTINGS_BUTTON_SIZE = 32
     VEIL_ALPHA = 90  # opacity of the veils over the tiles (move zone, monsters in range)
@@ -129,6 +130,16 @@ class GameView(AbcView):
             width,
             height,
         )
+        rollback_width, rollback_height = self.ROLLBACK_BUTTON_SIZE
+        rollback_rect = pygame.Rect(
+            shared_rect.left - self.theme.GRID - rollback_width,
+            shared_rect.top,
+            rollback_width,
+            rollback_height,
+        )
+        self.rollback_button = Button(
+            rollback_rect, self.theme, "UNDO", self._on_rollback_last_action
+        )
         self._waiting_button = Button(shared_rect, self.theme, "WAITING...", lambda: None, primary=False)
         self._waiting_button.enabled = False
         self.settings_button = self._create_settings_button()
@@ -183,6 +194,7 @@ class GameView(AbcView):
             self.refresh_rects([
                 *tray_rects,
                 self.action_buttons[StateAssignDice].rect,
+                self.rollback_button.rect,
                 *(button.rect for button in self.player_panel.buttons),
             ])
         elif changed_dice:
@@ -208,6 +220,8 @@ class GameView(AbcView):
         for button in set(self.action_buttons.values()):
             if button.enabled:
                 button.draw(self.screen)
+        if self.rollback_button.enabled:
+            self.rollback_button.draw(self.screen)
         if self.view_model.is_state_active(StateAssignDice):
             self.player_panel.draw_buttons(self.screen)
         if self._waiting_button.enabled:
@@ -434,7 +448,7 @@ class GameView(AbcView):
         return SettingsButton(rect, self.theme, "", self._on_settings)
 
     def _sync_action_buttons(self) -> None:
-        """Enable the button of the current state and the gear, and start or end the dice assignment."""
+        """Synchronize action and rollback buttons, the gear, and the dice assignment."""
         self.settings_button.enabled = self.view_model.can_save
         self.settings_button.update_hover(self._mouse_pos)
         self._waiting_button.enabled = False
@@ -460,8 +474,9 @@ class GameView(AbcView):
             and self._dice_assignment.is_complete
         )
         self.action_buttons[StatePlayer].enabled = self.view_model.can_end_turn
+        self.rollback_button.enabled = self.view_model.can_rollback_last_action()
 
-        for button in set(self.action_buttons.values()):
+        for button in (*set(self.action_buttons.values()), self.rollback_button):
             if button.enabled:
                 button.update_hover(self._mouse_pos)
 
@@ -496,6 +511,7 @@ class GameView(AbcView):
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateAssignDice].rect,
+                self.rollback_button.rect,
             ])
 
     def _on_roll_dice(self) -> None:
@@ -507,6 +523,7 @@ class GameView(AbcView):
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateRollDice].rect,
+                self.rollback_button.rect,
                 self.settings_button.rect,
             ])
         elif self.view_model.is_game_over:
@@ -535,7 +552,28 @@ class GameView(AbcView):
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateAssignDice].rect,
+                self.rollback_button.rect,
             ])
+
+    def _on_rollback_last_action(self) -> None:
+        """Reverse the last game action and redraw the parts of the view it may change."""
+        if not self.view_model.rollback_last_action():
+            return
+
+        self.changed.extend(self.map.draw_changed())
+        self._cached_display_map = None
+        self._cached_map_rect = None
+        self._sync_action_buttons()
+        _, map_rect = self._get_display_map()
+        self.refresh_rects([
+            map_rect,
+            self._get_monster_panel_rect(),
+            self._get_player_panel_rect(),
+            self._get_dice_tray_panel_rect(),
+            *(button.rect for button in set(self.action_buttons.values())),
+            self.rollback_button.rect,
+            self.settings_button.rect,
+        ])
 
     def _on_end_turn(self) -> None:
         """End the turn of the player without freezing during monster resolution."""
@@ -549,7 +587,9 @@ class GameView(AbcView):
             self._waiting_button.label = "MONSTER TURN"
             self._waiting_button.enabled = True
             self.action_buttons[StatePlayer].enabled = False
-            self.refresh_rects([self._waiting_button.rect])
+            self.rollback_button.enabled = self.view_model.can_rollback_last_action()
+            self.rollback_button.update_hover(self._mouse_pos)
+            self.refresh_rects([self._waiting_button.rect, self.rollback_button.rect])
             return
 
         # Solo : résolution immédiate
@@ -566,6 +606,7 @@ class GameView(AbcView):
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
                 self.action_buttons[StateRollDice].rect,
+                self.rollback_button.rect,
                 self.settings_button.rect,  # the pause menu opens again once the monsters have played
             ])
             if self.view_model.is_won:
@@ -594,6 +635,7 @@ class GameView(AbcView):
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateRollDice].rect,
+                self.rollback_button.rect,
             ])
             if self.view_model.is_game_over:
                 self.draw()
@@ -768,7 +810,12 @@ class GameView(AbcView):
                 return
             changed_rects = [
                 button.rect
-                for button in (*set(self.action_buttons.values()), self.settings_button, *self.player_panel.buttons)
+                for button in (
+                    *set(self.action_buttons.values()),
+                    self.rollback_button,
+                    self.settings_button,
+                    *self.player_panel.buttons,
+                )
                 if button.enabled and button.update_hover(event.pos)
             ]
             if changed_rects:
@@ -784,7 +831,12 @@ class GameView(AbcView):
                     self.refresh_rects([self._die_rect_at(self._drag_pos)])
                     return
 
-            for button in (*set(self.action_buttons.values()), self.settings_button, *self.player_panel.buttons):
+            for button in (
+                *set(self.action_buttons.values()),
+                self.rollback_button,
+                self.settings_button,
+                *self.player_panel.buttons,
+            ):
                 if button.enabled and button.click(event.pos):
                     return
             self._handle_grid_click(event.pos)
@@ -812,6 +864,7 @@ class GameView(AbcView):
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
                 self.action_buttons[StateAssignDice].rect,
+                self.rollback_button.rect,
             ])
 
     def _on_network_state_updated(self) -> None:
@@ -882,6 +935,7 @@ class GameView(AbcView):
                 self._get_monster_panel_rect(),
                 self._get_player_panel_rect(),
                 self.action_buttons[StatePlayer].rect,
+                self.rollback_button.rect,
             ])
             return True
         return False

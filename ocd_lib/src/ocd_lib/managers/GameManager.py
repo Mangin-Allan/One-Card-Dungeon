@@ -23,7 +23,7 @@ class GameManager:
 
     Attributes:
         board (Board): The board that stores the whole game.
-        saver (ISaver): The saver used to turn the current game into JSON.
+        saver (ISaver[Board]): The saver used to turn the current game into JSON.
         player_manager (PlayerManager): The manager that handles the actions of the players.
         monster_manager (MonsterManager): The manager that handles the actions of the monsters.
         state (AbcState): The current state of the game.
@@ -35,12 +35,12 @@ class GameManager:
             Resume a saved game from its JSON.
         serialise(self) -> str:
             Turn the game into JSON, to be resumed later with from_save.
-        startGame(self) -> None:
-            Start the game on the first level.
-        _gameOver(self) -> None:
-            End the game when the players lose.
-        _endLevel(self) -> None:
-            End the current level when the players win.
+        next(self) -> None:
+            Switch to the next state of the game.
+        execute(self, action: IAction) -> None:
+            Check if an action is executable in the current state and execute it.
+        reverse(self, number: int = -1) -> None:
+            Allow the user to reverse action that he have executed.
     """
 
     board: Board
@@ -135,3 +135,13 @@ class GameManager:
 
         action.execute(self.board.current_map)
         self.state.after_action_execution(self.board,action)
+
+    def reverse(self, number: int = -1):
+        """
+        Allow the user to reverse action that he have executed.
+        It will reverse from the last one to the old one.
+
+        Args:
+            number: The number of action, if -1 it will reverse all actions. default : -1
+        """
+        self.state.reverse(self.board, number)

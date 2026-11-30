@@ -40,9 +40,11 @@ class FakeGameManagerService(IGameManagerService):
         self._state: AbcState = state_type(self._board)
         self.executed: list[IAction] = []
         self.next_calls = 0
+        self.reverse_calls = 0
         self.serialise_calls = 0
         self._game_id = game_id
         self.on_next: Callable[[], None] | None = None
+        self.on_reverse: Callable[[], None] | None = None
         self.index = 0
         self.ended = False
         self.left = False
@@ -68,6 +70,11 @@ class FakeGameManagerService(IGameManagerService):
     def execute(self, action: IAction):
         self.executed.append(action)
         action.execute(self._board.current_map)
+
+    def reverse(self, number: int = -1):
+        self.reverse_calls += 1
+        if self.on_reverse is not None:
+            self.on_reverse()
 
     def board(self) -> Board:
         return self._board

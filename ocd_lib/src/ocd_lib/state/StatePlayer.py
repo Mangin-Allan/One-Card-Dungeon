@@ -43,9 +43,5 @@ class StatePlayer(AbcState):
         
         return StateMonster
     
-    def after_action_execution(self, board: Board, action: IAction):
-        """Handle a completed player action."""
-        return
-
 
     

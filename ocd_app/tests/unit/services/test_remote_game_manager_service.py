@@ -175,7 +175,7 @@ def test_a_new_level_from_the_server_is_the_level_shown(bridge: MagicMock) -> No
     board = _two_player_board()
     service = RemoteGameManagerService("r1", 0, board)
 
-    _receive(service, {"type": "FULL_STATE", "state": {"current_state": "StateEndLvl", "level": 1}})
+    _receive(service, {"type": "FULL_STATE", "state": {"current_state": {"type": "StateEndLvl"}, "level": 1}})
 
     assert board.current_map_index == 1
     assert isinstance(service.state(), StateEndLvl)
@@ -187,7 +187,7 @@ def test_the_monsters_only_move_when_the_server_moves_them(bridge: MagicMock) ->
     before = _positions(board)
     hp_before = [p.hp for p in board.players]
 
-    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": "StateMonster"}})
+    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": {"type": "StateMonster"}}})
 
     assert isinstance(service.state(), StateMonster)
     assert _positions(board) == before

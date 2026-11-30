@@ -775,8 +775,9 @@ def test_the_game_is_over_once_the_monsters_killed_both_players(
 
     assert all(player.hp <= 0 for player in gm.board.players)
     assert isinstance(gm.state, StateGameOver)
-    assert fake_sio.messages_for("sid-g0")[-1]["changes"]["current_state"] == "StateGameOver"
+    assert fake_sio.messages_for("sid-g0")[-1]["changes"]["current_state"]["type"] == "StateGameOver"
 
+# TODO : faire des tests sur la nouvelle magnière de fonctionenr
 
 def test_player_1_restarts_the_game_for_both(
     sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
