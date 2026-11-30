@@ -55,6 +55,22 @@ class Board(BaseModel):
         """
         return self._grids
     
+    def copy_for_simulation(self) -> "Board":
+        """
+        Copy the board to play a move in advance (the bot): copied players and current map,
+        same grids. Nothing done on the copy changes this board.
+
+        Returns:
+            Board: The copy of the board.
+        """
+        players = [player.copy_for_simulation() for player in self._players]
+        clone = Board.model_construct()
+        clone._grids = self._grids
+        clone._players = players
+        clone._current_map_index = self._current_map_index
+        clone._current_map = None if self._current_map is None else self._current_map.copy_for_simulation(players)
+        return clone
+
     @computed_field
     @property
     def current_map(self) -> Map | None:

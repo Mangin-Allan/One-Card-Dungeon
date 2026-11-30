@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from typing import Self
 
 from pydantic import BaseModel, PrivateAttr, computed_field
 
@@ -45,6 +46,18 @@ class AbcEntity(ABC,BaseModel):
     def _notify_change(self) -> None:
         for listener in tuple(self._change_listeners):
             listener()
+
+    def copy_for_simulation(self) -> Self:
+        """
+        Copy the entity to play a move in advance (the bot), without its change listeners:
+        a simulated move must not redraw the screen.
+
+        Returns:
+            Self: A copy of the same class, with the same values and no listener.
+        """
+        clone = self.model_copy()
+        clone._change_listeners = []
+        return clone
     
 
     @abstractmethod

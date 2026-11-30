@@ -1,5 +1,7 @@
+import copy
 from abc import ABC, abstractmethod
 from ctypes import ArgumentError
+from typing import Self
 
 from ocd_lib.actions.interfaces.IReversibleAction import IReversibleAction
 from ocd_lib.interfaces.IAction import IAction
@@ -47,6 +49,16 @@ class AbcState(ABC):
         super().__init__()
         self._execute(board)
         self.past_actions: list[IAction] = []
+
+    def copy_for_simulation(self) -> Self:
+        """
+        Copy the state to play a move in advance (the bot), without running it again on a board.
+        A state that keeps lists (who rolled, who was rewarded) copies them too.
+
+        Returns:
+            Self: The copy of the state.
+        """
+        return copy.copy(self)
 
 
     @abstractmethod

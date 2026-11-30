@@ -8,6 +8,7 @@ from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.models.entities.Monster import Monster
 from ocd_lib.models.entities.playerType.Player_base import PlayerBase
+from ocd_lib.savers.BoardSaver import BoardSaver
 from ocd_lib.state.StateRollDice import StateRollDice
 from utils.ascii_map import make_grid
 
@@ -23,6 +24,7 @@ def new_game(levels: list[list[str]], monster: Monster, player: AbcPlayer) -> Ga
     board.createMap(0)
     game = GameManager.__new__(GameManager)
     game.board = board
+    game.saver = BoardSaver()
     game.player_manager = PlayerManager()
     game.monster_manager = MonsterManager()
     game.state = StateRollDice(game.board)
