@@ -822,7 +822,7 @@ class GameViewModel:
             return False
 
     def can_rollback_last_action(self) -> bool:
-        return self.game_manager.state().can_reverse(self.player_index,1)
+        return self.is_my_action_turn() and self.game_manager.state().can_reverse(self.player_index,1)
 
     def on_grid_click(self, x: int, y: int) -> bool:
         """
