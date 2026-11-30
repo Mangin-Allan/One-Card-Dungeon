@@ -1,0 +1,130 @@
+"""The bot that plays the game while the player watches it, independent from pygame."""
+
+from ocd_app.shared.AsyncTaskRunner import AsyncTask
+from ocd_app.view_models.BotSpeed import BotSpeed
+from ocd_app.view_models.BotStep import BotStep
+from ocd_app.view_models.BotStepKind import BotStepKind
+from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.ai.BotPlayer import BotPlayer
+from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.managers.GameManager import GameManager
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+
+
+class BotDriver:
+    """
+    Plays the game for the player, one step at a time, with a delay between two steps.
+    It only decides: the screens play each step like a click of the player (sounds, animations,
+    end of level and end of game included). It is kept with the game from screen to screen.
+
+    Attributes:
+        bot (BotPlayer): The decisions of the bot.
+        game (GameManager): The game of the library, read by the bot.
+        speed (BotSpeed): The delay between two steps.
+        paused (bool): Whether the bot waits for the player to resume it.
+
+    Methods:
+        toggle_pause(self) -> None:
+            Pause or resume the bot.
+        toggle_speed(self) -> None:
+            Switch between the normal and the fast speed.
+        update(self, dt_ms: int, ready: bool = True) -> BotStep | None:
+            The step to play now, if its delay is over.
+        abandon_turn(self) -> None:
+            Forget the rest of the turn: the next step ends it.
+    """
+
+    def __init__(self, bot: BotPlayer, game: GameManager, speed: BotSpeed = BotSpeed.NORMAL) -> None:
+        """
+        Create the driver of a game played by a bot.
+
+        Args:
+            bot (BotPlayer): The decisions of the bot.
+            game (GameManager): The game of the library, read by the bot.
+            speed (BotSpeed): The delay between two steps. Default: BotSpeed.NORMAL
+        """
+        self.bot = bot
+        self.game = game
+        self.speed = speed
+        self.paused = False
+        self._elapsed_ms = 0
+        self._dice_task: AsyncTask[IAction | None] | None = None
+        self._turn: list[IAction] | None = None
+
+    def toggle_pause(self) -> None:
+        """Pause or resume the bot."""
+        self.paused = not self.paused
+
+    def toggle_speed(self) -> None:
+        """Switch between the normal and the fast speed."""
+        self.speed = BotSpeed.FAST if self.speed is BotSpeed.NORMAL else BotSpeed.NORMAL
+
+    def abandon_turn(self) -> None:
+        """Forget the rest of the turn (an action was refused): the next step ends the turn."""
+        self._turn = []
+
+    def update(self, dt_ms: int, ready: bool = True) -> BotStep | None:
+        """
+        The step to play now: once the delay of the speed is over, while not paused and while the
+        screen is ready (no dice rolling). The dice choice, the longest one, is computed in the
+        background as soon as the dice are rolled.
+
+        Args:
+            dt_ms (int): The time since the last update, in milliseconds.
+            ready (bool): Whether the screen can play a step now. Default: True
+
+        Returns:
+            BotStep | None: The step to play, None if it is not the time yet.
+
+        Raises:
+            RuntimeError: If the bot found no dice assignment.
+        """
+        state = self.game.state
+        if isinstance(state, StateAssignDice) and self._dice_task is None:
+            game, bot = self.game, self.bot
+            self._dice_task = AsyncTask(lambda: bot.choose_dice(game))
+        if self.paused or not ready:
+            return None
+        self._elapsed_ms += dt_ms
+        if self._elapsed_ms < self.speed.delay_ms:
+            return None
+        step = self._next_step()
+        if step is not None:
+            self._elapsed_ms = 0
+        return step
+
+    def _next_step(self) -> BotStep | None:
+        """The step of the current state, None while the bot is still thinking."""
+        state = self.game.state
+        if isinstance(state, (StateRollDice, StateMonster)):
+            return BotStep(BotStepKind.ROLL)
+        if isinstance(state, StateAssignDice):
+            return self._dice_step()
+        if isinstance(state, StatePlayer):
+            if self._turn is None:
+                self._turn = self.bot.turn_plan(self.game)
+            if not self._turn:
+                self._turn = None
+                return BotStep(BotStepKind.END_TURN)
+            action = self._turn.pop(0)
+            kind = BotStepKind.MOVE if isinstance(action, MoveAction) else BotStepKind.ATTACK
+            return BotStep(kind, action)
+        if isinstance(state, StateEndLvl):
+            return BotStep(BotStepKind.REWARD, self.bot.choose_reward(self.game))
+        return None
+
+    def _dice_step(self) -> BotStep | None:
+        """The dice assignment, once the background choice is done."""
+        task = self._dice_task
+        if task is None or not task.done:
+            return None
+        self._dice_task = None
+        if task.error is not None:
+            raise task.error
+        if task.result is None:
+            raise RuntimeError("The bot found no dice assignment.")
+        return BotStep(BotStepKind.ASSIGN, task.result)
