@@ -1,9 +1,11 @@
 from unittest.mock import MagicMock
+
 import pytest
 from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
 from ocd_lib.models.board.Board import Board
-from ocd_lib.state.StateRollDice import StateRollDice
 from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StateRollDice import StateRollDice
+
 
 @pytest.fixture
 def board() -> Board:

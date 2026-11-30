@@ -66,7 +66,9 @@ def _mirror_state(state_cls: type[AbcState]) -> AbcState:
     (StateMonster moves the monsters, StateEndLvl creates the next map...), which only the server
     does. The client board changes only with what the server sends.
     """
-    return state_cls.__new__(state_cls)
+    state = state_cls.__new__(state_cls)
+    state.past_actions = []
+    return state
 
 
 class RemoteGameManagerService(IGameManagerService):

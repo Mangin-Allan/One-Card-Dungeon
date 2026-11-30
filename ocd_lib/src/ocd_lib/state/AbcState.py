@@ -35,7 +35,7 @@ class AbcState(ABC):
             Allow the user to reverse action that he have executed.
     """
 
-    past_actions: list[IAction] = []
+    
 
     def __init__(self, board: Board) -> None:
         """
@@ -153,7 +153,7 @@ class AbcState(ABC):
 
         for action in self.past_actions[:-number-1:-1].copy():
             if not isinstance(action, IReversibleAction):
-                raise ValueError(f"Can't reverse action {action.__class__.__name__}")
+                raise TypeError(f"Can't reverse action {action.__class__.__name__}")
 
             action.reverse(board.current_map)
             self.past_actions.remove(action)

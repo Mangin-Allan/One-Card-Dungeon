@@ -77,7 +77,7 @@ class StateSerializer:
                 "past_actions": {
                     str(idx): {
                         "type": type(action).__name__,
-                        "reversible": True if isinstance(action,IReversibleAction) else False,
+                        "reversible": bool(isinstance(action,IReversibleAction)),
                         **({"player": action.player} if isinstance(action,IReversibleAction) else {})
                     }
                     for idx, action in enumerate(gm.state.past_actions)

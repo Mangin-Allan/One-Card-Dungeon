@@ -515,10 +515,7 @@ async def _handle_game_message(
 
             # Reverse action(s)
             elif action_type == "REVERSE":
-                if "number" in data:
-                    number = data["number"]
-                else:
-                    number = -1
+                number = data.get("number",-1)
                 gm.reverse(number)
 
             # 3. Fin de phase / tour

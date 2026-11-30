@@ -818,7 +818,7 @@ class GameViewModel:
         try:
             self.game_manager.reverse(1)
             return True
-        except Exception:
+        except (ArgumentError, TypeError):
             return False
 
     def can_rollback_last_action(self) -> bool:
