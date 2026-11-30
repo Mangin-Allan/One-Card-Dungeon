@@ -516,6 +516,18 @@ async def _handle_game_message(
             # Reverse action(s)
             elif action_type == "REVERSE":
                 number = data.get("number",-1)
+                if isinstance(gm.state, StatePlayer) and player_index != room.active_player_index:
+                    await room.send_to_player(player_index, {
+                        "type": "ERROR",
+                        "message": "Ce n'est pas votre tour.",
+                    })
+                    return
+                if not gm.state.can_reverse(player_index, number):
+                    await room.send_to_player(player_index, {
+                        "type": "ERROR",
+                        "message": "Vous ne pouvez pas annuler une action d'un autre joueur",
+                    })
+                    return
                 gm.reverse(number)
 
             # 3. Fin de phase / tour
