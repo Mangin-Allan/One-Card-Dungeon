@@ -20,7 +20,6 @@ def main() -> None:
             genomes = [np.array(w, dtype=np.float32) for w in payload["genomes"]]
             seeds = payload["seeds"]
 
-            # Une tâche par partie (génome, seed) : tous les cœurs de la machine travaillent
             fitnesses = evaluer_population(executor, genomes, seeds)
             sys.stdout.write(json.dumps(fitnesses) + "\n")
             sys.stdout.flush()

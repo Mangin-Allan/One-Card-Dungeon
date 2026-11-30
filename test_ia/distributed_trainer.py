@@ -10,10 +10,17 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from convertor import DICE_VEC_SIZE, GENOME_SIZE, SCHEMA_METADATA, split_genome
+from convertor import (
+    DICE_VEC_SIZE,
+    GENOME_SIZE,
+    REWARD_VEC_SIZE,
+    SCHEMA_METADATA,
+    split_genome,
+)
 from genetic_trainer import (
     NB_GENERATIONS,
     NB_PARTIES_EVAL,
+    NB_SEEDS_RENOUVELEES,
     POPULATION_SIZE,
     affiner_finalistes,
     creer_population_initiale,
@@ -59,12 +66,13 @@ def sauvegarder_population(
 
     individus = []
     for rang, (score, genome) in enumerate(classement, start=1):
-        w_dices, w_action = split_genome(genome)
+        w_dices, w_action, w_reward = split_genome(genome)
         individus.append({
             "rank": rang,
             "fitness": float(score),
             "weights_dices": w_dices.tolist(),
             "weights_action": w_action.tolist(),
+            "weights_reward": w_reward.tolist(),
             "weights": genome.tolist(),
         })
 
@@ -72,6 +80,7 @@ def sauvegarder_population(
         "generation": gen,
         "population_size": len(individus),
         "dice_vec_size": DICE_VEC_SIZE,
+        "reward_vec_size": REWARD_VEC_SIZE,
         "best_fitness": float(classement[0][0]),
         "mean_fitness": float(np.mean([score for score, _ in classement])),
         "history": historique,
@@ -227,6 +236,7 @@ def lancer_entrainement_distribue(
     gens_sans_progres = 0
 
     rng_seeds = random.Random(42)
+    seeds_fixes = [rng_seeds.randint(0, 10_000_000) for _ in range(NB_PARTIES_EVAL)]
 
     historique: list[dict] = []
     cluster = RemoteWorkerPool(HOSTS)
@@ -240,7 +250,10 @@ def lancer_entrainement_distribue(
 
     try:
         for gen in range(1, NB_GENERATIONS + 1):
-            seeds_fixes = [rng_seeds.randint(0, 10_000_000) for _ in range(NB_PARTIES_EVAL)]
+            if gen > 1:
+                seeds_fixes = seeds_fixes[NB_SEEDS_RENOUVELEES:] + [
+                    rng_seeds.randint(0, 10_000_000) for _ in range(NB_SEEDS_RENOUVELEES)
+                ]
 
             t0 = time.perf_counter()
             fitnesses = cluster.evaluate(population, seeds_fixes)
@@ -254,7 +267,6 @@ def lancer_entrainement_distribue(
             best_score_gen, best_w_gen = classement[0]
             mean_score_gen = float(np.mean(fitnesses))
 
-            # Progrès = une génération bat le record (et non plus l'élite réévaluée sur d'autres seeds)
             if best_score_gen > meilleur_global_score:
                 meilleur_global_score = best_score_gen
                 meilleur_global_w = best_w_gen.copy()
@@ -294,7 +306,7 @@ def lancer_entrainement_distribue(
             if gen % 25 == 0 or gen == NB_GENERATIONS:
                 sauvegarder_population(gen, classement, historique, checkpoints_dir)
 
-            population = nouvelle_population(classement, population, fitnesses, sigma_courant)
+            population = nouvelle_population(classement, population, fitnesses, gens_sans_progres)
     finally:
         cluster.close()
 

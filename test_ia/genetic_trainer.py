@@ -14,8 +14,11 @@ from acceleration import activer_caches
 from convertor import (
     DICE_VEC_SIZE,
     GENOME_SIZE,
+    REWARD_VEC_SIZE,
     board_to_action_vector,
     board_to_dice_vector,
+    board_to_reward_vector,
+    normalize_genome,
     precompute_dice_context,
     split_genome,
 )
@@ -42,10 +45,9 @@ from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 from ocd_lib.state.StateWin import StateWin
 
-# Dijkstra et lignes de vue mis en cache, dans ce processus et dans les workers qui l'importent.
+# Dijkstra, lignes de vue et attributs Pydantic mis en cache dans ce processus et les workers.
 activer_caches()
 
-# Une action refusée par le jeu : mauvais état (ArgumentError) ou action invalide (IActionError).
 ACTION_REFUSEE = (ArgumentError, IActionError)
 
 MAP_PATH = "ocd_lib/src/ocd_lib/loaders/difficultyLevel/onePlayer/DifficultyMapMedium.json"
@@ -53,29 +55,27 @@ BASE_GRIDS = GridLoader().load(MAP_PATH)
 
 POPULATION_SIZE = 90
 NB_GENERATIONS = 100
-NB_PARTIES_EVAL = 15
-# Sécurité de la simulation contre les parties sans fin (le vrai jeu n'a pas de limite) : assez
-# large pour qu'une salle de 3 Orcs puisse être finie avec peu d'attaque.
+NB_PARTIES_EVAL = 20
+NB_SEEDS_RENOUVELEES = 8
 MAX_TOURS_PAR_ETAGE = 50
-# Rythme normal d'une partie, pour la fitness : au-delà, la pénalité de lenteur s'applique.
-TOURS_ATTENDUS_PAR_ETAGE = 15
+TOURS_ATTENDUS_PAR_ETAGE = 12
 ELITE_COUNT = 3
-RANDOM_IMMIGRANTS = 4
+RANDOM_IMMIGRANTS = 6
 TOURNAMENT_K = 2
 CROSSOVER_RATE = 0.8
-MUTATION_RATE = 0.12
-MUTATION_SIGMA = 0.16
+MUTATION_RATE = 0.15
+MUTATION_SIGMA = 0.14
 
-# Les meilleurs de chaque génération sont rejoués jusqu'à ce nombre de parties : sur 15 parties,
-# le bruit des dés (écart-type ~100) est plus grand que l'écart entre les bons individus.
+# Les meilleurs de chaque génération sont rejoués jusqu'à 60 parties pour filtrer le bruit des dés.
 NB_FINALISTES = 5
 NB_PARTIES_FINALISTES = 60
 
-# Choix des dés en planifiant le tour de chaque assignation (sinon : vecteur S_dices linéaire).
+# Choix des dés par simulation complète du tour pour chaque assignation.
 PLANIFIER_DES = True
 
 # Paramètres du Beam Search pour la simulation d'un tour complet (StatePlayer)
-BEAM_WIDTH = 5
+BEAM_WIDTH = 8
+FINALISTES_RIPOSTE = 12
 MAX_ACTIONS_TOUR = 4
 
 
@@ -92,25 +92,21 @@ def _copier_gm_rapide(gm: GameManager) -> GameManager:
     src_board = gm.board
     src_map = src_board.current_map
 
-    # 1. Copie des joueurs via model_copy() (préserve leurs PrivateAttr)
     players_copy = [p.model_copy() for p in src_board._players]
 
-    # 2. Copie légère de la Map courante (référence directe à _grid statique)
     map_copy: Map | None = None
     if src_map is not None:
         map_copy = Map.model_construct()
         map_copy._grid = src_map._grid
-        map_copy._players = list(players_copy)  # Liste distincte de board_copy._players
+        map_copy._players = list(players_copy)
         map_copy._monsters = [m.model_copy() for m in src_map._monsters]
 
-    # 3. Copie légère du Board (référence directe aux 12 grilles _grids statiques)
     board_copy = Board.model_construct()
     board_copy._grids = src_board._grids
     board_copy._current_map = map_copy
     board_copy._current_map_index = src_board._current_map_index
     board_copy._players = players_copy
 
-    # 4. Copie du GameManager et de son State
     gm_sim = GameManager.__new__(GameManager)
     gm_sim.board = board_copy
     gm_sim.saver = gm.saver
@@ -124,28 +120,35 @@ def _copier_gm_rapide(gm: GameManager) -> GameManager:
 
     return gm_sim
 
-# Vecteurs S_action déjà calculés, par état du plateau (les 6 assignations des dés et le beam
-# search retombent souvent sur les mêmes positions). Vidé quand il est plein.
+
 TAILLE_MAX_MEMOIRE = 20_000
 _vecteurs_action: dict[tuple[object, ...], np.ndarray] = {}
 _vecteurs_riposte: dict[tuple[object, ...], np.ndarray | None] = {}
 
+V = TypeVar("V")
+
 
 def _cle_plateau(board: Board) -> tuple[object, ...]:
-    """Tout ce que lit board_to_action_vector et la riposte des monstres : l'étage, le joueur, les monstres."""
+    """Clé complète des éléments lus par board_to_action_vector et la riposte."""
     p = board.players[0]
     current_map = board.current_map
     monstres = () if current_map is None else tuple((m.posx, m.posy, m.hp) for m in current_map.monsters)
     return (
         board.current_map_index,
-        p.posx, p.posy, p.hp, p.max_hp,
-        p.move, p.attack, p.defense, p.range,
-        p.move_total, p.attack_total, p.defense_total, p.range_total,
+        p.posx,
+        p.posy,
+        p.hp,
+        p.max_hp,
+        p.move,
+        p.attack,
+        p.defense,
+        p.range,
+        p.move_total,
+        p.attack_total,
+        p.defense_total,
+        p.range_total,
         monstres,
     )
-
-
-V = TypeVar("V")
 
 
 def _memoriser(memoire: dict[tuple[object, ...], V], cle: tuple[object, ...], valeur: V) -> None:
@@ -155,7 +158,7 @@ def _memoriser(memoire: dict[tuple[object, ...], V], cle: tuple[object, ...], va
 
 
 def vecteur_action(board: Board) -> np.ndarray:
-    """board_to_action_vector, gardé en mémoire par état du plateau (le résultat ne dépend pas du génome)."""
+    """board_to_action_vector mis en cache par état du plateau."""
     cle = _cle_plateau(board)
     vecteur = _vecteurs_action.get(cle)
     if vecteur is None:
@@ -168,27 +171,31 @@ def evaluer_plateau(
     gm: GameManager,
     w_dices: np.ndarray,
     w_action: np.ndarray,
+    w_reward: np.ndarray,
     dice_context: dict[str, float | int] | None = None,
 ) -> float:
     """Évalue le plateau avec le sous-vecteur adapté à l'état courant."""
     if isinstance(gm.state, StateAssignDice):
         return float(np.dot(w_dices, board_to_dice_vector(gm.board, context=dice_context)))
+    if isinstance(gm.state, StateEndLvl):
+        return float(np.dot(w_reward, board_to_reward_vector(gm.board)))
     return float(np.dot(w_action, vecteur_action(gm.board)))
+
 
 def choisir_meilleure_action(
     gm: GameManager,
     actions: list[IAction],
     w_dices: np.ndarray,
     w_action: np.ndarray,
+    w_reward: np.ndarray,
 ) -> tuple[IAction | None, float]:
-    """Choisit une action unique (utilisé pour StateAssignDice et StateEndLvl)."""
+    """Choisit une action unique (utilisé pour StateEndLvl ou StateAssignDice sans planification)."""
     meilleure_action = None
     meilleur_score = -float("inf")
 
-    dice_context: dict[str, int|float] | None = None
+    dice_context: dict[str, int | float] | None = None
     if isinstance(gm.state, StateAssignDice) and gm.board.players:
         player = gm.board.players[0]
-        # Récupère la valeur max des dés lancés (dices peut contenir des objets Dice ou des int)
         raw_dices = getattr(player, "dices", [])
         max_die = max((getattr(d, "value", d) for d in raw_dices), default=6)
         dice_context = precompute_dice_context(gm.board, player.move + max_die)
@@ -197,7 +204,7 @@ def choisir_meilleure_action(
         try:
             gm_sim = _copier_gm_rapide(gm)
             gm_sim.execute(action)
-            score = evaluer_plateau(gm_sim, w_dices, w_action, dice_context=dice_context)
+            score = evaluer_plateau(gm_sim, w_dices, w_action, w_reward, dice_context=dice_context)
         except ACTION_REFUSEE:
             continue
 
@@ -207,20 +214,17 @@ def choisir_meilleure_action(
 
     return meilleure_action, meilleur_score
 
+
 def choisir_des_par_planification(
     gm: GameManager,
     actions: list[IAction],
     w_dices: np.ndarray,
     w_action: np.ndarray,
+    w_reward: np.ndarray,
 ) -> tuple[IAction | None, list[IAction]]:
     """
-    Choisit l'assignation des dés par ses conséquences : pour chacune (6 au plus), le tour est
-    planifié (beam search), joué, puis évalué après la riposte des monstres. Une assignation qui
-    vide la salle l'emporte, à PV restants égaux.
-
-    Returns:
-        L'assignation choisie, et le plan de son tour : il est joué tel quel ensuite, au lieu
-        d'être planifié une deuxième fois (le beam search donne le même plan sur le même plateau).
+    Simule le tour complet pour chaque assignation de dés distincte et choisit celle dont
+    l'issue après riposte des monstres (ou nettoyage immédiat de la salle) est la meilleure.
     """
     meilleure_action: IAction | None = None
     meilleur_plan: list[IAction] = []
@@ -230,7 +234,7 @@ def choisir_des_par_planification(
             gm_sim = _copier_gm_rapide(gm)
             gm_sim.execute(action)
             gm_sim.next()  # StatePlayer
-            plan = planifier_tour_complet(gm_sim, w_dices, w_action)
+            plan = planifier_tour_complet(gm_sim, w_dices, w_action, w_reward)
             for coup in plan:
                 gm_sim.execute(coup)
         except ACTION_REFUSEE:
@@ -239,7 +243,7 @@ def choisir_des_par_planification(
         if current_map is not None and all(m.hp <= 0 for m in current_map.monsters):
             score = 1e6 + gm_sim.board.players[0].hp
         else:
-            score = _evaluer_apres_riposte(gm_sim, w_dices, w_action)
+            score = _evaluer_apres_riposte(gm_sim, w_action)
         if score > meilleur_score:
             meilleur_score = score
             meilleure_action = action
@@ -257,7 +261,6 @@ def generer_actions_etage(gm: GameManager, player_idx: int = 0) -> list[IAction]
     actions: list[IAction] = []
 
     if isinstance(state, StateAssignDice):
-        # Deux dés de même valeur donnent la même assignation : une seule est simulée.
         dices = tuple(player.dices)
         vues: set[tuple[int, int, int]] = set()
         for m_idx, a_idx, d_idx in permutations((0, 1, 2)):
@@ -297,13 +300,11 @@ def generer_actions_etage(gm: GameManager, player_idx: int = 0) -> list[IAction]
     return actions
 
 
-def _evaluer_apres_riposte(gm: GameManager, w_dices: np.ndarray, w_action: np.ndarray) -> float:
+def _evaluer_apres_riposte(gm: GameManager, w_action: np.ndarray) -> float:
     """
     Simule la transition vers StateMonster si des monstres sont encore vivants,
     afin d'évaluer l'état réel du joueur (PV restants et position des monstres) après leur riposte.
     """
-    # La riposte ne dépend que du plateau (les monstres sont déterministes) : son résultat est
-    # gardé en mémoire, None si le joueur meurt.
     cle = (type(gm.state), _cle_plateau(gm.board))
     if cle in _vecteurs_riposte:
         vecteur = _vecteurs_riposte[cle]
@@ -327,16 +328,17 @@ def planifier_tour_complet(
     gm: GameManager,
     w_dices: np.ndarray,
     w_action: np.ndarray,
+    w_reward: np.ndarray,
     beam_width: int = BEAM_WIDTH,
     max_steps: int = MAX_ACTIONS_TOUR,
 ) -> list[IAction]:
     """
     1. Explore les séquences d'actions par Beam Search rapide (score linéaire direct).
-    2. Évalue la riposte réelle des monstres (_evaluer_apres_riposte) UNIQUEMENT
-       sur les `beam_width` meilleures séquences finales (au lieu de 200+ branches).
+    2. Évalue la riposte réelle des monstres (_evaluer_apres_riposte) sur les
+       `FINALISTES_RIPOSTE` meilleures séquences finales.
     """
-    etats_visites: set[tuple] = set()
-    score_rapide_initial = evaluer_plateau(gm, w_dices, w_action)
+    etats_visites: set[tuple[object, ...]] = set()
+    score_rapide_initial = evaluer_plateau(gm, w_dices, w_action, w_reward)
     faisceau: list[tuple[float, GameManager, list[IAction]]] = [
         (score_rapide_initial, gm, [])
     ]
@@ -360,8 +362,9 @@ def planifier_tour_complet(
                     gm_next = _copier_gm_rapide(gm_courant)
                     gm_next.execute(action)
                     p_next = gm_next.board.players[0]
+                    assert gm_next.board.current_map is not None
                     m_next = gm_next.board.current_map.monsters
-                    cle_etat = (
+                    cle_etat: tuple[object, ...] = (
                         p_next.posx,
                         p_next.posy,
                         p_next.move_total,
@@ -371,14 +374,13 @@ def planifier_tour_complet(
                     if cle_etat in etats_visites:
                         continue
                     etats_visites.add(cle_etat)
-                    score_rapide = evaluer_plateau(gm_next, w_dices, w_action)
+                    score_rapide = evaluer_plateau(gm_next, w_dices, w_action, w_reward)
                 except ACTION_REFUSEE:
                     continue
 
                 nouvelle_seq = seq_courante + [action]
                 next_map = gm_next.board.current_map
 
-                # Si la salle est nettoyée, cette séquence gagne immédiatement le tour
                 if next_map is not None and all(m.hp <= 0 for m in next_map.monsters):
                     return nouvelle_seq
 
@@ -391,20 +393,20 @@ def planifier_tour_complet(
         faisceau = candidats[:beam_width]
         meilleures_fins.extend(faisceau)
 
-    # Garde uniquement les `beam_width + 1` meilleures séquences distinctes avant simulation de riposte
     meilleures_fins.sort(key=lambda item: item[0], reverse=True)
-    finalistes = meilleures_fins[: beam_width + 1]
+    finalistes = meilleures_fins[:FINALISTES_RIPOSTE]
 
     meilleure_sequence: list[IAction] = []
     meilleur_score_riposte = -float("inf")
 
     for _, gm_fin, seq_fin in finalistes:
-        score_riposte = _evaluer_apres_riposte(gm_fin, w_dices, w_action)
+        score_riposte = _evaluer_apres_riposte(gm_fin, w_action)
         if score_riposte > meilleur_score_riposte:
             meilleur_score_riposte = score_riposte
             meilleure_sequence = seq_fin
 
     return meilleure_sequence
+
 
 def compute_fitness(
     levels_cleared: int,
@@ -416,33 +418,32 @@ def compute_fitness(
     max_hp: int,
     won: bool,
 ) -> float:
-    # 1. Progression macro (moteur principal)
-    score = levels_cleared * 200.0
+    # 1. Progression macro convexe (valorise fortement les étages 7 à 12)
+    score = (levels_cleared ** 1.5) * 150.0
     score += monsters_killed * 40.0
     if won:
-        score += 1500.0
+        score += 2000.0
 
     # 2. Efficacité offensive et survie
     score += total_damage_dealt * 4.0
     score -= total_damage_taken * 3.0
     if levels_cleared > 0:
-        score += (hp_remaining / max(1, max_hp)) * 50.0
+        score += (hp_remaining / max(1, max_hp)) * 60.0
 
-    # 3. Anti-camping : pénalité croissante au-delà de TOURS_ATTENDUS_PAR_ETAGE tours par étage.
-    # Une victoire demande ~11 à 12 tours par étage : à 6, la pénalité faisait préférer une
-    # stratégie rapide qui gagne moins souvent. Au-delà de 15, elle punit fort l'IA qui traîne.
+    # 3. Anti-camping modéré (12 tours/étage) pour ne pas pénaliser le kiting sur les salles difficiles
     expected_turns = (levels_cleared + 1) * TOURS_ATTENDUS_PAR_ETAGE
     overtime_turns = max(0, turns_played - expected_turns)
-    score -= turns_played * 1.5
+    score -= turns_played * 1.0
     score -= (overtime_turns ** 1.5) * 3.0
 
     return max(0.0, score)
+
 
 def jouer_une_partie(w: np.ndarray, seed: int) -> float:
     random.seed(seed)
     np.random.seed(seed)
 
-    w_dices, w_action = split_genome(w)
+    w_dices, w_action, w_reward = split_genome(w)
     player = creer_joueur_solo()
     board = Board(BASE_GRIDS, [player], 0)
     gm = GameManager(board)
@@ -470,7 +471,6 @@ def jouer_une_partie(w: np.ndarray, seed: int) -> float:
             break
 
         if isinstance(state, StateMonster):
-            # Les monstres ont déjà frappé en entrant dans StateMonster (voir StatePlayer plus bas)
             gm.next()
             continue
 
@@ -486,26 +486,29 @@ def jouer_une_partie(w: np.ndarray, seed: int) -> float:
             actions = generer_actions_etage(gm)
             if actions:
                 if PLANIFIER_DES and isinstance(state, StateAssignDice):
-                    action, plan_du_tour = choisir_des_par_planification(gm, actions, w_dices, w_action)
+                    action, plan_du_tour = choisir_des_par_planification(
+                        gm, actions, w_dices, w_action, w_reward
+                    )
                 else:
-                    action, _ = choisir_meilleure_action(gm, actions, w_dices, w_action)
+                    action, _ = choisir_meilleure_action(
+                        gm, actions, w_dices, w_action, w_reward
+                    )
                 if action is not None:
                     gm.execute(action)
             gm.next()
             continue
 
         if isinstance(state, StatePlayer):
-            plan_prevu, plan_du_tour = plan_du_tour, None  # servi à ce tour seulement
+            plan_prevu, plan_du_tour = plan_du_tour, None
             current_map = gm.board.current_map
             if current_map is not None and not all(m.hp <= 0 for m in current_map.monsters):
                 hp_monstres_avant = sum(max(0, m.hp) for m in current_map.monsters)
                 vivants_avant = sum(1 for m in current_map.monsters if m.hp > 0)
 
-                # Le plan trouvé en choisissant les dés est celui de ce plateau : pas de 2e planification
                 if plan_prevu is not None:
                     sequence_actions = plan_prevu
                 else:
-                    sequence_actions = planifier_tour_complet(gm, w_dices, w_action)
+                    sequence_actions = planifier_tour_complet(gm, w_dices, w_action, w_reward)
                 for action in sequence_actions:
                     gm.execute(action)
 
@@ -514,8 +517,8 @@ def jouer_une_partie(w: np.ndarray, seed: int) -> float:
 
                 degats_infliges_totaux += max(0, hp_monstres_avant - hp_monstres_apres)
                 monstres_tues_totaux += max(0, vivants_avant - vivants_apres)
-            # Ce next() crée StateMonster, dont l'entrée déplace les monstres et applique leurs
-            # dégâts : c'est ici qu'ils se mesurent (les PV sous 0 ne comptent pas).
+
+            # Les monstres frappent dès l'entrée dans StateMonster (déclenchée par ce next()).
             hp_avant = max(0, player.hp)
             gm.next()
             degats_subis_totaux += max(0, hp_avant - max(0, player.hp))
@@ -538,7 +541,7 @@ def jouer_une_partie(w: np.ndarray, seed: int) -> float:
 
 
 def jouer_partie_tache(args: tuple[np.ndarray, int]) -> float:
-    """Une partie d'un génome sur une seed : la plus petite tâche envoyée aux processus."""
+    """Une partie d'un génome sur une seed : unité de travail parallèle optimale."""
     w, seed = args
     return jouer_une_partie(w, seed)
 
@@ -548,20 +551,17 @@ def evaluer_individu(args: tuple[np.ndarray, list[int]]) -> float:
     return float(np.mean([jouer_une_partie(w, seed) for seed in seeds]))
 
 
-def evaluer_population(executor: Executor, population: list[np.ndarray], seeds: list[int]) -> list[float]:
-    """
-    Fitness de chaque génome : la moyenne de ses parties sur les seeds.
-
-    Chaque partie (génome, seed) est une tâche à part : avec 15 génomes et 28 cœurs, les tâches
-    par génome laissaient la moitié des cœurs sans travail.
-    """
+def evaluer_population(
+    executor: Executor, population: list[np.ndarray], seeds: list[int]
+) -> list[float]:
+    """Parallélise chaque paire (génome, seed) pour exploiter tous les cœurs disponibles."""
     taches = [(w, seed) for w in population for seed in seeds]
     if not taches:
         return []
     chunksize = max(1, len(taches) // ((os.cpu_count() or 1) * 4))
     scores = list(executor.map(jouer_partie_tache, taches, chunksize=chunksize))
     n = len(seeds)
-    return [float(np.mean(scores[i * n:(i + 1) * n])) for i in range(len(population))]
+    return [float(np.mean(scores[i * n : (i + 1) * n])) for i in range(len(population))]
 
 
 def affiner_finalistes(
@@ -571,9 +571,8 @@ def affiner_finalistes(
     rng_seeds: random.Random,
 ) -> list[float]:
     """
-    Rejoue les NB_FINALISTES meilleurs sur des seeds de plus (communes à tous), pour que les élites
-    et le record soient choisis sur NB_PARTIES_FINALISTES parties et non sur un coup de chance.
-    Leur fitness devient la moyenne de toutes leurs parties.
+    Rejoue les NB_FINALISTES meilleurs jusqu'à NB_PARTIES_FINALISTES parties afin de choisir
+    les élites et le champion sur une estimation à faible variance.
     """
     extra = NB_PARTIES_FINALISTES - NB_PARTIES_EVAL
     if extra <= 0 or NB_FINALISTES <= 0:
@@ -587,23 +586,9 @@ def affiner_finalistes(
     return affinees
 
 
-def normaliser(genome: np.ndarray) -> np.ndarray:
-    """
-    Divise le génome par son plus grand poids (en valeur absolue) : le plus fort vaut ±1.
-
-    Le choix d'une action ne dépend que des proportions entre les poids (multiplier tous les poids
-    par 2 ne change aucun choix). Normaliser garde ces proportions, là où couper à [-1, 1] bloquait
-    les poids sur les bornes.
-    """
-    plus_grand = float(np.max(np.abs(genome)))
-    if plus_grand == 0.0:
-        return genome.astype(np.float32)
-    return (genome / plus_grand).astype(np.float32)
-
-
 def creer_population_initiale(taille_pop: int, taille_genome: int) -> list[np.ndarray]:
     return [
-        normaliser(np.random.uniform(-1.0, 1.0, size=taille_genome))
+        normalize_genome(np.random.uniform(-1.0, 1.0, size=taille_genome).astype(np.float32))
         for _ in range(taille_pop)
     ]
 
@@ -614,59 +599,71 @@ def selection_tournoi(population: list[np.ndarray], fitnesses: list[float], k: i
     return population[meilleur_idx]
 
 
-def croisement_uniforme(p1: np.ndarray, p2: np.ndarray, taux: float) -> np.ndarray:
+def croisement_blx_alpha(
+    p1: np.ndarray, p2: np.ndarray, taux: float, alpha: float = 0.35
+) -> np.ndarray:
+    """Croisement continu BLX-alpha préservant les corrélations et explorant autour des parents."""
     if random.random() > taux:
         return p1.copy()
-    masque = np.random.rand(len(p1)) < 0.5
-    return np.where(masque, p1, p2).astype(np.float32)
+    lo = np.minimum(p1, p2)
+    hi = np.maximum(p1, p2)
+    diff = hi - lo
+    enfant = np.random.uniform(lo - alpha * diff, hi + alpha * diff).astype(np.float32)
+    return normalize_genome(enfant)
 
 
 def mutation_gaussienne(genome: np.ndarray, taux: float, sigma: float) -> np.ndarray:
     enfant = genome.copy()
     masque = np.random.rand(len(enfant)) < taux
-    enfant[masque] += np.random.normal(0.0, sigma, size=int(np.sum(masque)))
-    return normaliser(enfant)
+    if np.any(masque):
+        enfant[masque] += np.random.normal(0.0, sigma, size=int(np.sum(masque)))
+    return normalize_genome(enfant)
+
+
+def sigma_mutation(gens_sans_progres: int) -> float:
+    return 0.28 if gens_sans_progres >= 8 else MUTATION_SIGMA
 
 
 def nouvelle_population(
     classement: list[tuple[float, np.ndarray]],
     population: list[np.ndarray],
     fitnesses: list[float],
-    sigma: float,
+    gens_sans_progres: int,
 ) -> list[np.ndarray]:
-    """La génération suivante : les élites, quelques immigrants aléatoires, puis les enfants."""
+    """Génération suivante avec élitisme, immigrants anti-stagnation, BLX-alpha et normalisation L2."""
+    stagnation = gens_sans_progres >= 8
+    sigma_courant = sigma_mutation(gens_sans_progres)
+    nb_immigrants = POPULATION_SIZE // 4 if stagnation else RANDOM_IMMIGRANTS
+
     suivante = [ind.copy() for _, ind in classement[:ELITE_COUNT]]
-    suivante.extend(creer_population_initiale(RANDOM_IMMIGRANTS, GENOME_SIZE))
+    suivante.extend(creer_population_initiale(nb_immigrants, GENOME_SIZE))
     while len(suivante) < POPULATION_SIZE:
         p1 = selection_tournoi(population, fitnesses, TOURNAMENT_K)
         p2 = selection_tournoi(population, fitnesses, TOURNAMENT_K)
-        enfant = croisement_uniforme(p1, p2, CROSSOVER_RATE)
-        suivante.append(mutation_gaussienne(enfant, MUTATION_RATE, sigma))
+        enfant = croisement_blx_alpha(p1, p2, CROSSOVER_RATE)
+        suivante.append(mutation_gaussienne(enfant, MUTATION_RATE, sigma_courant))
     return suivante
 
 
 def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.ndarray) -> None:
-    """Écrit le génome record et SA fitness (mesurée à la génération `gen`)."""
-    w_dices, w_action = split_genome(genome)
+    """Écrit le génome record et sa fitness affinée."""
+    w_dices, w_action, w_reward = split_genome(genome)
     fichier.write_text(
         json.dumps(
             {
                 "generation": gen,
                 "fitness": score,
                 "dice_vec_size": DICE_VEC_SIZE,
+                "reward_vec_size": REWARD_VEC_SIZE,
                 "weights_dices": w_dices.tolist(),
                 "weights_action": w_action.tolist(),
+                "weights_reward": w_reward.tolist(),
                 "weights": genome.tolist(),
             },
             indent=2,
         ),
         encoding="utf-8",
     )
-
-
-def sigma_mutation(gens_sans_progres: int) -> float:
-    """Plus d'exploration quand aucune génération n'a battu le record depuis 10 générations."""
-    return 0.30 if gens_sans_progres >= 10 else MUTATION_SIGMA
 
 
 def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
@@ -676,20 +673,29 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
     gens_sans_progres = 0
 
     rng_seeds = random.Random(42)
+    seeds_fixes = [rng_seeds.randint(0, 10_000_000) for _ in range(NB_PARTIES_EVAL)]
 
     with ProcessPoolExecutor() as executor:
-        for gen in range(1, NB_GENERATIONS + 1):
-            seeds_fixes = [rng_seeds.randint(0, 10_000_000) for _ in range(NB_PARTIES_EVAL)]
-            fitnesses = evaluer_population(executor, population, seeds_fixes)
-            fitnesses = affiner_finalistes(
-                lambda pop, seeds: evaluer_population(executor, pop, seeds), population, fitnesses, rng_seeds
-            )
+        def evaluer_lot(lot: list[np.ndarray], seeds: list[int]) -> list[float]:
+            return evaluer_population(executor, lot, seeds)
 
-            classement = sorted(zip(fitnesses, population), key=lambda pair: pair[0], reverse=True)
+        for gen in range(1, NB_GENERATIONS + 1):
+            if gen > 1:
+                seeds_fixes = seeds_fixes[NB_SEEDS_RENOUVELEES:] + [
+                    rng_seeds.randint(0, 10_000_000) for _ in range(NB_SEEDS_RENOUVELEES)
+                ]
+
+            fitnesses = evaluer_lot(population, seeds_fixes)
+            fitnesses = affiner_finalistes(evaluer_lot, population, fitnesses, rng_seeds)
+
+            classement = sorted(
+                zip(fitnesses, population),
+                key=lambda pair: pair[0],
+                reverse=True,
+            )
             best_score_gen, best_w_gen = classement[0]
             mean_score_gen = float(np.mean(fitnesses))
 
-            # Progrès = une génération bat le record (et non plus l'élite réévaluée sur d'autres seeds)
             if best_score_gen > meilleur_global_score:
                 meilleur_global_score = best_score_gen
                 meilleur_global_w = best_w_gen.copy()
@@ -705,9 +711,7 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
                 f"Record: {meilleur_global_score:7.2f}"
             )
 
-            population = nouvelle_population(
-                classement, population, fitnesses, sigma_mutation(gens_sans_progres)
-            )
+            population = nouvelle_population(classement, population, fitnesses, gens_sans_progres)
 
     return meilleur_global_w
 

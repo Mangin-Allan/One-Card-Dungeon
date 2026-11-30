@@ -1,16 +1,3 @@
-"""
-Conversion d'un plateau en vecteurs de features, évalués par le génome (score = poids · features).
-
-Le score est linéaire : l'IA choisit l'action dont le plateau obtenu a le meilleur score. Une
-feature qui a la même valeur pour toutes les actions candidates s'annule donc dans le choix.
-Les features d'interaction (ex. « PV bas x défense ») et les features qui comparent les stats du
-joueur à celles du monstre permettent au génome d'adapter ses choix au contexte.
-
-Deux vecteurs :
-- S_dices (DICE_VEC_SIZE) : pendant StateAssignDice, pour choisir l'assignation des dés ;
-- S_action (ACTION_VEC_SIZE) : pendant StatePlayer (beam search) et StateEndLvl (récompense).
-"""
-
 import numpy as np
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Board import Board
@@ -18,147 +5,298 @@ from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.models.entities.Monster import Monster
 
-MAX_MONSTERS = 4
-MONSTER_SLOT_SIZE = 6
-PLAYER_BLOCK_SIZE = 20
-DICE_VEC_SIZE = 17
-ACTION_VEC_SIZE = PLAYER_BLOCK_SIZE + MAX_MONSTERS * MONSTER_SLOT_SIZE  # 44
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE  # 61
+DICE_VEC_SIZE = 6
+ACTION_VEC_SIZE = 19
+REWARD_VEC_SIZE = 14
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 39 flottants
 
-# Distance au-delà de laquelle les features de distance valent 1 (cartes 5x5 : ~12 au plus).
 DISTANCE_MAX = 15.0
-# PV maximum d'un monstre (Orc et Démon) : les PV restants sont des coups à donner (1 PV par coup).
-MONSTER_HP_MAX = 5.0
-# « Tours pour vider la salle » vaut tours / (tours + TOURS_MOITIE) : 0.5 à 15 tours, et elle continue
-# de baisser à chaque point d'attaque même au-delà de 30 tours (un plafond la rendait aveugle :
-# 45 et 30 tours valaient tous les deux 1, l'attaque ne servait plus face aux 3 Orcs).
 TOURS_MOITIE = 15.0
-# Aucun coup possible même sur un 6 : la salle ne se vide pas.
 TOURS_SANS_COUP = 200.0
 
-
-def _feature(index: int, name: str, description: str, neg_1: str, pos_1: str) -> dict[str, int | str]:
-    return {"index": index, "name": name, "description": description, "neg_1": neg_1, "pos_1": pos_1}
-
-
-def _schema_dices() -> list[dict[str, int | str]]:
-    rows = [
-        ("level_progress", "Progression dans le donjon (étage / total)",
-         "Constant pendant le choix des dés", "Constant pendant le choix des dés"),
-        ("hp_ratio", "PV actuels / PV max",
-         "Constant pendant le choix des dés", "Constant pendant le choix des dés"),
-        ("alive_monsters_ratio", "Monstres vivants / 4",
-         "Constant pendant le choix des dés", "Constant pendant le choix des dés"),
-        ("min_travel_cost", "Coût de trajet réel (Dijkstra) vers le monstre le plus proche / 15",
-         "Constant pendant le choix des dés", "Constant pendant le choix des dés"),
-        ("move_total", "Move de base + dé assigné / 12",
-         "Évite les gros dés en Move", "Met les gros dés en Move"),
-        ("attack_total", "Attack de base + dé assigné / 12",
-         "Évite les gros dés en Attack", "Met les gros dés en Attack"),
-        ("defense_total", "Defense de base + dé assigné / 12",
-         "Sacrifie la Defense", "Met les gros dés en Defense"),
-        ("monster_attack", "Attaque des monstres de l'étage / 8",
-         "Constant pendant le choix des dés", "Constant pendant le choix des dés"),
-        ("monster_defense", "Défense des monstres de l'étage / 8",
-         "Constant pendant le choix des dés", "Constant pendant le choix des dés"),
-        ("monster_range", "Portée des monstres de l'étage / 10",
-         "Constant pendant le choix des dés", "Constant pendant le choix des dés"),
-        ("useful_hits", "Coups possibles ce tour (attack_total // défense), plafonnés aux PV restants, / 3",
-         "Ignore les paliers de défense", "Cherche à franchir les paliers de défense ennemie"),
-        ("can_reach_and_hit", "1 si une case à portée de tir d'un monstre est atteignable ce tour",
-         "Évite d'engager le combat", "Met juste assez de Move pour arriver à portée"),
-        ("survival_shield_score", "Survie face aux monstres menaçants : 1 - dégâts attendus / 6 (+0.2 si 0 dégât)",
-         "Ignore les dégâts à venir", "Met le dé nécessaire en Defense pour réduire les dégâts"),
-        ("can_reach_and_damage", "1 si une cible est atteignable ET attack_total >= sa défense",
-         "Évite de pouvoir frapper ce tour", "Cherche l'assignation qui permet de frapper ce tour"),
-        ("low_hp_x_defense", "(1 - PV ratio) x defense_total / 12",
-         "Moins de défense quand les PV baissent", "Plus de défense quand les PV baissent"),
-        ("far_x_move", "Distance au monstre / 15 x move_total / 12",
-         "Moins de Move quand le monstre est loin", "Plus de Move quand le monstre est loin"),
-        ("reach_x_attack", "can_reach_and_hit x attack_total / 12",
-         "Moins d'attaque quand une cible est à portée", "Plus d'attaque quand une cible est à portée"),
-    ]
-    return [_feature(i, *row) for i, row in enumerate(rows)]
-
-
-def _schema_action() -> list[dict[str, int | str]]:
-    rows = [
-        ("level_progress", "Progression dans le donjon (étage / total)",
-         "Pénalise la montée d'étage", "Encourage la montée d'étage"),
-        ("hp_ratio", "PV actuels / PV max",
-         "Préfère les stats au soin en fin d'étage", "Préfère le soin en fin d'étage"),
-        ("critical_hp", "1 si PV <= 2",
-         "Ignore l'urgence vitale", "Soigne en urgence à 2 PV ou moins"),
-        ("free_neighbors", "Cases orthogonales voisines marchables / 4",
-         "Se colle aux murs", "Reste sur les cases dégagées"),
-        ("base_move", "Move permanent / 6",
-         "N'améliore pas Move", "Améliore Move en fin d'étage"),
-        ("base_attack", "Attack permanente / 6",
-         "N'améliore pas Attack", "Améliore Attack en fin d'étage"),
-        ("base_defense", "Defense permanente / 6",
-         "N'améliore pas Defense", "Améliore Defense en fin d'étage"),
-        ("base_range", "Range permanente / 6",
-         "N'améliore pas Range", "Améliore Range en fin d'étage"),
-        ("remaining_move", "Move restant ce tour / 12",
-         "Dépense son mouvement", "Garde son mouvement"),
-        ("remaining_attack", "Attack restante ce tour / 12",
-         "Dépense son attaque", "Garde son attaque"),
-        ("real_incoming_damage", "Dégâts des monstres déjà à portée et en vue / 6",
-         "Se met à couvert", "S'expose aux tirs"),
-        ("is_completely_safe", "1 si aucun monstre n'a portée et vue sur le joueur",
-         "Cherche le contact", "Termine son tour hors de portée"),
-        ("hits_left", "Coups encore possibles ce tour (attack_total // défense) / 3",
-         "Utilise ses coups", "Garde ses coups (inhibe l'attaque)"),
-        ("threat_next_turn", "Dégâts des monstres qui pourront frapper après leur déplacement / 6",
-         "Fuit les monstres qui vont arriver", "Attend les monstres"),
-        ("hit_chance", "Chance qu'un dé permette de toucher le monstre de l'étage (attack + dé >= défense)",
-         "Néglige l'attaque face aux monstres solides", "Monte l'attaque face aux monstres solides"),
-        ("block_chance", "Chance qu'un dé annule l'attaque d'un monstre (defense + dé > attaque)",
-         "Néglige la défense face aux monstres forts", "Monte la défense face aux monstres forts"),
-        ("monsters_hp_left", "PV restants de tous les monstres / 10 (coups encore à donner)",
-         "Cherche à vider la salle", "Laisse les monstres en vie"),
-        ("level_damage_per_turn", "Dégâts moyens par tour si tous les monstres frappent : moyenne sur le dé de (nb x attaque) // (défense + dé) / 6",
-         "Monte la défense face aux salles qui frappent fort", "Néglige la défense"),
-        ("turns_to_clear", "Tours pour vider la salle : PV des monstres / coups moyens par tour (attaque + dé) // défense, ramené entre 0 et 1 par t / (t + 15)",
-         "Monte l'attaque pour finir les salles vite", "Néglige l'attaque"),
-        ("survival_ratio", "Part de la salle encaissable : PV / dégâts attendus pour la vider (monstres tués un à un), plafonné à 1",
-         "Prend des risques", "Choisit la récompense (soin, défense, attaque) qui fait survivre à la salle"),
-    ]
-    assert len(rows) == PLAYER_BLOCK_SIZE
-    schema = [_feature(i, *row) for i, row in enumerate(rows)]
-    for slot in range(MAX_MONSTERS):
-        n = slot + 1
-        monster_rows = [
-            (f"m{n}_alive", f"1 si le monstre #{n} (par distance réelle) est vivant",
-             f"Incite à éliminer le monstre #{n}", f"Tolère le monstre #{n}"),
-            (f"m{n}_hits_left", f"PV restants du monstre #{n} / 5 (coups à donner)",
-             f"Focus le monstre #{n}", f"Évite d'endommager le monstre #{n}"),
-            (f"m{n}_path_dist", f"Coût de trajet réel (murs contournés) vers le monstre #{n} / 15",
-             f"Se rapproche du monstre #{n}", f"S'éloigne du monstre #{n}"),
-            (f"m{n}_can_hit", f"1 si le joueur a le monstre #{n} à portée et en vue",
-             f"Évite de viser le monstre #{n}", f"Se place en position de tir sur le monstre #{n}"),
-            (f"m{n}_can_be_hit", f"1 si le monstre #{n} a le joueur à portée et en vue",
-             f"Évite la zone du monstre #{n}", f"Accepte la zone du monstre #{n}"),
-            (f"m{n}_kiting_advantage", f"1 si le joueur touche le monstre #{n} sans être touché",
-             f"Ignore le kiting sur le monstre #{n}", f"Cherche à tirer hors de portée du monstre #{n}"),
-        ]
-        start = PLAYER_BLOCK_SIZE + slot * MONSTER_SLOT_SIZE
-        schema.extend(_feature(start + i, *row) for i, row in enumerate(monster_rows))
-    return schema
-
-
-SCHEMA_METADATA = {"weights_dices": _schema_dices(), "weights_action": _schema_action()}
-
-
-def split_genome(w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Découpe le génome complet en W_dices (DICE_VEC_SIZE) et W_action (ACTION_VEC_SIZE)."""
-    return w[:DICE_VEC_SIZE], w[DICE_VEC_SIZE:]
-
-
-def _weighted_range_distance(x1: int, y1: int, x2: int, y2: int) -> int:
-    """Distance géométrique pondérée utilisée par VerifManager.is_in_range (diag=3, ortho=2)."""
-    dx, dy = abs(x2 - x1), abs(y2 - y1)
-    return min(dx, dy) * 3 + abs(dx - dy) * 2
+SCHEMA_METADATA = {
+    "weights_dices": [
+        {
+            "index": 0,
+            "name": "move_total",
+            "description": "Statistique totale de déplacement (Move base + dé assigné / 12.0)",
+            "neg_1": "Évite de mettre des gros dés en Move (privilégie Attack ou Defense)",
+            "pos_1": "Priorise l'allocation d'un gros dé en Move pour la mobilité",
+        },
+        {
+            "index": 1,
+            "name": "attack_total",
+            "description": "Statistique totale d'attaque (Attack base + dé assigné / 12.0)",
+            "neg_1": "Évite de mettre des gros dés en Attack (privilégie Move ou Defense)",
+            "pos_1": "Priorise l'allocation d'un gros dé en Attack",
+        },
+        {
+            "index": 2,
+            "name": "defense_total",
+            "description": "Statistique totale de défense (Defense base + dé assigné / 12.0)",
+            "neg_1": "Sacrifie la Defense (met le plus petit dé en défense)",
+            "pos_1": "Priorise l'allocation d'un gros dé en Defense pour encaisser",
+        },
+        {
+            "index": 3,
+            "name": "piercing_attacks_possible",
+            "description": "Nombre d'attaques perçantes possibles (attack_total // monster.defense / 3.0)",
+            "neg_1": "Ignore les seuils de division entière (gaspille de l'attaque au-dessus du palier)",
+            "pos_1": "Cherche activement à franchir les paliers multiples de la défense ennemie",
+        },
+        {
+            "index": 4,
+            "name": "can_reach_and_hit",
+            "description": "1.0 si le joueur peut atteindre et frapper au moins un monstre ce tour (Dijkstra + Range)",
+            "neg_1": "Évite les assignations de dés permettant d'engager le combat ce tour",
+            "pos_1": "Alloue juste assez de Move pour entrer à portée de tir sans gaspiller le dé",
+        },
+        {
+            "index": 5,
+            "name": "survival_shield_score",
+            "description": "Score de survie face aux menaces réelles (1 - expected_dmg/6 + 0.2 si invulnérable)",
+            "neg_1": "Ignore l'atténuation des dégâts ennemis par la défense",
+            "pos_1": "Alloue en priorité le dé nécessaire en Defense pour réduire ou annuler les dégâts subis",
+        },
+    ],
+    "weights_action": [
+        # --- Bloc 1 : État du joueur en combat (10 features) ---
+        {
+            "index": 0,
+            "name": "hp_ratio",
+            "description": "Ratio de PV actuels du joueur (hp / max_hp)",
+            "neg_1": "Néglige la perte de PV après riposte",
+            "pos_1": "Préserve chaque PV après la riposte ennemie",
+        },
+        {
+            "index": 1,
+            "name": "hp_missing_sq",
+            "description": "Déficit quadratique de PV ((1 - hp / max_hp)^2)",
+            "neg_1": "Pénalise de plus en plus fortement les dégâts subis quand les PV sont déjà bas",
+            "pos_1": "Accepte de prendre des dégâts même à bas PV",
+        },
+        {
+            "index": 2,
+            "name": "critical_hp",
+            "description": "Signal d'urgence vitale (1.0 si hp <= 2, sinon 0.0)",
+            "neg_1": "Évite à tout prix de tomber à 2 PV ou moins après la riposte ennemie",
+            "pos_1": "Ignore le seuil critique de 2 PV",
+        },
+        {
+            "index": 3,
+            "name": "free_neighbors",
+            "description": "Proportion de cases adjacentes orthogonales marchables (/ 4.0)",
+            "neg_1": "Préfère se coller aux murs / coins",
+            "pos_1": "Préfère les cases dégagées au centre",
+        },
+        {
+            "index": 4,
+            "name": "remaining_move",
+            "description": "Points de déplacement restants ce tour (move_total / 12.0)",
+            "neg_1": "Consomme volontiers tout son mouvement pour se déplacer",
+            "pos_1": "Conserve ses points de mouvement",
+        },
+        {
+            "index": 5,
+            "name": "remaining_attack",
+            "description": "Points d'attaque restants ce tour (attack_total / 12.0)",
+            "neg_1": "Dépense ses points d'attaque dès qu'une attaque est valide",
+            "pos_1": "Garde ses points d'attaque sans attaquer",
+        },
+        {
+            "index": 6,
+            "name": "real_incoming_damage",
+            "description": "Dégâts réels subis immédiatement via LoS et portée ennemie (/ 6.0)",
+            "neg_1": "Fuit les cases exposées au tir ennemi immédiat",
+            "pos_1": "S'expose volontairement aux tirs ennemis",
+        },
+        {
+            "index": 7,
+            "name": "threat_damage",
+            "description": "Dégâts potentiels après déplacement des monstres à leur tour (/ 6.0)",
+            "neg_1": "Anticipe le déplacement des monstres et reste hors de leur portée future",
+            "pos_1": "Ignore la capacité des monstres à se rapprocher puis frapper",
+        },
+        {
+            "index": 8,
+            "name": "is_completely_safe",
+            "description": "1.0 si aucun monstre vivant n'a de ligne de vue et portée sur le joueur",
+            "neg_1": "Cherche le contact direct même s'il risque de prendre des dégâts",
+            "pos_1": "Cherche activement à terminer son tour hors de portée / hors LoS des ennemis",
+        },
+        {
+            "index": 9,
+            "name": "level_progress",
+            "description": "Progression dans le donjon (étage / total)",
+            "neg_1": "Début du donjon (premiers étages)",
+            "pos_1": "Fin du donjon (derniers étages)",
+        },
+        # --- Bloc 2 : Menaces agrégées et invariantes par permutation (9 features) ---
+        {
+            "index": 10,
+            "name": "alive_monsters_ratio",
+            "description": "Proportion de monstres encore vivants sur l'étage (count / 4.0)",
+            "neg_1": "Incite fortement à achever les monstres",
+            "pos_1": "Maintient les monstres en vie",
+        },
+        {
+            "index": 11,
+            "name": "sum_monsters_hp_ratio",
+            "description": "Somme normalisée des PV des monstres vivants (sum(hp / base_hp) / 4.0)",
+            "neg_1": "Incite à infliger un maximum de dégâts aux monstres",
+            "pos_1": "Évite d'endommager les monstres",
+        },
+        {
+            "index": 12,
+            "name": "min_monster_hp_ratio",
+            "description": "Ratio de PV du monstre vivant le plus entamé (0.0 si aucun)",
+            "neg_1": "Focus le monstre déjà blessé pour le tuer au plus vite",
+            "pos_1": "Disperse ses attaques",
+        },
+        {
+            "index": 13,
+            "name": "weakest_in_range_hp_ratio",
+            "description": "Ratio de PV du monstre le plus faible à portée de tir (1.0 si aucun à portée)",
+            "neg_1": "Se place à portée du monstre le plus faible pour le finir",
+            "pos_1": "Ignore les cibles faibles à portée",
+        },
+        {
+            "index": 14,
+            "name": "min_monster_path_dist",
+            "description": "Coût de trajet réel (Dijkstra, murs contournés) vers le monstre le plus proche (/ 15.0)",
+            "neg_1": "Se rapproche réellement du monstre le plus proche en contournant les murs",
+            "pos_1": "Garde ses distances de trajet vis-à-vis du monstre le plus proche (kiting)",
+        },
+        {
+            "index": 15,
+            "name": "mean_monster_dist",
+            "description": "Distance géométrique pondérée moyenne vers tous les monstres vivants (/ 15.0)",
+            "neg_1": "Reste proche du groupe de monstres",
+            "pos_1": "S'éloigne globalement du groupe de monstres",
+        },
+        {
+            "index": 16,
+            "name": "can_hit_count",
+            "description": "Proportion de monstres à portée et en ligne de vue du joueur (/ 4.0)",
+            "neg_1": "Évite d'avoir des monstres à portée",
+            "pos_1": "Se place pour avoir des cibles à portée de tir",
+        },
+        {
+            "index": 17,
+            "name": "can_be_hit_count",
+            "description": "Proportion de monstres ayant le joueur à portée et en ligne de vue (/ 4.0)",
+            "neg_1": "Évite d'être exposé à plusieurs monstres simultanément",
+            "pos_1": "Accepte l'exposition multiple",
+        },
+        {
+            "index": 18,
+            "name": "has_kiting_advantage",
+            "description": "1.0 si au moins un monstre est à portée de tir sans pouvoir riposter",
+            "neg_1": "Ignore l'avantage de portée / couverture",
+            "pos_1": "Recherche le spot de kiting (tire sans pouvoir être touché en retour)",
+        },
+    ],
+    "weights_reward": [
+        {
+            "index": 0,
+            "name": "hp_ratio",
+            "description": "Ratio de PV après l'action de récompense (1.0 si RewardHpAction)",
+            "neg_1": "Préfère améliorer une statistique plutôt que de se soigner",
+            "pos_1": "Privilégie le soin dès que des PV ont été perdus",
+        },
+        {
+            "index": 1,
+            "name": "hp_missing_sq",
+            "description": "Déficit quadratique de PV ((1 - hp / max_hp)^2, tombe à 0 si RewardHpAction)",
+            "neg_1": "Force le soin de manière non-linéaire uniquement quand les PV sont vraiment bas",
+            "pos_1": "Ignore le déficit quadratique de PV",
+        },
+        {
+            "index": 2,
+            "name": "critical_hp",
+            "description": "Signal d'urgence vitale (1.0 si hp <= 2, sinon 0.0)",
+            "neg_1": "Force le soin d'urgence dès que les PV tombent à 2 ou moins",
+            "pos_1": "Ignore le seuil critique de 2 PV",
+        },
+        {
+            "index": 3,
+            "name": "base_move",
+            "description": "Statistique permanente de Move (/ 6.0) après RewardStatAction(move=1)",
+            "neg_1": "Évite d'améliorer Move",
+            "pos_1": "Priorise l'amélioration permanente de Move",
+        },
+        {
+            "index": 4,
+            "name": "base_attack",
+            "description": "Statistique permanente d'Attack (/ 6.0) après RewardStatAction(attack=1)",
+            "neg_1": "Évite d'améliorer Attack",
+            "pos_1": "Priorise l'amélioration permanente d'Attack",
+        },
+        {
+            "index": 5,
+            "name": "base_defense",
+            "description": "Statistique permanente de Defense (/ 6.0) après RewardStatAction(defense=1)",
+            "neg_1": "Évite d'améliorer Defense",
+            "pos_1": "Priorise l'amélioration permanente de Defense",
+        },
+        {
+            "index": 6,
+            "name": "base_range",
+            "description": "Statistique permanente de Range (/ 6.0) après RewardStatAction(range=1)",
+            "neg_1": "Évite d'améliorer Range",
+            "pos_1": "Priorise l'amélioration permanente de Range (favorise le kiting)",
+        },
+        {
+            "index": 7,
+            "name": "can_pierce_next_on_avg_die",
+            "description": "1.0 si (attack + 4) >= défense des monstres de l'étage suivant",
+            "neg_1": "Ignore le seuil d'armure de l'étage suivant",
+            "pos_1": "Force l'upgrade d'Attack si nécessaire pour percer l'armure suivante",
+        },
+        {
+            "index": 8,
+            "name": "can_tank_next_on_avg_die",
+            "description": "1.0 si (defense + 4) >= attaque des monstres de l'étage suivant",
+            "neg_1": "Ignore l'attaque du monstre de l'étage suivant",
+            "pos_1": "Force l'upgrade de Defense si nécessaire pour encaisser l'étage suivant",
+        },
+        {
+            "index": 9,
+            "name": "die_chance_pierce_next",
+            "description": "Probabilité sur 1d6 de percer l'armure de l'étage suivant",
+            "neg_1": "Ignore la probabilité de percer au prochain étage",
+            "pos_1": "Valorise les paliers d'Attack qui augmentent les faces gagnantes au dé",
+        },
+        {
+            "index": 10,
+            "name": "die_chance_tank_next",
+            "description": "Probabilité sur 1d6 d'annuler l'attaque d'un monstre de l'étage suivant",
+            "neg_1": "Ignore la probabilité d'annuler les dégâts au prochain étage",
+            "pos_1": "Valorise les paliers de Defense qui augmentent les faces défensives",
+        },
+        {
+            "index": 11,
+            "name": "next_expected_damage",
+            "description": "Dégâts moyens attendus par tour à l'étage suivant (/ 6.0)",
+            "neg_1": "Réduit les dégâts futurs en upgradant la défense",
+            "pos_1": "Ignore les dégâts futurs",
+        },
+        {
+            "index": 12,
+            "name": "next_turns_outlook",
+            "description": "Estimation continue des tours nécessaires pour vider l'étage suivant (tours / (tours + 15))",
+            "neg_1": "Réduit la durée de l'étage suivant en upgradant l'attaque",
+            "pos_1": "Tolère des combats plus longs",
+        },
+        {
+            "index": 13,
+            "name": "next_survival_ratio",
+            "description": "Part de l'étage suivant que les PV actuels permettent d'encaisser (compare soin vs stats)",
+            "neg_1": "Ignore la marge de survie globale sur le prochain étage",
+            "pos_1": "Optimise le compromis soin vs stats selon la survie réelle au prochain étage",
+        },
+    ],
+}
 
 
 def _path_cost(monster: Monster, player: AbcPlayer, current_map: Map) -> float:
@@ -167,10 +305,7 @@ def _path_cost(monster: Monster, player: AbcPlayer, current_map: Map) -> float:
 
 
 def _threat_attack(alive_monsters: list[Monster], player: AbcPlayer, current_map: Map) -> int:
-    """
-    Somme des attaques des monstres qui pourront frapper le joueur à leur prochaine phase :
-    déjà à portée et en vue, ou assez proches pour arriver à portée avec leur déplacement.
-    """
+    """Somme des attaques des monstres déjà à portée ou capables d'arriver à portée à leur tour."""
     return sum(
         m.attack
         for m in alive_monsters
@@ -180,25 +315,20 @@ def _threat_attack(alive_monsters: list[Monster], player: AbcPlayer, current_map
 
 
 def _die_chance(points_needed: int) -> float:
-    """Chance qu'un dé à 6 faces donne au moins `points_needed`."""
+    """Probabilité qu'un dé à 6 faces donne au moins `points_needed`."""
     return min(1.0, max(0.0, (7 - points_needed) / 6.0))
 
 
-def _level_outlook(player: AbcPlayer, alive: list[Monster], monster: Monster) -> tuple[float, float, float]:
-    """
-    Bilan de la salle avec les stats permanentes du joueur (le dé est moyenné sur ses 6 faces) :
-    dégâts moyens par tour si tous les monstres frappent, tours pour vider la salle, et part de la
-    salle que les PV permettent d'encaisser. Il change avec la récompense choisie : c'est ce qui
-    la rend comparable au soin.
-
-    Les monstres meurent un à un : en moyenne, (n + 1) / 2n d'entre eux frappent pendant la salle.
-    """
-    total_attack = len(alive) * monster.attack
-    damage = sum(total_attack // (player.defense + die) for die in range(1, 7)) / 6.0
+def _level_outlook(
+    player: AbcPlayer, n_monsters: int, monster: Monster
+) -> tuple[float, float, float]:
+    """Bilan estimé d'un étage (dégâts/tour, durée continue, marge de survie) selon les stats permanentes."""
+    n = max(1, n_monsters)
+    total_attack = n * monster.attack
+    damage = sum(total_attack // max(1, player.defense + die) for die in range(1, 7)) / 6.0
     hits = sum((player.attack + die) // max(1, monster.defense) for die in range(1, 7)) / 6.0
-    hp_left = sum(m.hp for m in alive)
+    hp_left = n * monster.hp
     turns = hp_left / hits if hits > 0 else TOURS_SANS_COUP
-    n = max(1, len(alive))
     expected_taken = turns * damage * (n + 1) / (2 * n)
     survival = 1.0 if expected_taken <= 0 else min(1.0, max(0, player.hp) / expected_taken)
     return (
@@ -210,10 +340,9 @@ def _level_outlook(player: AbcPlayer, alive: list[Monster], monster: Monster) ->
 
 def precompute_dice_context(board: Board, max_move_total: int) -> dict[str, int | float]:
     """
-    Pré-calcule une seule fois avant les permutations de dés ce qui ne dépend pas de l'assignation :
-    - min_travel_cost : coût de trajet vers le monstre le plus proche ;
-    - min_cost_to_hit : coût minimal pour atteindre une case à portée de tir ;
-    - threat_attack : attaque totale des monstres qui pourront frapper le joueur.
+    Pré-calcule une seule fois avant les permutations de dés :
+    - min_cost_to_hit (coût Dijkstra minimal pour atteindre une case à portée de tir)
+    - threat_attack (attaque totale des monstres qui pourront frapper le joueur)
     """
     current_map = board.current_map
     if current_map is None or board.current_map_index is None:
@@ -223,13 +352,8 @@ def precompute_dice_context(board: Board, max_move_total: int) -> dict[str, int 
     alive_monsters = [m for m in current_map.monsters if m.hp > 0]
 
     if not alive_monsters:
-        return {"min_travel_cost": 0, "min_cost_to_hit": float("inf"), "threat_attack": 0}
+        return {"min_cost_to_hit": float("inf"), "threat_attack": 0}
 
-    costs = [_path_cost(m, player, current_map) for m in alive_monsters]
-    finite_costs = [c for c in costs if c != float("inf")]
-    min_travel_cost = int(min(finite_costs)) if finite_costs else int(DISTANCE_MAX)
-
-    # Un seul Dijkstra avec le mouvement maximal possible du tour
     player_max_move = player.model_copy()
     player_max_move.move_total = max_move_total
     reachable = VerifManager.reachable_tiles(player_max_move, current_map)
@@ -244,71 +368,71 @@ def precompute_dice_context(board: Board, max_move_total: int) -> dict[str, int 
             min_cost_to_hit = cost
 
     return {
-        "min_travel_cost": min_travel_cost,
         "min_cost_to_hit": min_cost_to_hit,
         "threat_attack": _threat_attack(alive_monsters, player, current_map),
     }
 
 
+def split_genome(w: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Découpe le génome complet (39) en W_dices (6), W_action (19) et W_reward (14)."""
+    idx_action_end = DICE_VEC_SIZE + ACTION_VEC_SIZE
+    return w[:DICE_VEC_SIZE], w[DICE_VEC_SIZE:idx_action_end], w[idx_action_end:]
+
+
+def normalize_genome(w: np.ndarray) -> np.ndarray:
+    """Normalise L2 séparément chaque sous-vecteur (w_dices, w_action, w_reward) pour supprimer l'invariance d'échelle."""
+    w_dices, w_action, w_reward = split_genome(w)
+    parts: list[np.ndarray] = []
+    for part in (w_dices, w_action, w_reward):
+        norm = float(np.linalg.norm(part))
+        if norm > 1e-8:
+            parts.append((part / norm).astype(np.float32))
+        else:
+            parts.append(part.astype(np.float32))
+    return np.concatenate(parts).astype(np.float32)
+
+
+def _weighted_range_distance(x1: int, y1: int, x2: int, y2: int) -> int:
+    """Distance géométrique pondérée utilisée par VerifManager.is_in_range (diag=3, ortho=2)."""
+    dx, dy = abs(x2 - x1), abs(y2 - y1)
+    return min(dx, dy) * 3 + abs(dx - dy) * 2
+
+
 def board_to_dice_vector(board: Board, context: dict[str, int | float] | None = None) -> np.ndarray:
     """
-    Vecteur S_dices utilisé pendant StateAssignDice.
-    Réutilise `context` s'il est fourni pour éviter tout recalcul Dijkstra entre les permutations.
+    Vecteur S_dices (6 flottants) utilisé si PLANIFIER_DES = False pendant StateAssignDice.
     """
     if board.current_map is None or board.current_map_index is None:
         raise ValueError("Aucune carte active sur le Board (current_map est None).")
 
     current_map = board.current_map
-    total_levels = max(1, len(board.grids) - 1)
-
     player = board.players[0]
     base_monster = current_map.grid.monster
-    alive_monsters = [m for m in current_map.monsters if m.hp > 0]
 
     if context is None:
         context = precompute_dice_context(board, player.move_total)
 
-    hp_ratio = player.hp / max(1, player.max_hp)
-    travel = min(1.0, context["min_travel_cost"] / DISTANCE_MAX)
     can_reach_and_hit = 1.0 if context["min_cost_to_hit"] <= player.move_total else 0.0
-    hits = player.attack_total // max(1, base_monster.defense)
-    can_damage = 1.0 if can_reach_and_hit and hits >= 1 else 0.0
-    useful_hits = min(hits, sum(m.hp for m in alive_monsters)) / 3.0
+    attacks_possible = (player.attack_total // max(1, base_monster.defense)) / 3.0
 
-    # Dégâts attendus : seuls les monstres qui pourront frapper comptent (somme // défense)
     threat_attack = int(context["threat_attack"])
     expected_dmg = threat_attack // max(1, player.defense_total)
     zero_dmg_shield = 1.0 if player.defense_total > threat_attack else 0.0
 
-    move_n = player.move_total / 12.0
-    attack_n = player.attack_total / 12.0
-    defense_n = player.defense_total / 12.0
-
     return np.array([
-        board.current_map_index / total_levels,                         # [0]
-        hp_ratio,                                                       # [1]
-        len(alive_monsters) / MAX_MONSTERS,                             # [2]
-        travel,                                                         # [3]
-        move_n,                                                         # [4]
-        attack_n,                                                       # [5]
-        defense_n,                                                      # [6]
-        base_monster.attack / 8.0,                                      # [7]
-        base_monster.defense / 8.0,                                     # [8]
-        base_monster.range / 10.0,                                      # [9]
-        useful_hits,                                                    # [10]
-        can_reach_and_hit,                                              # [11]
-        1.0 - min(1.0, expected_dmg / 6.0) + 0.2 * zero_dmg_shield,     # [12]
-        can_damage,                                                     # [13]
-        (1.0 - hp_ratio) * defense_n,                                   # [14]
-        travel * move_n,                                                # [15]
-        can_reach_and_hit * attack_n,                                   # [16]
+        player.move_total / 12.0,                                       # [0] Speed totale
+        player.attack_total / 12.0,                                     # [1] Attack totale
+        player.defense_total / 12.0,                                    # [2] Defense totale
+        attacks_possible,                                               # [3] Coups perçants possibles
+        can_reach_and_hit,                                              # [4] Cible atteignable ce tour
+        1.0 - min(1.0, expected_dmg / 6.0) + 0.2 * zero_dmg_shield,     # [5] Survie (menaces réelles)
     ], dtype=np.float32)
 
 
-def board_to_action_vector(board: Board, max_monsters: int = MAX_MONSTERS) -> np.ndarray:
+def board_to_action_vector(board: Board) -> np.ndarray:
     """
-    Vecteur S_action utilisé pendant StatePlayer et StateEndLvl.
-    Les monstres sont rangés par coût de trajet réel (murs contournés) depuis le joueur.
+    Vecteur S_action (19 flottants) utilisé pendant StatePlayer / _evaluer_apres_riposte.
+    Invariances par permutation des monstres + suivi continu des PV + coût de trajet Dijkstra.
     """
     if board.current_map is None or board.current_map_index is None:
         raise ValueError("Aucune carte active sur le Board (current_map est None).")
@@ -330,55 +454,103 @@ def board_to_action_vector(board: Board, max_monsters: int = MAX_MONSTERS) -> np
         and tiles[player.posy + dy][player.posx + dx].walkable
     )
 
-    alive = [m for m in current_map.monsters if m.hp > 0]
-    paths = {id(m): _path_cost(m, player, current_map) for m in alive}
-    alive.sort(key=lambda m: paths[id(m)])
-
-    # Dégâts des monstres déjà à portée et en vue (portée + Bresenham), et de ceux qui vont arriver
-    in_range = [VerifManager.is_in_range(m, player, current_map) for m in alive]
-    incoming_attack = sum(m.attack for m, hit in zip(alive, in_range) if hit)
+    alive_monsters = [m for m in current_map.monsters if m.hp > 0]
+    incoming_attack = sum(
+        m.attack
+        for m in alive_monsters
+        if VerifManager.is_in_range(m, player, current_map)
+    )
     defense = max(1, player.defense_total)
     real_damage = incoming_attack // defense
-    threat_damage = _threat_attack(alive, player, current_map) // defense
+    threat_damage = _threat_attack(alive_monsters, player, current_map) // defense
 
-    hp_ratio = player.hp / max(1, player.max_hp)
+    hp_ratio = max(0.0, player.hp) / max(1, player.max_hp)
+    hp_missing_sq = (1.0 - hp_ratio) ** 2
+    critical_hp = 1.0 if player.hp <= 2 else 0.0
 
+    # 1. État du joueur en combat (10 valeurs)
     player_vec = [
-        board.current_map_index / total_levels,                         # [0]
-        hp_ratio,                                                       # [1]
-        1.0 if player.hp <= 2 else 0.0,                                 # [2]
-        free_neighbors / 4.0,                                           # [3]
-        player.move / 6.0,                                              # [4]
-        player.attack / 6.0,                                            # [5]
-        player.defense / 6.0,                                           # [6]
-        player.range / 6.0,                                             # [7]
-        player.move_total / 12.0,                                       # [8]
-        player.attack_total / 12.0,                                     # [9]
-        min(1.0, real_damage / 6.0),                                    # [10]
-        1.0 if incoming_attack == 0 else 0.0,                           # [11]
-        min(1.0, (player.attack_total // max(1, base_monster.defense)) / 3.0),  # [12]
-        min(1.0, threat_damage / 6.0),                                  # [13]
-        _die_chance(base_monster.defense - player.attack),             # [14]
-        _die_chance(base_monster.attack - player.defense + 1),         # [15]
-        min(1.0, sum(m.hp for m in alive) / 10.0),                      # [16]
-        *_level_outlook(player, alive, base_monster),                   # [17] [18] [19]
+        hp_ratio,                               # [0] Ratio PV continus
+        hp_missing_sq,                          # [1] Déficit quadratique de PV
+        critical_hp,                            # [2] Signal d'urgence vitale (hp <= 2)
+        free_neighbors / 4.0,                   # [3] Dégagement / couverture murale
+        player.move_total / 12.0,               # [4] Speed restante
+        player.attack_total / 12.0,             # [5] Attack restante
+        min(1.0, real_damage / 6.0),            # [6] Dégâts réels immédiats
+        min(1.0, threat_damage / 6.0),          # [7] Dégâts potentiels après déplacement ennemi
+        1.0 if incoming_attack == 0 else 0.0,   # [8] Totalement hors portée / hors vue ennemie
+        board.current_map_index / total_levels, # [9] Progression dans le donjon
     ]
 
-    monsters_vec: list[float] = []
-    for i in range(max_monsters):
-        if i < len(alive):
-            m = alive[i]
-            can_hit = 1.0 if VerifManager.is_in_range(player, m, current_map) else 0.0
-            can_be_hit = 1.0 if in_range[i] else 0.0
-            monsters_vec.extend([
-                1.0,
-                min(1.0, m.hp / MONSTER_HP_MAX),
-                min(1.0, paths[id(m)] / DISTANCE_MAX),
-                can_hit,
-                can_be_hit,
-                1.0 if (can_hit and not can_be_hit) else 0.0,
-            ])
-        else:
-            monsters_vec.extend([0.0] * MONSTER_SLOT_SIZE)
+    # 2. Monstres agrégés (9 valeurs)
+    base_monster_hp = max(1, base_monster.hp)
+    if not alive_monsters:
+        monsters_vec = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    else:
+        hp_ratios = [m.hp / base_monster_hp for m in alive_monsters]
+        path_dists = [_path_cost(m, player, current_map) for m in alive_monsters]
+        finite_paths = [p for p in path_dists if p != float("inf")]
+        min_path = min(finite_paths) if finite_paths else DISTANCE_MAX
+        geom_dists = [_weighted_range_distance(player.posx, player.posy, m.posx, m.posy) for m in alive_monsters]
+        can_hits = [VerifManager.is_in_range(player, m, current_map) for m in alive_monsters]
+        can_be_hits = [VerifManager.is_in_range(m, player, current_map) for m in alive_monsters]
+
+        in_range_hps = [hp for hp, ch in zip(hp_ratios, can_hits) if ch]
+        weakest_in_range = min(in_range_hps) if in_range_hps else 1.0
+        has_kiting = 1.0 if any(ch and not cbh for ch, cbh in zip(can_hits, can_be_hits)) else 0.0
+
+        monsters_vec = [
+            len(alive_monsters) / 4.0,
+            sum(hp_ratios) / 4.0,
+            min(hp_ratios),
+            weakest_in_range,
+            min(1.0, min_path / DISTANCE_MAX),
+            min(1.0, (sum(geom_dists) / len(geom_dists)) / DISTANCE_MAX),
+            sum(1 for ch in can_hits if ch) / 4.0,
+            sum(1 for cbh in can_be_hits if cbh) / 4.0,
+            has_kiting,
+        ]
 
     return np.array(player_vec + monsters_vec, dtype=np.float32)
+
+
+def board_to_reward_vector(board: Board) -> np.ndarray:
+    """
+    Vecteur S_reward (14 flottants) utilisé pendant StateEndLvl.
+    Inclut les probabilités au dé et le bilan estimé du prochain étage (_level_outlook).
+    """
+    if board.current_map_index is None:
+        raise ValueError("Aucune carte active sur le Board.")
+
+    player = board.players[0]
+    next_idx = min(board.current_map_index + 1, len(board.grids) - 1)
+    next_grid = board.grids[next_idx]
+    next_monster = next_grid.monster
+    n_next_monsters = max(1, sum(1 for row in next_grid.tiles for tile in row if tile.spawn_monster))
+
+    hp_ratio = max(0.0, player.hp) / max(1, player.max_hp)
+    hp_missing_sq = (1.0 - hp_ratio) ** 2
+    critical_hp = 1.0 if player.hp <= 2 else 0.0
+    can_pierce_next_avg = 1.0 if (player.attack + 4) >= next_monster.defense else 0.0
+    can_tank_next_avg = 1.0 if (player.defense + 4) >= next_monster.attack else 0.0
+
+    die_pierce = _die_chance(next_monster.defense - player.attack)
+    die_tank = _die_chance(next_monster.attack - player.defense + 1)
+    next_dmg, next_turns, next_survival = _level_outlook(player, n_next_monsters, next_monster)
+
+    return np.array([
+        hp_ratio,               # [0] Ratio PV après action
+        hp_missing_sq,          # [1] Déficit quadratique de PV (0 si soin)
+        critical_hp,            # [2] Urgence vitale (hp <= 2)
+        player.move / 6.0,      # [3] Stat permanente Speed
+        player.attack / 6.0,    # [4] Stat permanente Attack
+        player.defense / 6.0,   # [5] Stat permanente Defense
+        player.range / 6.0,     # [6] Stat permanente Range
+        can_pierce_next_avg,    # [7] Percer l'armure du prochain étage sur un 4
+        can_tank_next_avg,      # [8] Encaisser l'attaque du prochain étage sur un 4
+        die_pierce,             # [9] Probabilité 1d6 de percer au prochain étage
+        die_tank,               # [10] Probabilité 1d6 d'annuler un coup au prochain étage
+        next_dmg,               # [11] Dégâts moyens/tour attendus au prochain étage
+        next_turns,             # [12] Durée continue estimée du prochain étage
+        next_survival,          # [13] Part du prochain étage encaissable avec les PV actuels
+    ], dtype=np.float32)
