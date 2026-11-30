@@ -13,6 +13,7 @@ import numpy as np
 from acceleration import activer_caches
 from convertor import (
     DICE_VEC_SIZE,
+    FEATURES_GENOME,
     GENOME_SIZE,
     PLANIFIER_DES,
     REWARD_VEC_SIZE,
@@ -665,6 +666,7 @@ def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.nda
                 "generation": gen,
                 "fitness": score,
                 "dice_vec_size": DICE_VEC_SIZE,
+                "features": FEATURES_GENOME,
                 "reward_vec_size": REWARD_VEC_SIZE,
                 "weights_dices": w_dices.tolist(),
                 "weights_action": w_action.tolist(),

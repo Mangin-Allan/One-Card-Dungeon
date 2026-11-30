@@ -39,6 +39,17 @@ ACTION_VEC_SIZE = (
 REWARD_VEC_SIZE = 18 if FEATURES_PLACEMENT else 14
 GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 43 avec tous les réglages actuels
 
+# Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
+# mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
+FEATURES_GENOME = {
+    "level_progress": not SANS_POIDS_INUTILES,
+    "relatives": FEATURES_RELATIVES,
+    "next_turn": FEATURES_PROCHAIN_TOUR,
+    "lethal_mean_defense": True,
+    "placement": FEATURES_PLACEMENT,
+    "dice_weights": DICE_VEC_SIZE,
+}
+
 DISTANCE_MAX = 15.0
 # Marge de menace au-delà de laquelle être plus loin ne change plus rien, en points de déplacement
 # comme optimal_travel (2 par case orthogonale, 3 en diagonale) : environ 3 cases.
