@@ -14,6 +14,7 @@ from acceleration import activer_caches
 from convertor import (
     DICE_VEC_SIZE,
     GENOME_SIZE,
+    PLANIFIER_DES,
     REWARD_VEC_SIZE,
     board_to_action_vector,
     board_to_dice_vector,
@@ -70,8 +71,18 @@ MUTATION_SIGMA = 0.14
 NB_FINALISTES = 5
 NB_PARTIES_FINALISTES = 60
 
-# Choix des dés par simulation complète du tour pour chaque assignation.
-PLANIFIER_DES = True
+# Le record est jugé sur ces parties, les mêmes à chaque génération : sur des seeds qui changent,
+# un tirage chanceux devenait un record imbattable, et le mode stagnation cassait la population.
+NB_PARTIES_VALIDATION = 60
+_rng_validation = random.Random(1234)
+SEEDS_VALIDATION = [_rng_validation.randint(0, 10_000_000) for _ in range(NB_PARTIES_VALIDATION)]
+
+# Avec 2000, une victoire (~9 650) valait à peine plus qu'une mort au dernier étage (~6 800) :
+# sur 100 parties, simulation_009 gagnait 26 % contre 43 % pour simulation_007 à fitness égale.
+BONUS_VICTOIRE = 5000.0
+
+# Générations sans nouveau record avant une génération d'exploration forte (sigma et immigrants).
+GENS_AVANT_STAGNATION = 8
 
 # Paramètres du Beam Search pour la simulation d'un tour complet (StatePlayer)
 BEAM_WIDTH = 8
@@ -422,7 +433,7 @@ def compute_fitness(
     score = (levels_cleared ** 1.5) * 150.0
     score += monsters_killed * 40.0
     if won:
-        score += 2000.0
+        score += BONUS_VICTOIRE
 
     # 2. Efficacité offensive et survie
     score += total_damage_dealt * 4.0
@@ -621,7 +632,7 @@ def mutation_gaussienne(genome: np.ndarray, taux: float, sigma: float) -> np.nda
 
 
 def sigma_mutation(gens_sans_progres: int) -> float:
-    return 0.28 if gens_sans_progres >= 8 else MUTATION_SIGMA
+    return 0.28 if gens_sans_progres >= GENS_AVANT_STAGNATION else MUTATION_SIGMA
 
 
 def nouvelle_population(
@@ -631,7 +642,7 @@ def nouvelle_population(
     gens_sans_progres: int,
 ) -> list[np.ndarray]:
     """Génération suivante avec élitisme, immigrants anti-stagnation, BLX-alpha et normalisation L2."""
-    stagnation = gens_sans_progres >= 8
+    stagnation = gens_sans_progres >= GENS_AVANT_STAGNATION
     sigma_courant = sigma_mutation(gens_sans_progres)
     nb_immigrants = POPULATION_SIZE // 4 if stagnation else RANDOM_IMMIGRANTS
 
@@ -646,7 +657,7 @@ def nouvelle_population(
 
 
 def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.ndarray) -> None:
-    """Écrit le génome record et sa fitness affinée."""
+    """Écrit le génome record et sa fitness sur les seeds de validation."""
     w_dices, w_action, w_reward = split_genome(genome)
     fichier.write_text(
         json.dumps(
@@ -695,12 +706,13 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
             )
             best_score_gen, best_w_gen = classement[0]
             mean_score_gen = float(np.mean(fitnesses))
+            score_validation = evaluer_lot([best_w_gen], SEEDS_VALIDATION)[0]
 
-            if best_score_gen > meilleur_global_score:
-                meilleur_global_score = best_score_gen
+            if score_validation > meilleur_global_score:
+                meilleur_global_score = score_validation
                 meilleur_global_w = best_w_gen.copy()
                 gens_sans_progres = 0
-                ecrire_meilleur_genome(Path(fichier_sortie), gen, best_score_gen, meilleur_global_w)
+                ecrire_meilleur_genome(Path(fichier_sortie), gen, score_validation, meilleur_global_w)
             else:
                 gens_sans_progres += 1
 
@@ -708,10 +720,13 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
                 f"Gen {gen:03d}/{NB_GENERATIONS} | "
                 f"Max: {best_score_gen:7.2f} | "
                 f"Moy: {mean_score_gen:7.2f} | "
+                f"Valid: {score_validation:7.2f} | "
                 f"Record: {meilleur_global_score:7.2f}"
             )
 
             population = nouvelle_population(classement, population, fitnesses, gens_sans_progres)
+            if gens_sans_progres >= GENS_AVANT_STAGNATION:
+                gens_sans_progres = 0  # une seule génération d'exploration forte, pas jusqu'au record
 
     return meilleur_global_w
 

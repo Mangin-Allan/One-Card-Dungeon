@@ -18,10 +18,12 @@ from convertor import (
     split_genome,
 )
 from genetic_trainer import (
+    GENS_AVANT_STAGNATION,
     NB_GENERATIONS,
     NB_PARTIES_EVAL,
     NB_SEEDS_RENOUVELEES,
     POPULATION_SIZE,
+    SEEDS_VALIDATION,
     affiner_finalistes,
     creer_population_initiale,
     ecrire_meilleur_genome,
@@ -30,11 +32,12 @@ from genetic_trainer import (
     sigma_mutation,
 )
 
-# PC de la salle qui répondent en SSH (28 cœurs chacun). Une machine éteinte est ignorée au
-# démarrage ; les workers tournent en priorité basse (nice) pour ne pas gêner les étudiants connectés.
+# PC des salles qui répondent en SSH : salle A10 (28 cœurs chacun) et salle C21 (16 cœurs chacun,
+# tous listés). Une machine éteinte est ignorée au démarrage ; les workers tournent en priorité
+# basse (nice) pour ne pas gêner les étudiants connectés.
 HOSTS = [f"iutclinfa{n}l" for n in (
-    1001, 1002, 1003, 1005, 1006, 1007, 1009, 1010, 1011, 1012, 1013, 1016, 1017, 1018,
-)]
+    1001, 1002, 1003, 1005, 1006, 1007, 1009, 1010, 1011, 1012, 1013, 1015, 1016, 1017, 1018,
+)] + [f"iutclinfc21{n:02d}l" for n in range(1, 19)]
 # Paquets de génomes par machine : petits, pour que les machines rapides en prennent plus.
 PAQUETS_PAR_MACHINE = 3
 SSH_KEY = os.path.expanduser("~/.ssh/session")
@@ -42,6 +45,13 @@ PROJECT_DIR = os.getcwd()
 # python3.11 et non python : sur certains PC, "python" pointe vers le Python 3.13 du système,
 # qui ne voit pas les bibliothèques du .venv (créé en 3.11).
 PYTHON_BIN = os.path.join(PROJECT_DIR, ".venv/bin/python3.11")
+# La salle C21 n'a que Python 3.13, sans ensurepip : son environnement est dans le scratch (hors
+# quota du home), avec numpy et pydantic pour 3.13 et ocd_lib/src ajouté par un fichier .pth.
+PYTHON_BIN_C21 = "/home/scratch/doledemaze/venv-ocd-c21/bin/python3.13"
+
+
+def python_pour(host: str) -> str:
+    return PYTHON_BIN_C21 if host.startswith("iutclinfc21") else PYTHON_BIN
 
 
 def charger_dotenv(chemin_env: str = ".env") -> None:
@@ -100,7 +110,7 @@ class RemoteWorkerPool:
         self._connect_all(hosts)
 
     def _start_worker(self, host: str) -> subprocess.Popen | None:
-        cmd_distante = f"cd {PROJECT_DIR} && nice -n 19 {PYTHON_BIN} -u test_ia/worker_eval.py"
+        cmd_distante = f"cd {PROJECT_DIR} && nice -n 19 {python_pour(host)} -u test_ia/worker_eval.py"
         base_ssh = [
             "ssh",
             "-i", SSH_KEY,
@@ -266,12 +276,13 @@ def lancer_entrainement_distribue(
             )
             best_score_gen, best_w_gen = classement[0]
             mean_score_gen = float(np.mean(fitnesses))
+            score_validation = cluster.evaluate([best_w_gen], SEEDS_VALIDATION)[0]
 
-            if best_score_gen > meilleur_global_score:
-                meilleur_global_score = best_score_gen
+            if score_validation > meilleur_global_score:
+                meilleur_global_score = score_validation
                 meilleur_global_w = best_w_gen.copy()
                 gens_sans_progres = 0
-                ecrire_meilleur_genome(fichier_best, gen, best_score_gen, meilleur_global_w)
+                ecrire_meilleur_genome(fichier_best, gen, score_validation, meilleur_global_w)
             else:
                 gens_sans_progres += 1
 
@@ -286,6 +297,7 @@ def lancer_entrainement_distribue(
                 "elapsed_sec": round(elapsed, 2),
                 "max_fitness": round(float(best_score_gen), 4),
                 "mean_fitness": round(float(mean_score_gen), 4),
+                "validation_fitness": round(float(score_validation), 4),
                 "record_fitness": round(float(meilleur_global_score), 4),
                 "sigma": sigma_courant,
                 "active_workers": len(cluster.workers),
@@ -301,12 +313,15 @@ def lancer_entrainement_distribue(
                 f"Gen {gen:03d}/{NB_GENERATIONS} ({dt:4.1f}s | tot {elapsed/60:4.1f}m) | "
                 f"Max: {best_score_gen:7.2f} | "
                 f"Moy: {mean_score_gen:7.2f} | "
+                f"Valid: {score_validation:7.2f} | "
                 f"Record: {meilleur_global_score:7.2f}"
             )
             if gen % 25 == 0 or gen == NB_GENERATIONS:
                 sauvegarder_population(gen, classement, historique, checkpoints_dir)
 
             population = nouvelle_population(classement, population, fitnesses, gens_sans_progres)
+            if gens_sans_progres >= GENS_AVANT_STAGNATION:
+                gens_sans_progres = 0  # une seule génération d'exploration forte, pas jusqu'au record
     finally:
         cluster.close()
 
