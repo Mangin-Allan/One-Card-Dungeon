@@ -17,7 +17,7 @@ class Config:
         GAME_SOCKET_URL (str): The Socket.IO address of the multiplayer server (lobby, games), from
             OCD_GAME_SOCKET_URL (the deployed server by default).
         BOT_GENOME_FILE (str): The genome (best_genome.json of a training) the bot plays with, from
-            OCD_BOT_GENOME; empty for the genome shipped with the game.
+            OCD_BOT_GENOME; empty for the genome shipped with the game for the class of the player.
     """
 
     WINDOW_ASPECT_RATIO = 9 / 7

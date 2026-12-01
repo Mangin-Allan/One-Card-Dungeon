@@ -4,6 +4,7 @@ from ocd_app.shared.AsyncTaskRunner import AsyncTask
 from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
+from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.ai.BotPlayer import BotPlayer
 from ocd_lib.interfaces.IAction import IAction
@@ -52,7 +53,7 @@ class BotDriver:
         self.speed = speed
         self.paused = False
         self._elapsed_ms = 0
-        self._dice_task: AsyncTask[IAction | None] | None = None
+        self._dice_task: AsyncTask[list[IAction]] | None = None
         self._turn: list[IAction] | None = None
 
     def toggle_pause(self) -> None:
@@ -118,13 +119,20 @@ class BotDriver:
         return None
 
     def _dice_step(self) -> BotStep | None:
-        """The dice assignment, once the background choice is done."""
+        """
+        The dice phase, once the background choice is done: the dice rolled again by the skill
+        (the new dice are chosen next), or their assignment with the skill used with it (the ranger).
+        """
         task = self._dice_task
         if task is None or not task.done:
             return None
         self._dice_task = None
         if task.error is not None:
             raise task.error
-        if task.result is None:
+        actions = task.result
+        if not actions:
             raise RuntimeError("The bot found no dice assignment.")
-        return BotStep(BotStepKind.ASSIGN, task.result)
+        if isinstance(actions[-1], ISkillAction):
+            return BotStep(BotStepKind.SKILL, actions[-1])
+        skill = actions[0] if len(actions) > 1 else None
+        return BotStep(BotStepKind.ASSIGN, actions[-1], skill)

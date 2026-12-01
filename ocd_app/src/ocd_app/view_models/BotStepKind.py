@@ -8,6 +8,7 @@ class BotStepKind(Enum):
 
     ROLL = "roll"
     ASSIGN = "assign"
+    SKILL = "skill"  # les dés relancés par le skill, avant d'être placés (witch, barbarian)
     MOVE = "move"
     ATTACK = "attack"
     END_TURN = "end_turn"

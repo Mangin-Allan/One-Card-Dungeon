@@ -18,9 +18,11 @@ from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
+from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.VerifManager import VerifManager
@@ -550,17 +552,20 @@ class GameViewModel:
         """
         return isinstance(self.game_manager.state(), state_type)
 
-    def dice_assignment_of(self, action: AssignDiceAction) -> DiceAssignmentViewModel:
+    def dice_assignment_of(self, action: AssignDiceAction, skill: IAction | None = None) -> DiceAssignmentViewModel:
         """
         The dice placed like the assignment chosen by the bot, to show them and play them.
 
         Args:
             action (AssignDiceAction): The assignment chosen by the bot.
+            skill (IAction | None): The skill used with it: the ranger's die goes on the range. Default: None
 
         Returns:
             DiceAssignmentViewModel: The three dice in their slots.
         """
         assignment = self.new_dice_assignment()
+        if isinstance(skill, RangerAction):
+            assignment.assign(skill.energy_dice_index, DiceSlot.RANGE)
         placed = (
             (action.move_dice_index, DiceSlot.MOVE),
             (action.attack_dice_index, DiceSlot.ATTACK),

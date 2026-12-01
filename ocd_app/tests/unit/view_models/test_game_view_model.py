@@ -1125,3 +1125,12 @@ def test_the_dice_of_the_bot_are_put_in_their_slots() -> None:
     assert assignment.slots == {DiceSlot.MOVE: 2, DiceSlot.ATTACK: 0, DiceSlot.DEFENSE: 1}
     assert assignment.is_complete
 
+
+def test_the_die_put_on_the_range_by_the_bot_ranger_goes_to_the_range_slot() -> None:
+    _, vm, _ = build_skill_scene("Ranger")
+
+    assignment = vm.dice_assignment_of(AssignDiceAction(0, None, 1, 2), RangerAction(0, 0))
+
+    assert assignment.slots == {DiceSlot.RANGE: 0, DiceSlot.ATTACK: 1, DiceSlot.DEFENSE: 2}
+    assert assignment.is_complete
+

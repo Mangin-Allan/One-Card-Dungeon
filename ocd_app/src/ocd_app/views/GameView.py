@@ -238,8 +238,10 @@ class GameView(AbcView):
         action = step.action
         if step.kind is BotStepKind.ROLL:
             self._on_roll_dice()
+        elif step.kind is BotStepKind.SKILL:
+            self._on_skill()
         elif step.kind is BotStepKind.ASSIGN and isinstance(action, AssignDiceAction):
-            self._dice_assignment = self.view_model.dice_assignment_of(action)
+            self._dice_assignment = self.view_model.dice_assignment_of(action, step.skill)
             self._on_assign_dice()
         elif step.kind is BotStepKind.MOVE and isinstance(action, MoveAction):
             self._after_bot_action(self.view_model.move_player(action.new_x, action.new_y))

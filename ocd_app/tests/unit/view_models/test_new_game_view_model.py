@@ -5,6 +5,8 @@ import pytest
 from ocd_app.view_models.BotDriver import BotDriver
 from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameViewModel
 from ocd_app.views.HomeView import HomeView
+from ocd_lib.ai.Genome import Genome
+from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.managers.GameManager import GameManager
 
 
@@ -101,6 +103,7 @@ def test_the_player_plays_again_once_the_bot_is_unselected() -> None:
 
 def test_a_bot_drives_only_the_games_it_plays() -> None:
     game = MagicMock(spec=GameManager)
+    game.board = MagicMock(players=[PlayerFactory.create_default("Barbarian")])
     vm = NewGameViewModel()
     assert vm.build_bot_driver(game) is None
 
@@ -109,4 +112,6 @@ def test_a_bot_drives_only_the_games_it_plays() -> None:
 
     assert isinstance(driver, BotDriver)
     assert driver.game is game
+    # Le bot joue avec le génome entraîné pour la classe du joueur
+    assert driver.bot.planner.genome == Genome.for_player("Barbarian")
 

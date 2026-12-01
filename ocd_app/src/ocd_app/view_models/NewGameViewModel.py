@@ -198,8 +198,8 @@ class NewGameViewModel:
 
     def build_bot_driver(self, game: GameManager) -> BotDriver | None:
         """
-        The bot that plays the new game, with the genome of Config.BOT_GENOME_FILE (the one
-        shipped with the game if it is empty).
+        The bot that plays the new game, with the genome of Config.BOT_GENOME_FILE, or if it is
+        empty the one shipped with the game for the class of the player (trained with its skill).
 
         Args:
             game (GameManager): The new game of the library.
@@ -209,7 +209,10 @@ class NewGameViewModel:
         """
         if not self.bot:
             return None
-        genome = Genome.from_file(Path(Config.BOT_GENOME_FILE)) if Config.BOT_GENOME_FILE else Genome.default()
+        if Config.BOT_GENOME_FILE:
+            genome = Genome.from_file(Path(Config.BOT_GENOME_FILE))
+        else:
+            genome = Genome.for_player(game.board.players[0].name)
         return BotDriver(BotPlayer(genome), game)
 
     def build_players(self) -> list[AbcPlayer]:
