@@ -29,9 +29,11 @@ PLANIFIER_DES = True
 # Feature du skill dans S_action : 1 si le skill de la classe peut encore servir. Chaque classe a son
 # génome (même vecteur) : son poids est la valeur de garder le skill, donc le coût de le dépenser.
 FEATURE_SKILL = True
-# Features de perçage dans S_reward : le monstre le plus dur (plus grosse défense) des étages restants,
-# pas seulement du suivant. Sans elles, un build tout en défense arrive avec 1 d'attaque face à une
-# défense de 7 deux étages plus loin : seul un 6 perce, pour 1 PV par coup (timeouts de la sim 019).
+# Feature de perçage dans S_reward : la durée pour tuer le monstre le plus dur (plus grosse défense) des
+# étages restants. Sans elle, un build tout en défense arrive avec 1 d'attaque face à une défense de 7 :
+# seul un 6 perce, pour 1 PV par coup (timeouts de la sim 019). La défense max est presque constante,
+# mais la durée dépend de l'attaque, et pas linéairement (30, 15, 10, 7.5 tours pour 1 à 4 d'attaque) :
+# c'est ce que player.attack / 6 ne dit pas. La chance de percer, elle, vaudrait attack / 6 (redondante).
 FEATURES_PERCAGE = True
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
@@ -44,8 +46,8 @@ ACTION_VEC_SIZE = (
     19 - (1 if SANS_POIDS_INUTILES else 0) + (3 if FEATURES_RELATIVES else 0) + (4 if FEATURES_PROCHAIN_TOUR else 0)
     + (1 if FEATURE_SKILL else 0)
 )
-REWARD_VEC_SIZE = 14 + (4 if FEATURES_PLACEMENT else 0) + (2 if FEATURES_PERCAGE else 0)
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 46 avec tous les réglages actuels
+REWARD_VEC_SIZE = 14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURES_PERCAGE else 0)
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 45 avec tous les réglages actuels
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
 # mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
@@ -442,20 +444,12 @@ if FEATURES_PROCHAIN_TOUR:
     SCHEMA_METADATA["weights_action"].extend(_FEATURES_PROCHAIN_TOUR_SCHEMA)
 
 if FEATURES_PERCAGE:
-    SCHEMA_METADATA["weights_reward"].extend([
-        {
-            "name": "pierce_hardest",
-            "description": "Probabilité 1d6 de percer la défense du monstre le plus dur des étages restants",
-            "neg_1": "Ignore les monstres très défensifs à venir",
-            "pos_1": "Monte l'attaque pour percer les monstres les plus durs à venir",
-        },
-        {
-            "name": "kill_time_hardest",
-            "description": "Durée pour tuer un monstre le plus dur des étages restants (tours / (tours + 15))",
-            "neg_1": "Évite les builds trop lents pour tuer les monstres durs à venir",
-            "pos_1": "Accepte de mettre longtemps à tuer les monstres durs à venir",
-        },
-    ])
+    SCHEMA_METADATA["weights_reward"].append({
+        "name": "kill_time_hardest",
+        "description": "Durée pour tuer un monstre le plus dur des étages restants (tours / (tours + 15))",
+        "neg_1": "Évite les builds trop lents pour tuer les monstres durs à venir",
+        "pos_1": "Accepte de mettre longtemps à tuer les monstres durs à venir",
+    })
 
 if FEATURE_SKILL:
     SCHEMA_METADATA["weights_action"].append({
@@ -794,7 +788,7 @@ def board_to_action_vector(board: Board) -> np.ndarray:
 
 def board_to_reward_vector(board: Board) -> np.ndarray:
     """
-    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 2 perçage) utilisé pendant StateEndLvl.
+    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 1 perçage) utilisé pendant StateEndLvl.
     Inclut les probabilités au dé et le bilan estimé du prochain étage (_level_outlook).
     """
     if board.current_map_index is None:
@@ -822,10 +816,7 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
         plus_dur = max((grid.monster for grid in restants), key=lambda m: m.defense)
         coups = sum((player.attack + de) // max(1, plus_dur.defense) for de in range(1, 7)) / 6.0
         tours = plus_dur.hp / coups if coups > 0 else TOURS_SANS_COUP
-        percage = [
-            _die_chance(plus_dur.defense - player.attack),  # Percer le plus dur à venir
-            tours / (tours + TOURS_MOITIE),                 # Durée pour en tuer un
-        ]
+        percage = [tours / (tours + TOURS_MOITIE)]  # Durée pour tuer le plus dur à venir
 
     placement: list[float] = []
     if FEATURES_PLACEMENT:
@@ -854,5 +845,5 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
         next_turns,             # [12] Durée continue estimée du prochain étage
         next_survival,          # [13] Part du prochain étage encaissable avec les PV actuels
         *placement,             # [14-17] Portée et move face au prochain étage (FEATURES_PLACEMENT)
-        *percage,               # [18-19] Monstre le plus dur des étages restants (FEATURES_PERCAGE)
+        *percage,               # [18] Durée pour tuer le plus dur des étages restants (FEATURES_PERCAGE)
     ], dtype=np.float32)
