@@ -10,12 +10,15 @@ from fakes.FakeGameManagerService import FakeGameManagerService
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.views.GameView import GameView
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.board.Tile import Tile
 from ocd_lib.models.entities.Monster import Monster
+from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 
@@ -118,6 +121,21 @@ def test_handle_event_ignores_non_left_click() -> None:
 
     assert sample_map.players[0].posx == 0
     assert sample_map.players[0].posy == 0
+
+
+def test_clicking_dice_assigns_then_returns_them_to_the_tray() -> None:
+    view, _, _ = create_game_view(StateAssignDice)
+    view._dice_assignment = DiceAssignmentViewModel((4, 2, 6))
+    die_pos = view._get_tray_die_rects()[0].center
+
+    view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=die_pos))
+    view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=die_pos))
+    assert view._dice_assignment.die_in(DiceSlot.MOVE) == 0
+
+    slot_pos = view._get_slot_rects()[DiceSlot.MOVE].center
+    view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=slot_pos))
+    view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=slot_pos))
+    assert view._dice_assignment.slot_of(0) is None
 
 
 def test_handle_event_button_click_takes_precedence() -> None:

@@ -50,6 +50,7 @@ def make_tray(validated: list[tuple[int, int, int]] | None = None) -> DiceTray:
 
 def click(tray: DiceTray, position: tuple[int, int]) -> None:
     tray.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=position, button=1))
+    tray.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=position, button=1))
 
 
 def fill_slots(tray: DiceTray) -> None:
@@ -77,6 +78,25 @@ def test_dropping_a_die_on_a_slot_assigns_it() -> None:
     drag(tray, tray.homes[1], slot_center)
     assert tray.view_model.die_in(DiceSlot.ATTACK) == 1
     assert tray.dice[1].rect.center == slot_center
+
+
+def test_clicking_a_die_assigns_it_to_the_first_empty_slot() -> None:
+    tray: DiceTray = make_tray()
+    click(tray, tray.homes[0])
+    assert tray.view_model.die_in(DiceSlot.MOVE) == 0
+    assert tray.dice[0].rect.center == tray.slot_rects[DiceSlot.MOVE].center
+
+    click(tray, tray.homes[1])
+    assert tray.view_model.die_in(DiceSlot.ATTACK) == 1
+
+
+def test_clicking_an_assigned_die_returns_it_to_its_home() -> None:
+    tray: DiceTray = make_tray()
+    click(tray, tray.homes[0])
+    click(tray, tray.slot_rects[DiceSlot.MOVE].center)
+
+    assert tray.view_model.slot_of(0) is None
+    assert tray.dice[0].rect.center == tray.homes[0]
 
 
 def test_dropping_a_die_outside_the_slots_sends_it_back_home() -> None:

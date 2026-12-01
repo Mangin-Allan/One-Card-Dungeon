@@ -32,7 +32,7 @@ class GameView(AbcView):
     """
     The game screen: the map on the left, the monster, the player and the dice on the right.
 
-    A turn goes through its states with one action button: roll the dice, drag each die
+    A turn goes through its states with one action button: roll the dice, click or drag each die
     to a stat (move, attack, defense), play on the grid, then let the monster play.
     Before the dice are assigned, the skill button rolls them again (witch, barbarian),
     and a ranger can drop a die on the range instead of the move.
@@ -89,6 +89,8 @@ class GameView(AbcView):
         self._dice_assignment: DiceAssignmentViewModel | None = None
         self._dragged_die: int | None = None
         self._drag_pos: tuple[int, int] = (0, 0)
+        self._drag_start_pos: tuple[int, int] = (0, 0)
+        self._drag_moved: bool = False
 
         self.changed: list[pygame.Rect] = []
         self.map = MapSurface(
@@ -804,6 +806,8 @@ class GameView(AbcView):
         if event.type == pygame.MOUSEMOTION:
             self._mouse_pos = event.pos
             if self._dragged_die is not None:
+                if event.pos != self._drag_start_pos:
+                    self._drag_moved = True
                 old_rect = self._die_rect_at(self._drag_pos)
                 self._drag_pos = event.pos
                 self.refresh_rects([old_rect.union(self._die_rect_at(self._drag_pos))])
@@ -828,6 +832,8 @@ class GameView(AbcView):
                 if die_index is not None:
                     self._dragged_die = die_index
                     self._drag_pos = event.pos
+                    self._drag_start_pos = event.pos
+                    self._drag_moved = False
                     self.refresh_rects([self._die_rect_at(self._drag_pos)])
                     return
 
@@ -844,20 +850,29 @@ class GameView(AbcView):
 
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self._dragged_die is not None and self._dice_assignment is not None:
             old_rect = self._die_rect_at(self._drag_pos)
-            dropped_slot = next(
-                (
-                    slot
-                    for slot, rect in self._get_slot_rects().items()
-                    if rect.collidepoint(event.pos)
-                ),
-                None,
-            )
-            if dropped_slot is not None:
-                self._dice_assignment.assign(self._dragged_die, dropped_slot)
-            else:
+            clicked = not self._drag_moved and event.pos == self._drag_start_pos
+            if clicked and self._dice_assignment.slot_of(self._dragged_die) is not None:
                 self._dice_assignment.unassign(self._dragged_die)
+            elif clicked:
+                next_slot = self._dice_assignment.first_empty_slot(self._dragged_die)
+                if next_slot is not None:
+                    self._dice_assignment.assign(self._dragged_die, next_slot)
+            else:
+                dropped_slot = next(
+                    (
+                        slot
+                        for slot, rect in self._get_slot_rects().items()
+                        if rect.collidepoint(event.pos)
+                    ),
+                    None,
+                )
+                if dropped_slot is not None:
+                    self._dice_assignment.assign(self._dragged_die, dropped_slot)
+                else:
+                    self._dice_assignment.unassign(self._dragged_die)
 
             self._dragged_die = None
+            self._drag_moved = False
             self._sync_action_buttons()
             self.refresh_rects([
                 old_rect,

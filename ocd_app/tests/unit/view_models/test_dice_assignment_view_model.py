@@ -71,6 +71,22 @@ def test_the_player_has_no_range_slot() -> None:
     assert DiceAssignmentViewModel((1, 2, 3)).available_slots == (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
 
 
+def test_first_empty_slot_is_returned_in_card_order() -> None:
+    vm = DiceAssignmentViewModel((1, 2, 3))
+    vm.assign(0, DiceSlot.MOVE)
+
+    assert vm.first_empty_slot(1) is DiceSlot.ATTACK
+
+
+def test_first_empty_slot_returns_none_when_every_slot_is_filled() -> None:
+    vm = DiceAssignmentViewModel((1, 2, 3))
+    vm.assign(0, DiceSlot.MOVE)
+    vm.assign(1, DiceSlot.ATTACK)
+    vm.assign(2, DiceSlot.DEFENSE)
+
+    assert vm.first_empty_slot(0) is None
+
+
 def test_a_die_can_not_go_to_the_range() -> None:
     with pytest.raises(ValueError):
         DiceAssignmentViewModel((1, 2, 3)).assign(0, DiceSlot.RANGE)
@@ -86,4 +102,3 @@ def test_the_actions_assign_the_dice_to_the_stats() -> None:
 
     assert isinstance(action, AssignDiceAction)
     assert (action.player, action.move_dice_index, action.attack_dice_index, action.defense_dice_index) == (1, 2, 0, 1)
-
