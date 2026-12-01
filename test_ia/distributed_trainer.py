@@ -5,6 +5,7 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -24,6 +25,8 @@ from genetic_trainer import (
     NB_SEEDS_RENOUVELEES,
     POPULATION_SIZE,
     affiner_finalistes,
+    choisir_classe_lancement,
+    classe_entrainement,
     creer_population_initiale,
     ecrire_meilleur_genome,
     evaluer_population,
@@ -89,6 +92,7 @@ def sauvegarder_population(
 
     payload = {
         "generation": gen,
+        "classe": classe_entrainement(),
         "population_size": len(individus),
         "dice_vec_size": DICE_VEC_SIZE,
         "reward_vec_size": REWARD_VEC_SIZE,
@@ -111,7 +115,10 @@ class RemoteWorkerPool:
         self._connect_all(hosts)
 
     def _start_worker(self, host: str) -> subprocess.Popen | None:
-        cmd_distante = f"cd {PROJECT_DIR} && nice -n 19 {python_pour(host)} -u test_ia/worker_eval.py"
+        cmd_distante = (
+            f"cd {PROJECT_DIR} && OCD_CLASSE={classe_entrainement()} "
+            f"nice -n 19 {python_pour(host)} -u test_ia/worker_eval.py"
+        )
         base_ssh = [
             "ssh",
             "-i", SSH_KEY,
@@ -334,4 +341,5 @@ def lancer_entrainement_distribue(
 
 if __name__ == "__main__":
     charger_dotenv(os.path.join(PROJECT_DIR, ".env"))
+    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)}")
     lancer_entrainement_distribue()

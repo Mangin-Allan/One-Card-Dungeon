@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import random
+import sys
 from collections.abc import Callable
 from concurrent.futures import Executor, ProcessPoolExecutor
 from ctypes import ArgumentError
@@ -27,6 +28,9 @@ from convertor import (
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.BarbarianAction import BarbarianAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
+from ocd_lib.actions.player_actions.WitchAction import WitchAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
@@ -94,14 +98,53 @@ BONUS_VICTOIRE = 5000.0
 # Générations sans nouveau record avant une génération d'exploration forte (sigma et immigrants).
 GENS_AVANT_STAGNATION = 8
 
+# Classe jouée : un génome par classe, entraîné sur cette seule classe (pas de changement de classe
+# en cours de partie). Choisie au lancement (OCD_CLASSE ou argument du script). Le Paladin, sans
+# skill, joue comme PlayerBase.
+CLASSES_BOT = {
+    "PlayerBase": "PlayerBase",
+    "Paladin": "PlayerBase",
+    "Barbarian": "Barbarian",
+    "Ranger": "Ranger",
+    "Witch": "Witch",
+}
+# Tirages simulés pour estimer une relance des dés (Witch, Barbarian à 1 PV) : chacun planifie un tour
+NB_TIRAGES_RELANCE = 4
+# Hasard des tirages simulés, séparé de celui de la partie (semé avec la seed de la partie)
+_rng_relance = random.Random()
+
 # Paramètres du Beam Search pour la simulation d'un tour complet (StatePlayer)
 BEAM_WIDTH = 8
 FINALISTES_RIPOSTE = 12
 MAX_ACTIONS_TOUR = 4
 
 
-def creer_joueur_solo() -> AbcPlayer:
-    return PlayerFactory.create_default(player_type="PlayerBase")
+def classe_entrainement() -> str:
+    """La classe jouée par le bot (OCD_CLASSE, PlayerBase par défaut), Paladin ramené à PlayerBase."""
+    nom = os.environ.get("OCD_CLASSE", "PlayerBase")
+    if nom not in CLASSES_BOT:
+        raise ValueError(f"Classe inconnue : {nom!r} (au choix : {', '.join(CLASSES_BOT)}).")
+    return CLASSES_BOT[nom]
+
+
+def choisir_classe_lancement(argv: list[str]) -> str:
+    """Lit la classe en argument du script (sinon OCD_CLASSE) ; l'environnement la transmet aux workers."""
+    if len(argv) > 1:
+        os.environ["OCD_CLASSE"] = argv[1]
+    classe = classe_entrainement()
+    os.environ["OCD_CLASSE"] = classe
+    return classe
+
+
+def semer_partie(seed: int) -> None:
+    """Sème le hasard de la partie et celui des relances simulées."""
+    random.seed(seed)
+    np.random.seed(seed)
+    _rng_relance.seed(seed)
+
+
+def creer_joueur_solo(classe: str | None = None) -> AbcPlayer:
+    return PlayerFactory.create_default(player_type=CLASSES_BOT[classe or classe_entrainement()])
 
 
 def creer_action_lancer_des(player_idx: int = 0) -> IAction:
@@ -168,6 +211,7 @@ def _cle_plateau(board: Board) -> tuple[object, ...]:
         p.attack_total,
         p.defense_total,
         p.range_total,
+        p.skill_available,
         monstres,
     )
 
@@ -236,40 +280,120 @@ def choisir_meilleure_action(
     return meilleure_action, meilleur_score
 
 
-def choisir_des_par_planification(
+def _noter_phase_des(
     gm: GameManager,
-    actions: list[IAction],
+    sequence: list[IAction],
     w_dices: np.ndarray,
     w_action: np.ndarray,
     w_reward: np.ndarray,
-) -> tuple[IAction | None, list[IAction]]:
+) -> tuple[float, list[IAction]] | None:
     """
-    Simule le tour complet pour chaque assignation de dés distincte et choisit celle dont
-    l'issue après riposte des monstres (ou nettoyage immédiat de la salle) est la meilleure.
+    Joue une séquence de la phase des dés (skill éventuel puis assignation) sur une copie, planifie
+    le tour qui suit et le note après la riposte des monstres (ou salle vidée). None si refusée.
     """
-    meilleure_action: IAction | None = None
-    meilleur_plan: list[IAction] = []
-    meilleur_score = -float("inf")
-    for action in actions:
-        try:
-            gm_sim = _copier_gm_rapide(gm)
+    try:
+        gm_sim = _copier_gm_rapide(gm)
+        for action in sequence:
             gm_sim.execute(action)
-            gm_sim.next()  # StatePlayer
-            plan = planifier_tour_complet(gm_sim, w_dices, w_action, w_reward)
-            for coup in plan:
-                gm_sim.execute(coup)
-        except ACTION_REFUSEE:
-            continue
-        current_map = gm_sim.board.current_map
-        if current_map is not None and all(m.hp <= 0 for m in current_map.monsters):
-            score = 1e6 + gm_sim.board.players[0].hp
-        else:
-            score = _evaluer_apres_riposte(gm_sim, w_action)
-        if score > meilleur_score:
-            meilleur_score = score
-            meilleure_action = action
-            meilleur_plan = plan
-    return meilleure_action, meilleur_plan
+        gm_sim.next()  # StatePlayer
+        plan = planifier_tour_complet(gm_sim, w_dices, w_action, w_reward)
+        for coup in plan:
+            gm_sim.execute(coup)
+    except ACTION_REFUSEE:
+        return None
+    current_map = gm_sim.board.current_map
+    if current_map is not None and all(m.hp <= 0 for m in current_map.monsters):
+        return 1e6 + gm_sim.board.players[0].hp, plan
+    return _evaluer_apres_riposte(gm_sim, w_action), plan
+
+
+def _meilleure_phase_des(
+    gm: GameManager,
+    w_dices: np.ndarray,
+    w_action: np.ndarray,
+    w_reward: np.ndarray,
+) -> tuple[float, list[IAction], list[IAction]]:
+    """La meilleure séquence de la phase des dés avec les dés actuels : (note, séquence, plan du tour)."""
+    meilleur: tuple[float, list[IAction], list[IAction]] = (-float("inf"), [], [])
+    for sequence in options_phase_des(gm):
+        resultat = _noter_phase_des(gm, sequence, w_dices, w_action, w_reward)
+        if resultat is not None and resultat[0] > meilleur[0]:
+            meilleur = (resultat[0], sequence, resultat[1])
+    return meilleur
+
+
+def options_phase_des(gm: GameManager, player_idx: int = 0) -> list[list[IAction]]:
+    """
+    Les séquences possibles de la phase des dés : chaque assignation, et pour un Ranger dont le skill
+    est disponible, chaque dé mis en portée (le move n'a alors pas de dé) avec l'assignation des deux
+    autres. La relance des dés (Witch, Barbarian) est à part : son résultat est aléatoire.
+    """
+    options: list[list[IAction]] = [[action] for action in generer_actions_etage(gm, player_idx)]
+    current_map = gm.board.current_map
+    if current_map is None or player_idx >= len(current_map.players):
+        return options
+    player = current_map.players[player_idx]
+    if isinstance(player.skill(player_idx), RangerAction) and player.skill_available:
+        dices = tuple(player.dices)
+        vues: set[tuple[int, int, int]] = set()
+        for portee_idx in range(3):
+            autres = [i for i in range(3) if i != portee_idx]
+            for a_idx, d_idx in permutations(autres):
+                valeurs = (dices[portee_idx], dices[a_idx], dices[d_idx])
+                if valeurs in vues:
+                    continue
+                vues.add(valeurs)
+                options.append([
+                    RangerAction(player_idx, portee_idx),
+                    AssignDiceAction(player_idx, None, a_idx, d_idx),
+                ])
+    return options
+
+
+def _relance_possible(gm: GameManager, player_idx: int = 0) -> IAction | None:
+    """La relance des dés du joueur (Witch, ou Barbarian à 1 PV) si elle peut servir maintenant."""
+    current_map = gm.board.current_map
+    if current_map is None or player_idx >= len(current_map.players):
+        return None
+    player = current_map.players[player_idx]
+    relance = player.skill(player_idx)
+    if not isinstance(relance, (WitchAction, BarbarianAction)) or not player.skill_available:
+        return None
+    if isinstance(relance, BarbarianAction) and player.hp != 1:
+        return None
+    return relance
+
+
+def choisir_des_par_planification(
+    gm: GameManager,
+    w_dices: np.ndarray,
+    w_action: np.ndarray,
+    w_reward: np.ndarray,
+) -> tuple[list[IAction], list[IAction]]:
+    """
+    Simule le tour complet pour chaque séquence de la phase des dés (options_phase_des) et choisit
+    celle dont l'issue après riposte des monstres (ou nettoyage immédiat de la salle) est la meilleure.
+    Si la relance des dés est possible, sa valeur est estimée par Monte-Carlo : la moyenne des
+    meilleurs tours sur NB_TIRAGES_RELANCE tirages simulés. Une relance renvoie un plan vide : les
+    nouveaux dés sont choisis à l'appel suivant.
+
+    Returns:
+        tuple[list[IAction], list[IAction]]: Les actions de la phase des dés, et le plan du tour.
+    """
+    score, sequence, plan = _meilleure_phase_des(gm, w_dices, w_action, w_reward)
+    relance = _relance_possible(gm)
+    if relance is None:
+        return sequence, plan
+    total = 0.0
+    for _ in range(NB_TIRAGES_RELANCE):
+        gm_sim = _copier_gm_rapide(gm)
+        player = gm_sim.board.players[0]
+        player.skill_available = False
+        player.dices = (_rng_relance.randint(1, 6), _rng_relance.randint(1, 6), _rng_relance.randint(1, 6))
+        total += _meilleure_phase_des(gm_sim, w_dices, w_action, w_reward)[0]
+    if total / NB_TIRAGES_RELANCE > score:
+        return [relance], []
+    return sequence, plan
 
 
 def generer_actions_etage(gm: GameManager, player_idx: int = 0) -> list[IAction]:
@@ -461,8 +585,7 @@ def compute_fitness(
 
 
 def jouer_une_partie(w: np.ndarray, seed: int, carte: str = "Medium") -> float:
-    random.seed(seed)
-    np.random.seed(seed)
+    semer_partie(seed)
 
     w_dices, w_action, w_reward = split_genome(w)
     player = creer_joueur_solo()
@@ -503,17 +626,19 @@ def jouer_une_partie(w: np.ndarray, seed: int, carte: str = "Medium") -> float:
             gm.next()
             continue
 
+        if PLANIFIER_DES and isinstance(state, StateAssignDice):
+            phase_des, plan_du_tour = choisir_des_par_planification(gm, w_dices, w_action, w_reward)
+            for action in phase_des:
+                gm.execute(action)
+            # Après une relance, les nouveaux dés sont choisis au passage suivant
+            if not (phase_des and isinstance(phase_des[-1], (WitchAction, BarbarianAction))):
+                gm.next()
+            continue
+
         if isinstance(state, (StateAssignDice, StateEndLvl)):
             actions = generer_actions_etage(gm)
             if actions:
-                if PLANIFIER_DES and isinstance(state, StateAssignDice):
-                    action, plan_du_tour = choisir_des_par_planification(
-                        gm, actions, w_dices, w_action, w_reward
-                    )
-                else:
-                    action, _ = choisir_meilleure_action(
-                        gm, actions, w_dices, w_action, w_reward
-                    )
+                action, _ = choisir_meilleure_action(gm, actions, w_dices, w_action, w_reward)
                 if action is not None:
                     gm.execute(action)
             gm.next()
@@ -699,6 +824,7 @@ def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.nda
             {
                 "generation": gen,
                 "fitness": score,
+                "classe": classe_entrainement(),
                 "dice_vec_size": DICE_VEC_SIZE,
                 "features": FEATURES_GENOME,
                 # fitness relative : moyenne pondérée de fitness / référence sur chaque carte
@@ -771,4 +897,5 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
 
 
 if __name__ == "__main__":
+    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)}")
     lancer_entrainement()

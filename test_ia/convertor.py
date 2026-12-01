@@ -26,6 +26,9 @@ FEATURES_PROCHAIN_TOUR = True
 # Choix des dés par simulation complète du tour pour chaque assignation (les poids S_dices ne
 # servent alors pas : la planification note les tours avec les poids S_action).
 PLANIFIER_DES = True
+# Feature du skill dans S_action : 1 si le skill de la classe peut encore servir. Chaque classe a son
+# génome (même vecteur) : son poids est la valeur de garder le skill, donc le coût de le dépenser.
+FEATURE_SKILL = True
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
 SANS_POIDS_INUTILES = True
@@ -35,9 +38,10 @@ DE_MOYEN = 3.5
 DICE_VEC_SIZE = 0 if SANS_POIDS_INUTILES and PLANIFIER_DES else 6
 ACTION_VEC_SIZE = (
     19 - (1 if SANS_POIDS_INUTILES else 0) + (3 if FEATURES_RELATIVES else 0) + (4 if FEATURES_PROCHAIN_TOUR else 0)
+    + (1 if FEATURE_SKILL else 0)
 )
 REWARD_VEC_SIZE = 18 if FEATURES_PLACEMENT else 14
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 43 avec tous les réglages actuels
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 44 avec tous les réglages actuels
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
 # mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
@@ -47,6 +51,7 @@ FEATURES_GENOME = {
     "next_turn": FEATURES_PROCHAIN_TOUR,
     "lethal_mean_defense": True,
     "placement": FEATURES_PLACEMENT,
+    "skill": FEATURE_SKILL,
     "dice_weights": DICE_VEC_SIZE,
 }
 
@@ -431,6 +436,14 @@ _FEATURES_PROCHAIN_TOUR_SCHEMA = [
 if FEATURES_PROCHAIN_TOUR:
     SCHEMA_METADATA["weights_action"].extend(_FEATURES_PROCHAIN_TOUR_SCHEMA)
 
+if FEATURE_SKILL:
+    SCHEMA_METADATA["weights_action"].append({
+        "name": "skill_available",
+        "description": "1 si le skill de la classe peut encore servir (0 pour PlayerBase et Paladin, sans skill)",
+        "neg_1": "Dépense le skill sans hésiter",
+        "pos_1": "Garde le skill pour un moment où il rapporte plus",
+    })
+
 if SANS_POIDS_INUTILES:
     SCHEMA_METADATA["weights_action"] = [
         f for f in SCHEMA_METADATA["weights_action"] if f["name"] != "level_progress"
@@ -752,7 +765,10 @@ def board_to_action_vector(board: Board) -> np.ndarray:
         relatives_vec = []
     if not FEATURES_PROCHAIN_TOUR:
         next_turn_vec = []
-    return np.array(player_vec + monsters_vec + relatives_vec + next_turn_vec, dtype=np.float32)
+    # 5. Skill encore disponible (1 valeur, FEATURE_SKILL) : un joueur sans skill n'en a jamais
+    has_skill = player.skill(0) is not None and player.skill_available
+    skill_vec = [1.0 if has_skill else 0.0] if FEATURE_SKILL else []
+    return np.array(player_vec + monsters_vec + relatives_vec + next_turn_vec + skill_vec, dtype=np.float32)
 
 
 def board_to_reward_vector(board: Board) -> np.ndarray:

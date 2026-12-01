@@ -6,6 +6,8 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from ocd_lib.actions.player_actions.BarbarianAction import BarbarianAction
+from ocd_lib.actions.player_actions.WitchAction import WitchAction
 from ocd_lib.loaders.GridLoader import GridLoader
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.board.Board import Board
@@ -23,24 +25,25 @@ from genetic_trainer import (
     PLANIFIER_DES,
     choisir_des_par_planification,
     choisir_meilleure_action,
+    classe_entrainement,
     creer_action_lancer_des,
     creer_joueur_solo,
     generer_actions_etage,
     planifier_tour_complet,
+    semer_partie,
 )
 
 BASE_GRIDS = GridLoader().load(MAP_PATH)
 
 
 def _simuler_partie_detaillee(
-    args: tuple[np.ndarray, np.ndarray, np.ndarray, int]
+    args: tuple[np.ndarray, np.ndarray, np.ndarray, int, str]
 ) -> dict:
-    """Joue une partie complète sur une seed donnée et retourne son issue détaillée."""
-    w_dices, w_action, w_reward, seed = args
-    random.seed(seed)
-    np.random.seed(seed)
+    """Joue une partie complète sur une seed donnée, avec la classe donnée, et retourne son issue détaillée."""
+    w_dices, w_action, w_reward, seed, classe = args
+    semer_partie(seed)
 
-    player = creer_joueur_solo()
+    player = creer_joueur_solo(classe)
     board = Board(BASE_GRIDS, [player], 0)
     gm = GameManager(board)
 
@@ -72,17 +75,17 @@ def _simuler_partie_detaillee(
             if 0 not in state.players_rolled_dice:
                 gm.execute(creer_action_lancer_des(0))
             gm.next()
+        elif PLANIFIER_DES and isinstance(state, StateAssignDice):
+            phase_des, plan_du_tour = choisir_des_par_planification(gm, w_dices, w_action, w_reward)
+            for action in phase_des:
+                gm.execute(action)
+            # Après une relance, les nouveaux dés sont choisis au passage suivant
+            if not (phase_des and isinstance(phase_des[-1], (WitchAction, BarbarianAction))):
+                gm.next()
         elif isinstance(state, (StateAssignDice, StateEndLvl)):
             actions = generer_actions_etage(gm)
             if actions:
-                if PLANIFIER_DES and isinstance(state, StateAssignDice):
-                    action, plan_du_tour = choisir_des_par_planification(
-                        gm, actions, w_dices, w_action, w_reward
-                    )
-                else:
-                    action, _ = choisir_meilleure_action(
-                        gm, actions, w_dices, w_action, w_reward
-                    )
+                action, _ = choisir_meilleure_action(gm, actions, w_dices, w_action, w_reward)
                 if action is not None:
                     gm.execute(action)
             gm.next()
@@ -155,8 +158,10 @@ def comparer_genomes_json(
             w_dices = np.array(data["weights_dices"], dtype=np.float32)
             w_action = np.array(data["weights_action"], dtype=np.float32)
             w_reward = np.array(data["weights_reward"], dtype=np.float32)
+            # La classe pour laquelle le génome a été entraîné, sinon celle du lancement (OCD_CLASSE)
+            classe = data.get("classe", classe_entrainement())
 
-            taches = [(w_dices, w_action, w_reward, s) for s in seeds_communes]
+            taches = [(w_dices, w_action, w_reward, s, classe) for s in seeds_communes]
             resultats = list(executor.map(_simuler_partie_detaillee, taches))
 
             nb_victoires = sum(1 for r in resultats if r["issue"] == "victory")
