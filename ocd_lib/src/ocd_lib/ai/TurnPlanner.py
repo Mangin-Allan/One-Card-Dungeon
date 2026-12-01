@@ -1,9 +1,13 @@
+import random
 from ctypes import ArgumentError
 from itertools import permutations
 
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.BarbarianAction import BarbarianAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
+from ocd_lib.actions.player_actions.WitchAction import WitchAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.ai.BoardFeatures import BoardFeatures
@@ -27,16 +31,22 @@ class TurnPlanner:
     The decisions of a trained bot: which dice where, which moves and attacks, which reward.
     The turn is planned by playing it in advance on copies of the game (beam search), and the
     boards are scored with the genome weights. Same algorithm as the training (test_ia).
+    A genome trained with the skill feature uses the skill of its player: the ranger's die on the
+    range is one more dice choice, the dice rolled again (witch, barbarian at 1 HP) are worth
+    the mean of the best turns over some simulated rolls.
 
     Attributes:
         genome (Genome): The weights the bot plays with.
         features (BoardFeatures): The vectors scored by the weights.
+        rng (random.Random): The simulated rolls of the dice rolled again (not the dice of the game).
 
     Methods:
         possible_actions(game: GameManager, player: int = 0) -> list[IAction]:
             The actions the bot considers in the current state.
-        choose_dice(self, game: GameManager) -> tuple[IAction | None, list[IAction]]:
-            The dice assignment whose turn ends best, and the plan of that turn.
+        dice_options(self, game: GameManager, player: int = 0) -> list[list[IAction]]:
+            The sequences of the dice phase: each assignment, with the ranger's skill or not.
+        choose_dice(self, game: GameManager) -> tuple[list[IAction], list[IAction]]:
+            The actions of the dice phase whose turn ends best, and the plan of that turn.
         plan_turn(self, game: GameManager) -> list[IAction]:
             The moves and attacks of the turn.
         choose_reward(self, game: GameManager) -> IAction | None:
@@ -54,16 +64,20 @@ class TurnPlanner:
     DEATH_SCORE = -1e6
     # Taille au-delà de laquelle les notes mémorisées sont oubliées
     MEMORY_SIZE = 20_000
+    # Tirages simulés pour estimer une relance des dés, chacun planifie un tour
+    REROLL_SAMPLES = 4
 
-    def __init__(self, genome: Genome) -> None:
+    def __init__(self, genome: Genome, rng: random.Random | None = None) -> None:
         """
         Create the decisions of a bot.
 
         Args:
             genome (Genome): The weights the bot plays with.
+            rng (random.Random | None): The simulated rolls of the dice rolled again. Default: a new one
         """
         self.genome = genome
         self.features = BoardFeatures(genome.features)
+        self.rng = rng if rng is not None else random.Random()
         self._riposte_scores: dict[tuple[object, ...], float] = {}
 
     @staticmethod
@@ -120,25 +134,81 @@ class TurnPlanner:
             ]
         return actions
 
-    def choose_dice(self, game: GameManager) -> tuple[IAction | None, list[IAction]]:
+    def dice_options(self, game: GameManager, player: int = 0) -> list[list[IAction]]:
         """
-        Try every dice assignment: plan its turn, let the monsters answer, and keep the one
-        that ends best. The plan found is the one to play for this turn.
+        The sequences of the dice phase: each assignment, and for a ranger whose skill is available
+        (with a genome trained with the skill), each die put on the range (the move gets no die)
+        with the assignment of the two others. The dice rolled again are apart: they are random.
+
+        Args:
+            game (GameManager): The game, in the dice assignment state.
+            player (int): The index of the player. Default: 0
+
+        Returns:
+            list[list[IAction]]: The sequences, each one ending with the assignment of the dice.
+        """
+        options: list[list[IAction]] = [[action] for action in self.possible_actions(game, player)]
+        current_map = game.board.current_map
+        if not self.genome.features.skill or current_map is None or player >= len(current_map.players):
+            return options
+        entity = current_map.players[player]
+        if not isinstance(entity.skill(player), RangerAction) or not entity.skill_available:
+            return options
+        dices = tuple(entity.dices)
+        seen: set[tuple[int, int, int]] = set()
+        for range_die in range(3):
+            others = [die for die in range(3) if die != range_die]
+            for attack_die, defense_die in permutations(others):
+                values = (dices[range_die], dices[attack_die], dices[defense_die])
+                if values in seen:
+                    continue
+                seen.add(values)
+                options.append([
+                    RangerAction(player, range_die),
+                    AssignDiceAction(player, None, attack_die, defense_die),
+                ])
+        return options
+
+    def choose_dice(self, game: GameManager) -> tuple[list[IAction], list[IAction]]:
+        """
+        Try every sequence of the dice phase (dice_options): plan its turn, let the monsters answer,
+        and keep the one that ends best. If the dice can be rolled again, the roll is worth the mean
+        of the best turns over REROLL_SAMPLES simulated rolls; without simulated rolls when the
+        current dice clear the room (no roll does better) or lead to death (no roll does worse).
+        A roll comes alone, without plan: the new dice are chosen at the next call.
 
         Args:
             game (GameManager): The game, in the dice assignment state.
 
         Returns:
-            tuple[IAction | None, list[IAction]]: The assignment (None if none is allowed)
-                and the moves and attacks of its turn.
+            tuple[list[IAction], list[IAction]]: The actions of the dice phase (empty if none is
+                allowed) and the moves and attacks of its turn.
         """
-        best_action: IAction | None = None
-        best_plan: list[IAction] = []
-        best_score = -float("inf")
-        for action in self.possible_actions(game):
+        score, sequence, plan = self._best_dice_phase(game)
+        reroll = self._reroll(game)
+        if reroll is None or score >= self.CLEARED_SCORE:
+            return sequence, plan
+        if score <= self.DEATH_SCORE:
+            return [reroll], []
+        total = 0.0
+        for _ in range(self.REROLL_SAMPLES):
+            copy = game.copy_for_simulation()
+            player = copy.board.players[0]
+            player.skill_available = False
+            player.dices = (self.rng.randint(1, 6), self.rng.randint(1, 6), self.rng.randint(1, 6))
+            total += self._best_dice_phase(copy)[0]
+        if total / self.REROLL_SAMPLES > score:
+            return [reroll], []
+        return sequence, plan
+
+    def _best_dice_phase(self, game: GameManager) -> tuple[float, list[IAction], list[IAction]]:
+        """The best sequence of the dice phase with the current dice: (score, sequence, plan)."""
+        best: tuple[float, list[IAction], list[IAction]] = (-float("inf"), [], [])
+        for sequence in self.dice_options(game):
             try:
                 copy = game.copy_for_simulation()
-                copy.execute(action)
+                for action in sequence:
+                    copy.execute(action)
                 copy.next()  # StatePlayer
                 plan = self.plan_turn(copy)
                 for step in plan:
@@ -149,9 +219,22 @@ class TurnPlanner:
                 score = self.CLEARED_SCORE + copy.board.players[0].hp
             else:
                 score = self._score_after_riposte(copy)
-            if score > best_score:
-                best_score, best_action, best_plan = score, action, plan
-        return best_action, best_plan
+            if score > best[0]:
+                best = (score, sequence, plan)
+        return best
+
+    def _reroll(self, game: GameManager, player: int = 0) -> IAction | None:
+        """The roll of the dice again (witch, barbarian at 1 HP) if it can be used now by this genome."""
+        current_map = game.board.current_map
+        if not self.genome.features.skill or current_map is None or player >= len(current_map.players):
+            return None
+        entity = current_map.players[player]
+        reroll = entity.skill(player)
+        if not isinstance(reroll, (WitchAction, BarbarianAction)) or not entity.skill_available:
+            return None
+        if isinstance(reroll, BarbarianAction) and entity.hp != 1:
+            return None
+        return reroll
 
     def plan_turn(self, game: GameManager) -> list[IAction]:
         """
@@ -280,5 +363,5 @@ class TurnPlanner:
         monsters = () if board.current_map is None else tuple((m.posx, m.posy, m.hp) for m in board.current_map.monsters)
         return (
             board.current_map_index, p.posx, p.posy, p.hp, p.max_hp, p.move, p.attack, p.defense,
-            p.range, p.move_total, p.attack_total, p.defense_total, p.range_total, monsters,
+            p.range, p.move_total, p.attack_total, p.defense_total, p.range_total, p.skill_available, monsters,
         )

@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from ocd_lib.ai.FeatureConfig import FeatureConfig
 
@@ -24,6 +24,8 @@ class Genome:
             Read a genome from the content of its file.
         default(cls) -> Genome:
             The genome shipped with the game.
+        for_player(cls, player_type: str) -> Genome:
+            The genome shipped with the game for a class of player.
     """
 
     action_weights: tuple[float, ...]
@@ -31,6 +33,9 @@ class Genome:
     features: FeatureConfig
 
     DEFAULT_FILE = "simulation_013.json"
+    # Un génome par classe, entraîné avec son skill ; les autres jouent avec le génome par défaut
+    # (sans skill, comme PlayerBase : le Paladin n'a pas de skill)
+    PLAYER_FILES: ClassVar[dict[str, str]] = {"Barbarian": "simulation_020.json"}
 
     @classmethod
     def from_file(cls, path: Path) -> "Genome":
@@ -77,4 +82,23 @@ class Genome:
     @classmethod
     def default(cls) -> "Genome":
         """The genome shipped with the game (the best one of the training)."""
-        return cls.from_dict(json.loads((files("ocd_lib") / "ai" / "genomes" / cls.DEFAULT_FILE).read_text("utf-8")))
+        return cls._shipped(cls.DEFAULT_FILE)
+
+    @classmethod
+    def for_player(cls, player_type: str) -> "Genome":
+        """
+        The genome shipped with the game for a class of player: the one trained for it, or the
+        default genome for a class without one (it doesn't use the skill).
+
+        Args:
+            player_type (str): The name of the class (Barbarian, Witch, Ranger, Paladin, PlayerBase).
+
+        Returns:
+            Genome: The genome.
+        """
+        return cls._shipped(cls.PLAYER_FILES.get(player_type, cls.DEFAULT_FILE))
+
+    @classmethod
+    def _shipped(cls, name: str) -> "Genome":
+        """A genome shipped with the game, in ocd_lib/ai/genomes."""
+        return cls.from_dict(json.loads((files("ocd_lib") / "ai" / "genomes" / name).read_text("utf-8")))

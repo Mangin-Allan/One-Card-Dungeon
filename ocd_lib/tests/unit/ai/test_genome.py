@@ -64,6 +64,24 @@ def test_weights_that_do_not_match_the_saved_features_are_refused():
         Genome.from_dict(data)
 
 
+def test_the_features_added_later_are_absent_from_an_older_genome_file():
+    features = Genome.default().features
+
+    assert not features.skill and not features.hardest_kill_time and not features.remaining_levels
+
+
+@pytest.mark.parametrize("player_type", ["PlayerBase", "Paladin", "Witch", "Ranger"])
+def test_a_class_without_its_own_genome_plays_with_the_default_one(player_type: str):
+    assert Genome.for_player(player_type) == Genome.default()
+
+
+def test_the_barbarian_plays_with_the_genome_trained_with_its_skill():
+    genome = Genome.for_player("Barbarian")
+
+    assert genome.features.skill
+    assert len(genome.action_weights) == genome.features.action_size
+
+
 def test_the_default_genome_is_the_one_of_simulation_13():
     genome = Genome.default()
 

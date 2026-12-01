@@ -17,6 +17,12 @@ class FeatureConfig:
             (defense + mean die), instead of the defense of the current turn.
         placement (bool): The reward vector has the range and move features against the next level.
         dice_weights (int): The number of dice weights at the start of the genome (unused by the bot).
+        skill (bool): The action vector has the skill feature (the skill can still be used), and the
+            bot uses the skill of its player (a genome trained for one class). Default: False
+        hardest_kill_time (bool): The reward vector has the time to kill the monster with the highest
+            defense of the remaining levels ("percage" in the genome file). Default: False
+        remaining_levels (bool): The reward vector has the mean time to clear each remaining level
+            ("etages_restants" in the genome file). Default: False
 
     Methods:
         action_size(self) -> int:
@@ -35,6 +41,9 @@ class FeatureConfig:
     lethal_mean_defense: bool
     placement: bool
     dice_weights: int
+    skill: bool = False
+    hardest_kill_time: bool = False
+    remaining_levels: bool = False
 
     # Taille des vecteurs sans les features optionnelles
     BASE_ACTION_SIZE = 18
@@ -48,12 +57,18 @@ class FeatureConfig:
             + (1 if self.level_progress else 0)
             + (3 if self.relatives else 0)
             + (4 if self.next_turn else 0)
+            + (1 if self.skill else 0)
         )
 
     @property
     def reward_size(self) -> int:
         """The size of the reward vector."""
-        return self.BASE_REWARD_SIZE + (4 if self.placement else 0)
+        return (
+            self.BASE_REWARD_SIZE
+            + (4 if self.placement else 0)
+            + (1 if self.hardest_kill_time else 0)
+            + (1 if self.remaining_levels else 0)
+        )
 
     @classmethod
     def from_sizes(cls, dice_size: int, action_size: int, reward_size: int) -> "FeatureConfig":
@@ -89,7 +104,7 @@ class FeatureConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "FeatureConfig":
         """
-        Read the features saved with a genome.
+        Read the features saved with a genome. The features added later are absent from the older files.
 
         Args:
             data (dict[str, Any]): The "features" object of the genome file.
@@ -104,4 +119,7 @@ class FeatureConfig:
             lethal_mean_defense=bool(data["lethal_mean_defense"]),
             placement=bool(data["placement"]),
             dice_weights=int(data["dice_weights"]),
+            skill=bool(data.get("skill", False)),
+            hardest_kill_time=bool(data.get("percage", False)),
+            remaining_levels=bool(data.get("etages_restants", False)),
         )

@@ -18,8 +18,8 @@ class BotPlayer:
     Methods:
         roll_dice(self) -> IAction:
             The action that rolls the dice.
-        choose_dice(self, game: GameManager) -> IAction | None:
-            The dice assignment of the turn.
+        choose_dice(self, game: GameManager) -> list[IAction]:
+            The actions of the dice phase: the skill used with the dice, then their assignment.
         turn_plan(self, game: GameManager) -> list[IAction]:
             The moves and attacks of the turn.
         choose_reward(self, game: GameManager) -> IAction | None:
@@ -42,18 +42,20 @@ class BotPlayer:
         """The action that rolls the dice of the bot."""
         return RollDiceAction(self.player)
 
-    def choose_dice(self, game: GameManager) -> IAction | None:
+    def choose_dice(self, game: GameManager) -> list[IAction]:
         """
-        The dice assignment whose turn ends best; its turn is kept for turn_plan.
+        The actions of the dice phase whose turn ends best; its turn is kept for turn_plan.
+        It is the assignment of the dice, after the ranger's skill if the bot uses it. A roll of the
+        dice again (witch, barbarian) comes alone: the new dice are chosen at the next call.
 
         Args:
             game (GameManager): The game, in the dice assignment state.
 
         Returns:
-            IAction | None: The assignment, None if none is allowed.
+            list[IAction]: The actions, in their order, empty if none is allowed.
         """
-        action, self._planned_turn = self.planner.choose_dice(game)
-        return action
+        actions, self._planned_turn = self.planner.choose_dice(game)
+        return actions
 
     def turn_plan(self, game: GameManager) -> list[IAction]:
         """

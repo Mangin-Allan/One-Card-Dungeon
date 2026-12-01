@@ -1,6 +1,9 @@
+from dataclasses import replace
+
 import pytest
 from ocd_lib.ai.BoardFeatures import BoardFeatures
 from ocd_lib.ai.FeatureConfig import FeatureConfig
+from ocd_lib.factory.PlayerFactory import PlayerFactory
 from utils.ascii_map import make_monster
 from utils.game_helpers import map_of, new_game, new_player
 
@@ -11,6 +14,9 @@ FAR = [
     ".#..M",
 ]
 CONFIGS = [FeatureConfig.from_sizes(6, size, 18) for size in (19, 22)] + [FeatureConfig.from_sizes(0, 25, 18)]
+CURRENT = FeatureConfig.from_sizes(0, 25, 18)
+WITH_SKILL = replace(CURRENT, skill=True)
+CONFIGS += [WITH_SKILL, replace(WITH_SKILL, hardest_kill_time=True), replace(WITH_SKILL, remaining_levels=True)]
 
 
 @pytest.mark.parametrize("config", CONFIGS)
@@ -58,3 +64,24 @@ def test_the_lethal_threat_uses_the_defense_of_the_genome():
 
     assert old[21] == 1.0
     assert new[20] == 0.0
+
+
+@pytest.mark.parametrize(("player_type", "available", "expected"), [
+    ("Witch", True, 1.0), ("Witch", False, 0.0), ("PlayerBase", True, 0.0),
+])
+def test_the_skill_feature_says_if_the_skill_can_still_be_used(player_type: str, available: bool, expected: float):
+    player = PlayerFactory.create_default(player_type)
+    player.skill_available = available
+    game = new_game([FAR], make_monster(), player)
+
+    assert BoardFeatures(WITH_SKILL).action_vector(game.board)[-1] == expected
+
+
+def test_the_remaining_levels_are_cleared_faster_with_more_attack():
+    game = new_game([FAR, FAR, FAR], make_monster(hp=5, defense=4), new_player(attack=1))
+    features = BoardFeatures(replace(WITH_SKILL, remaining_levels=True))
+    slow = features.reward_vector(game.board)[-1]
+
+    game.board.players[0].attack = 4
+
+    assert features.reward_vector(game.board)[-1] < slow

@@ -25,9 +25,10 @@ def test_the_turn_played_is_the_one_planned_with_the_dice():
     bot = BotPlayer(Genome.default())
     _, planned = bot.planner.choose_dice(game)
 
-    action = bot.choose_dice(game)
-    assert action is not None
-    game.execute(action)
+    actions = bot.choose_dice(game)
+    assert actions
+    for action in actions:
+        game.execute(action)
     game.next()
 
     assert [type(a) for a in bot.turn_plan(game)] == [type(a) for a in planned]

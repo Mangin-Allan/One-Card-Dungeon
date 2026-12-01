@@ -1,6 +1,7 @@
 from ocd_lib.ai.FeatureConfig import FeatureConfig
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Board import Board
+from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
@@ -19,7 +20,7 @@ class BoardFeatures:
         action_vector(self, board: Board) -> list[float]:
             The vector of a board during the turn of the player (after the monsters answer).
         reward_vector(self, board: Board) -> list[float]:
-            The vector of a board at the end of a level, after a reward.
+            The vector of a board at the end of a level, after a reward (with the levels to come).
     """
 
     # Valeur moyenne d'un dé : le move d'un tour est move de base + dé
@@ -108,7 +109,7 @@ class BoardFeatures:
                 vector += [1.0, 0.0, 0.0]
             if self.config.next_turn:
                 vector += [1.0, 1.0, 0.0, 1.0]
-            return vector
+            return vector + self._skill(player)
 
         # 2. Monstres agrégés (invariants par permutation)
         base_hp = max(1, base_monster.hp)
@@ -153,7 +154,13 @@ class BoardFeatures:
         # 4. Ce que le joueur pourra faire au prochain tour
         if self.config.next_turn:
             vector += self._next_turn(player, alive, current_map, threat_attack)
-        return vector
+        return vector + self._skill(player)
+
+    def _skill(self, player: AbcPlayer) -> list[float]:
+        """5. Whether the skill can still be used (a player without skill never has one)."""
+        if not self.config.skill:
+            return []
+        return [1.0 if player.skill(0) is not None and player.skill_available else 0.0]
 
     def _next_turn(
         self, player: AbcPlayer, alive: list[AbcEntity], current_map: Map, threat_attack: int
@@ -225,7 +232,7 @@ class BoardFeatures:
         next_index = min(board.current_map_index + 1, len(board.grids) - 1)
         next_grid = board.grids[next_index]
         next_monster = next_grid.monster
-        next_count = max(1, sum(1 for row in next_grid.tiles for tile in row if tile.spawn_monster))
+        next_count = max(1, self._monster_count(next_grid))
 
         hp_ratio = max(0.0, player.hp) / max(1, player.max_hp)
         damage, turns, survival = self._level_outlook(player, next_count, next_monster)
@@ -255,7 +262,24 @@ class BoardFeatures:
                 self._clip((mean_move - next_monster.move) / 6.0),
                 1.0 if outrange and mean_move >= next_monster.move else 0.0,
             ]
+        remaining = board.grids[board.current_map_index + 1:] or [next_grid]
+        if self.config.hardest_kill_time:
+            hardest = max((grid.monster for grid in remaining), key=lambda monster: monster.defense)
+            hits = sum((player.attack + die) // max(1, hardest.defense) for die in range(1, 7)) / 6.0
+            turns = hardest.hp / hits if hits > 0 else self.TURNS_WITHOUT_HIT
+            vector.append(turns / (turns + self.HALF_TURNS))
+        if self.config.remaining_levels:
+            durations = [
+                self._level_outlook(player, max(1, self._monster_count(grid)), grid.monster)[1]
+                for grid in remaining
+            ]
+            vector.append(sum(durations) / len(durations))
         return vector
+
+    @staticmethod
+    def _monster_count(grid: Grid) -> int:
+        """The number of monsters of a level (their spawn tiles)."""
+        return sum(1 for row in grid.tiles for tile in row if tile.spawn_monster)
 
     def _level_outlook(self, player: AbcPlayer, count: int, monster: AbcEntity) -> tuple[float, float, float]:
         """Estimated damage per turn, length and survival of a level, from the base stats."""
