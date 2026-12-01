@@ -60,13 +60,10 @@ DOSSIER_CARTES = "ocd_lib/src/ocd_lib/loaders/difficultyLevel/onePlayer"
 MAP_PATH = f"{DOSSIER_CARTES}/DifficultyMapMedium.json"
 BASE_GRIDS = GridLoader().load(MAP_PATH)
 
-# Entraînement multi-difficulté : chaque seed est jouée sur chaque carte, avec son poids. La fitness
-# d'une carte est divisée par sa référence, le niveau de la sim 013 (fitness moyenne sur 100 à 300
-# parties) : 1.0 = aussi bon que la 013 sur cette carte. Sans ça, Medium (scores bien plus hauts)
-# écraserait Hard, où la 013 meurt aux étages 2 à 4.
+# Cartes d'entraînement : chaque seed est jouée sur chaque carte, avec son poids. La fitness est le
+# score brut (moyenne pondérée des cartes).
 CARTES_ENTRAINEMENT = {"Medium": 1.0}
-REFERENCE_FITNESS = {"Easy": 12662.0, "Medium": 7186.0, "Hard": 392.0}
-GRILLES = {carte: GridLoader().load(f"{DOSSIER_CARTES}/DifficultyMap{carte}.json") for carte in REFERENCE_FITNESS}
+GRILLES = {carte: GridLoader().load(f"{DOSSIER_CARTES}/DifficultyMap{carte}.json") for carte in ("Easy", "Medium", "Hard")}
 
 POPULATION_SIZE = 90
 NB_GENERATIONS = 100
@@ -701,8 +698,8 @@ def evaluer_population(
     cartes: dict[str, float] | None = None,
 ) -> list[float]:
     """
-    Fitness de chaque génome : sur chaque carte, la moyenne de ses parties divisée par la référence
-    de la carte, puis la moyenne pondérée des cartes (CARTES_ENTRAINEMENT par défaut).
+    Fitness de chaque génome : sur chaque carte, la moyenne de ses parties, puis la moyenne
+    pondérée des cartes (CARTES_ENTRAINEMENT par défaut).
     Chaque triplet (génome, carte, seed) est une tâche, pour exploiter tous les cœurs.
     """
     cartes = CARTES_ENTRAINEMENT if cartes is None else cartes
@@ -716,8 +713,8 @@ def evaluer_population(
     fitnesses = []
     for i in range(len(population)):
         bloc = scores[i * par_genome : (i + 1) * par_genome]
-        relatives = [float(np.mean(bloc[j * n : (j + 1) * n])) / REFERENCE_FITNESS[carte] for j, carte in enumerate(cartes)]
-        fitnesses.append(float(np.average(relatives, weights=poids)))
+        par_carte = [float(np.mean(bloc[j * n : (j + 1) * n])) for j in range(len(cartes))]
+        fitnesses.append(float(np.average(par_carte, weights=poids)))
     return fitnesses
 
 
@@ -812,8 +809,8 @@ def nouvelle_population(
 
 
 def texte_cartes(par_carte: dict[str, float]) -> str:
-    """Les scores relatifs de chaque carte, pour le journal (ex. "Medium 1.02 | Hard 1.35")."""
-    return " | ".join(f"{carte} {score:.2f}" for carte, score in par_carte.items())
+    """Le score de chaque carte, pour le journal (ex. "Medium 7186 | Hard 392")."""
+    return " | ".join(f"{carte} {score:.0f}" for carte, score in par_carte.items())
 
 
 def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.ndarray) -> None:
@@ -827,9 +824,7 @@ def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.nda
                 "classe": classe_entrainement(),
                 "dice_vec_size": DICE_VEC_SIZE,
                 "features": FEATURES_GENOME,
-                # fitness relative : moyenne pondérée de fitness / référence sur chaque carte
                 "cartes": CARTES_ENTRAINEMENT,
-                "reference_fitness": REFERENCE_FITNESS,
                 "reward_vec_size": REWARD_VEC_SIZE,
                 "weights_dices": w_dices.tolist(),
                 "weights_action": w_action.tolist(),
