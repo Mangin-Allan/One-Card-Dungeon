@@ -201,6 +201,12 @@ def taille_genome_attendue() -> int:
     return convertor.GENOME_SIZE
 
 
+def features_differentes(features: dict | None) -> list[str]:
+    _installer_espions()
+    import convertor
+    return convertor.features_differentes(features)
+
+
 def rejouer_partie(args: tuple[int, list[float], int]) -> dict:
     """Tâche d'un worker : joue une partie et renvoie ce que l'IA a fait."""
     num_checkpoint, genome, seed = args
@@ -591,6 +597,14 @@ def main() -> None:
     dossier_sortie = dossier / "evolution_strategie"
     dossier_sortie.mkdir(exist_ok=True)
 
+    # Classe et features : celles des checkpoints, sinon celles du génome record de la simulation
+    meta = lire_json(dossier / "best_genome.json") if (dossier / "best_genome.json").exists() else {}
+    classe = checkpoints[-1].get("classe") or meta.get("classe")
+    if classe:
+        os.environ["OCD_CLASSE"] = classe  # lu par les workers du rejeu
+        print(f"Classe : {classe}")
+    features = checkpoints[-1].get("features") or meta.get("features")
+
     analyses = [analyser_poids(c) for c in checkpoints]
     historique_path = dossier / "training_history.json"
     historique = lire_json(historique_path) if historique_path.exists() else checkpoints[-1]["history"]
@@ -607,9 +621,13 @@ def main() -> None:
     else:
         taille = len(checkpoints[0]["individuals"][0]["weights"])
         attendue = taille_genome_attendue()
+        differentes = features_differentes(features)
         if taille != attendue:
             raison = (f"le génome de cette simulation a {taille} poids alors que le code actuel en attend "
                       f"{attendue} (simulation faite avec une ancienne version des features).")
+        elif differentes:
+            raison = (f"les features de cette simulation diffèrent du code actuel ({', '.join(differentes)}) : "
+                      "à rejouer avec le commit de la simulation.")
         else:
             seeds = lire_json(FICHIER_SEEDS)[: args.parties]
             parties = rejouer_checkpoints(checkpoints, seeds)

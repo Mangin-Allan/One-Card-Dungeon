@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 from convertor import (
     DICE_VEC_SIZE,
+    FEATURES_GENOME,
     GENOME_SIZE,
     REWARD_VEC_SIZE,
     SCHEMA_METADATA,
@@ -93,6 +94,7 @@ def sauvegarder_population(
     payload = {
         "generation": gen,
         "classe": classe_entrainement(),
+        "features": FEATURES_GENOME,
         "population_size": len(individus),
         "dice_vec_size": DICE_VEC_SIZE,
         "reward_vec_size": REWARD_VEC_SIZE,

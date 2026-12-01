@@ -64,6 +64,18 @@ FEATURES_GENOME = {
     "dice_weights": DICE_VEC_SIZE,
 }
 
+def features_differentes(features: dict[str, object] | None) -> list[str]:
+    """
+    Les réglages d'un génome qui diffèrent du code actuel (vide s'ils sont égaux ou inconnus).
+    Deux génomes de même taille peuvent avoir des features différentes (sims 020 et 021 : 45 poids) :
+    les rejouer avec le code actuel donnerait un faux résultat sans erreur.
+    """
+    if features is None:
+        return []
+    cles = set(features) | set(FEATURES_GENOME)
+    return sorted(cle for cle in cles if features.get(cle, False) != FEATURES_GENOME.get(cle, False))
+
+
 DISTANCE_MAX = 15.0
 # Marge de menace au-delà de laquelle être plus loin ne change plus rien, en points de déplacement
 # comme optimal_travel (2 par case orthogonale, 3 en diagonale) : environ 3 cases.

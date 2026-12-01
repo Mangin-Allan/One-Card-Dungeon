@@ -19,6 +19,7 @@ from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 from ocd_lib.state.StateWin import StateWin
 
+from convertor import features_differentes
 from genetic_trainer import (
     MAP_PATH,
     MAX_TOURS_PAR_ETAGE,
@@ -155,6 +156,12 @@ def comparer_genomes_json(
     with ProcessPoolExecutor() as executor:
         for nom, chemin in entries:
             data = json.loads(chemin.read_text(encoding="utf-8"))
+            differentes = features_differentes(data.get("features"))
+            if differentes:
+                raise ValueError(
+                    f"{chemin} : features différentes du code actuel ({', '.join(differentes)}), "
+                    "à rejouer avec le commit de sa simulation."
+                )
             w_dices = np.array(data["weights_dices"], dtype=np.float32)
             w_action = np.array(data["weights_action"], dtype=np.float32)
             w_reward = np.array(data["weights_reward"], dtype=np.float32)
