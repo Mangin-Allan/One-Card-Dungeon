@@ -58,29 +58,29 @@ def test_back_without_navigation_does_nothing() -> None:
     NewGameViewModel().back()  # no error
 
 
-def test_the_bot_plays_solo_with_the_base_character_on_medium() -> None:
+def test_the_bot_plays_with_the_chosen_character_and_difficulty() -> None:
     vm = NewGameViewModel()
-    vm.cycle_character(0, 2)
+    vm.cycle_character(0, 1)
     vm.select_difficulty(Difficulty.HARD)
 
     vm.toggle_bot()
 
     config = vm.build_config()
     assert config.bot is True
-    assert config.characters == ("PlayerBase",)
-    assert config.difficulty is Difficulty.MEDIUM
+    assert config.characters == ("Barbarian",)
+    assert config.difficulty is Difficulty.HARD
     assert vm.player_label == "Player : AI"
 
 
-def test_the_choices_of_the_bot_can_not_be_changed() -> None:
+def test_the_choices_can_still_be_changed_once_the_bot_plays() -> None:
     vm = NewGameViewModel()
     vm.toggle_bot()
 
-    vm.cycle_character(0, 1)
-    vm.select_difficulty(Difficulty.PERSONALIZED)
+    vm.cycle_character(0, 4)
+    vm.select_difficulty(Difficulty.EASY)
 
-    assert vm.characters == ("PlayerBase",)
-    assert vm.difficulty is Difficulty.MEDIUM
+    assert vm.characters == ("Witch",)
+    assert vm.difficulty is Difficulty.EASY
 
 
 def test_the_bot_can_not_play_a_coop_game() -> None:

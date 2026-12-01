@@ -76,7 +76,6 @@ class NewGameView(AbcView):
         self.message = ""
         self._right_arrows_x = screen.get_width() - self.MARGIN - self.ARROW_SIZE
 
-        self._character_buttons: list[Button] = []
         self._add_character_buttons()
         self.bot_button = self._add_bot_button(screen.get_width())
         self._add_difficulty_buttons(screen.get_width())
@@ -277,7 +276,6 @@ class NewGameView(AbcView):
                 # En multijoueur, seul le joueur propriétaire de la ligne peut modifier sa classe
                 button.enabled = (not self._is_multiplayer()) or (player == my_slot)
                 self.buttons.append(button)
-                self._character_buttons.append(button)
                 self._dirty_on_click[button] = partial(self._character_row_rects, player)
 
     def _add_bot_button(self, width: int) -> Button:
@@ -292,17 +290,13 @@ class NewGameView(AbcView):
         button = Button(rect, self.theme, self.view_model.player_label, self._toggle_bot)
         button.enabled = self.view_model.can_choose_bot
         self.buttons.append(button)
-        self._dirty_on_click[button] = lambda: [
-            button.rect, *self._character_row_rects(0), *self._difficulty_dirty_rects()
-        ]
+        self._dirty_on_click[button] = lambda: [button.rect]
         return button
 
     def _toggle_bot(self) -> None:
-        """The bot plays the game (PlayerBase, Medium), or the player again."""
+        """The bot plays the game (with the chosen character and difficulty), or the player again."""
         self.view_model.toggle_bot()
         self.bot_button.label = self.view_model.player_label
-        for button in self._character_buttons:
-            button.enabled = not self.view_model.bot
 
     def _add_difficulty_buttons(self, width: int) -> None:
         difficulties = list(Difficulty)

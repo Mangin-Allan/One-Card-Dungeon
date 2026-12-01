@@ -77,9 +77,6 @@ class NewGameViewModel:
     """
 
     CHARACTERS = ("PlayerBase", "Barbarian", "Paladin", "Ranger", "Witch")
-    # Le bot n'a été entraîné qu'en solo, sur la carte Medium, avec le personnage de base
-    BOT_CHARACTER = "PlayerBase"
-    BOT_DIFFICULTY = Difficulty.MEDIUM
     MAX_PLAYERS = 2
 
     def __init__(self, player_count: int = 1, navigation_manager: NavigationManager | None = None) -> None:
@@ -104,14 +101,13 @@ class NewGameViewModel:
 
     @property
     def characters(self) -> tuple[str, ...]:
-        """The name of the character chosen by each player, in player order (the bot's one for the bot)."""
-        if self.bot:
-            return (self.BOT_CHARACTER,)
+        """The name of the character chosen by each player, in player order."""
         return tuple(self.CHARACTERS[index] for index in self.character_indices)
 
     @property
     def can_choose_bot(self) -> bool:
-        """Whether the bot can play the game: in solo only."""
+        """Whether the bot can play the game: in solo only (any character and difficulty: it plays
+        with the genome of the character, and reads the monsters of the map)."""
         return self.player_count == 1
 
     @property
@@ -120,13 +116,10 @@ class NewGameViewModel:
         return "Player : AI" if self.bot else "Player : Human"
 
     def toggle_bot(self) -> None:
-        """Let the bot play the game (on its training difficulty), or the player again."""
+        """Let the bot play the game, or the player again."""
         if not self.can_choose_bot:
             return
         self.bot = not self.bot
-        if self.bot:
-            self.difficulty = self.BOT_DIFFICULTY
-            self.custom_file = None
 
     @property
     def needs_custom_file(self) -> bool:
@@ -146,8 +139,6 @@ class NewGameViewModel:
             player (int): The index of the player (0 for the first one).
             step (int): The number of characters to move, negative to go backwards.
         """
-        if self.bot:
-            return
         self.character_indices[player] = (self.character_indices[player] + step) % len(
             self.CHARACTERS
         )
@@ -159,8 +150,6 @@ class NewGameViewModel:
         Args:
             difficulty (Difficulty): The difficulty to play.
         """
-        if self.bot:
-            return
         self.difficulty = difficulty
 
     def set_custom_file(self, path: Path) -> None:
