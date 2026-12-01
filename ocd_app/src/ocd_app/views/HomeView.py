@@ -43,6 +43,8 @@ class HomeView(AbcView):
     """
 
     PROFILE_GAP: int = 80  # between the centers of the two profile icons
+    LEADER_RING_GAP: int = 4
+    LEADER_RING_WIDTH: int = 3
     NAME_LENGTH: int = 8  # characters of a pseudo shown under its icon
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
@@ -212,9 +214,18 @@ class HomeView(AbcView):
         ]
         self._profile_center = self._profile_centers[0]
         hovered = self.view_model.profile_hovered
+        leader = self.view_model.party_leader
         fill = self.theme.CUIVRE if hovered else self.theme.FER_NOIR
         border = self.theme.CUIVRE_CLAIR if hovered else self.theme.CUIVRE
         for (x, y), pseudo in zip(self._profile_centers, profiles, strict=True):
+            if pseudo == leader:
+                pygame.draw.circle(
+                    self.screen,
+                    self.theme.OR,
+                    (x, y),
+                    self._profile_radius + self.LEADER_RING_GAP,
+                    self.LEADER_RING_WIDTH,
+                )
             pygame.draw.circle(self.screen, fill, (x, y), self._profile_radius)
             pygame.draw.circle(self.screen, border, (x, y), self._profile_radius, 1)
             pygame.draw.circle(self.screen, self.theme.OS_CLAIR, (x, y - 6), 5)
@@ -240,8 +251,9 @@ class HomeView(AbcView):
 
     def _profile_area(self) -> Rect:
         width = self.screen.get_width()
-        left = width - 48 - self.PROFILE_GAP - self.PROFILE_GAP // 2 - self._profile_radius
-        return Rect(left, 0, width - left, 42 + self._profile_radius + 4 + 2 * self.theme.GRID + 4)
+        ring_extent = self.LEADER_RING_GAP + self.LEADER_RING_WIDTH
+        left = width - 48 - self.PROFILE_GAP - self.PROFILE_GAP // 2 - self._profile_radius - ring_extent
+        return Rect(left, 0, width - left, 42 + self._profile_radius + ring_extent + 4 + 2 * self.theme.GRID + 4)
 
     def _profile_hit(self, position: tuple[int, int]) -> bool:
         x, y = position
