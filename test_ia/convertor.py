@@ -29,12 +29,14 @@ PLANIFIER_DES = True
 # Feature du skill dans S_action : 1 si le skill de la classe peut encore servir. Chaque classe a son
 # génome (même vecteur) : son poids est la valeur de garder le skill, donc le coût de le dépenser.
 FEATURE_SKILL = True
-# Feature de perçage dans S_reward : la durée pour tuer le monstre le plus dur (plus grosse défense) des
-# étages restants. Sans elle, un build tout en défense arrive avec 1 d'attaque face à une défense de 7 :
-# seul un 6 perce, pour 1 PV par coup (timeouts de la sim 019). La défense max est presque constante,
-# mais la durée dépend de l'attaque, et pas linéairement (30, 15, 10, 7.5 tours pour 1 à 4 d'attaque) :
-# c'est ce que player.attack / 6 ne dit pas. La chance de percer, elle, vaudrait attack / 6 (redondante).
-FEATURES_PERCAGE = True
+# Feature des étages restants dans S_reward : la durée moyenne pour vider chaque étage restant (PV et
+# nombre des monstres, divisés par les dégâts par tour avec l'attaque du joueur), lue sur la carte jouée.
+# Sans elle, un build tout en défense arrive avec 1 d'attaque face à 3 monstres en défense 4 ou à une
+# défense de 7 (morts aux étages 6 et 11, timeouts de la sim 019). La durée n'est pas linéaire en
+# attaque : c'est ce que player.attack / 6 ne dit pas. Moyenne et non maximum : le pire étage serait
+# toujours le même (3 monstres en défense 7 en Medium) et les autres ne compteraient pas.
+# Remplace la durée pour tuer le monstre le plus défensif (sim 020).
+FEATURE_ETAGES_RESTANTS = True
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
 SANS_POIDS_INUTILES = True
@@ -46,7 +48,7 @@ ACTION_VEC_SIZE = (
     19 - (1 if SANS_POIDS_INUTILES else 0) + (3 if FEATURES_RELATIVES else 0) + (4 if FEATURES_PROCHAIN_TOUR else 0)
     + (1 if FEATURE_SKILL else 0)
 )
-REWARD_VEC_SIZE = 14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURES_PERCAGE else 0)
+REWARD_VEC_SIZE = 14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURE_ETAGES_RESTANTS else 0)
 GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 45 avec tous les réglages actuels
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
@@ -58,7 +60,7 @@ FEATURES_GENOME = {
     "lethal_mean_defense": True,
     "placement": FEATURES_PLACEMENT,
     "skill": FEATURE_SKILL,
-    "percage": FEATURES_PERCAGE,
+    "etages_restants": FEATURE_ETAGES_RESTANTS,
     "dice_weights": DICE_VEC_SIZE,
 }
 
@@ -443,12 +445,12 @@ _FEATURES_PROCHAIN_TOUR_SCHEMA = [
 if FEATURES_PROCHAIN_TOUR:
     SCHEMA_METADATA["weights_action"].extend(_FEATURES_PROCHAIN_TOUR_SCHEMA)
 
-if FEATURES_PERCAGE:
+if FEATURE_ETAGES_RESTANTS:
     SCHEMA_METADATA["weights_reward"].append({
-        "name": "kill_time_hardest",
-        "description": "Durée pour tuer un monstre le plus dur des étages restants (tours / (tours + 15))",
-        "neg_1": "Évite les builds trop lents pour tuer les monstres durs à venir",
-        "pos_1": "Accepte de mettre longtemps à tuer les monstres durs à venir",
+        "name": "clear_time_remaining",
+        "description": "Durée moyenne pour vider chaque étage restant avec l'attaque du joueur (tours / (tours + 15))",
+        "neg_1": "Évite les builds trop lents pour vider les étages à venir",
+        "pos_1": "Accepte de mettre longtemps à vider les étages à venir",
     })
 
 if FEATURE_SKILL:
@@ -788,7 +790,7 @@ def board_to_action_vector(board: Board) -> np.ndarray:
 
 def board_to_reward_vector(board: Board) -> np.ndarray:
     """
-    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 1 perçage) utilisé pendant StateEndLvl.
+    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 1 étages restants) utilisé pendant StateEndLvl.
     Inclut les probabilités au dé et le bilan estimé du prochain étage (_level_outlook).
     """
     if board.current_map_index is None:
@@ -810,13 +812,14 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
     die_tank = _die_chance(next_monster.attack - player.defense + 1)
     next_dmg, next_turns, next_survival = _level_outlook(player, n_next_monsters, next_monster)
 
-    percage: list[float] = []
-    if FEATURES_PERCAGE:
+    etages_restants: list[float] = []
+    if FEATURE_ETAGES_RESTANTS:
         restants = board.grids[board.current_map_index + 1:] or [next_grid]
-        plus_dur = max((grid.monster for grid in restants), key=lambda m: m.defense)
-        coups = sum((player.attack + de) // max(1, plus_dur.defense) for de in range(1, 7)) / 6.0
-        tours = plus_dur.hp / coups if coups > 0 else TOURS_SANS_COUP
-        percage = [tours / (tours + TOURS_MOITIE)]  # Durée pour tuer le plus dur à venir
+        durees = [
+            _level_outlook(player, sum(1 for row in grid.tiles for tile in row if tile.spawn_monster), grid.monster)[1]
+            for grid in restants
+        ]
+        etages_restants = [sum(durees) / len(durees)]
 
     placement: list[float] = []
     if FEATURES_PLACEMENT:
@@ -845,5 +848,5 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
         next_turns,             # [12] Durée continue estimée du prochain étage
         next_survival,          # [13] Part du prochain étage encaissable avec les PV actuels
         *placement,             # [14-17] Portée et move face au prochain étage (FEATURES_PLACEMENT)
-        *percage,               # [18] Durée pour tuer le plus dur des étages restants (FEATURES_PERCAGE)
+        *etages_restants,       # [18] Durée moyenne pour vider les étages restants (FEATURE_ETAGES_RESTANTS)
     ], dtype=np.float32)
