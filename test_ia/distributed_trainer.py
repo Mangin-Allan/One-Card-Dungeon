@@ -330,7 +330,9 @@ def lancer_entrainement_distribue(
             if gen % 25 == 0 or gen == NB_GENERATIONS:
                 sauvegarder_population(gen, classement, historique, checkpoints_dir)
 
-            population = nouvelle_population(classement, population, fitnesses, gens_sans_progres)
+            population = nouvelle_population(
+                classement, population, fitnesses, gens_sans_progres, meilleur_global_w
+            )
             if gens_sans_progres >= GENS_AVANT_STAGNATION:
                 gens_sans_progres = 0  # une seule génération d'exploration forte, pas jusqu'au record
     finally:

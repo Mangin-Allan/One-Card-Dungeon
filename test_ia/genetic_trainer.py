@@ -796,13 +796,21 @@ def nouvelle_population(
     population: list[np.ndarray],
     fitnesses: list[float],
     gens_sans_progres: int,
+    record: np.ndarray | None = None,
 ) -> list[np.ndarray]:
-    """Génération suivante avec élitisme, immigrants anti-stagnation, BLX-alpha et normalisation L2."""
+    """
+    Génération suivante avec élitisme, immigrants anti-stagnation, BLX-alpha et normalisation L2.
+    Le génome record (meilleure validation) est réinjecté tel quel avec les élites : les élites sont
+    les meilleurs à l'entraînement, sur des seeds qui changent, et le record pouvait sortir du top
+    puis disparaître de la population (sim 021 : validation du meilleur en baisse après le record).
+    """
     stagnation = gens_sans_progres >= GENS_AVANT_STAGNATION
     sigma_courant = sigma_mutation(gens_sans_progres)
     nb_immigrants = POPULATION_SIZE // 4 if stagnation else RANDOM_IMMIGRANTS
 
     suivante = [ind.copy() for _, ind in classement[:ELITE_COUNT]]
+    if record is not None and not any(np.array_equal(record, ind) for ind in suivante):
+        suivante.append(record.copy())
     suivante.extend(creer_population_initiale(nb_immigrants, GENOME_SIZE))
     while len(suivante) < POPULATION_SIZE:
         p1 = selection_tournoi(population, fitnesses, TOURNAMENT_K)
@@ -888,7 +896,9 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
                 f"Record: {meilleur_global_score:5.2f}"
             )
 
-            population = nouvelle_population(classement, population, fitnesses, gens_sans_progres)
+            population = nouvelle_population(
+                classement, population, fitnesses, gens_sans_progres, meilleur_global_w
+            )
             if gens_sans_progres >= GENS_AVANT_STAGNATION:
                 gens_sans_progres = 0  # une seule génération d'exploration forte, pas jusqu'au record
 
