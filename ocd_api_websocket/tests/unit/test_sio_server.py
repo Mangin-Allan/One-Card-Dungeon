@@ -11,7 +11,9 @@ import pytest
 from ocd_api_websocket.realtime import sio_server
 from ocd_api_websocket.realtime.lobby_manager import LobbyManager
 from ocd_api_websocket.realtime.RoomManager import RoomManager
+from ocd_lib.actions.interfaces.IReversibleAction import IReversibleAction
 from ocd_lib.interfaces.IActionError import IActionError
+from ocd_lib.models.board.Map import Map
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateGameOver import StateGameOver
@@ -97,6 +99,15 @@ def sio_env(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeSocketIOServer, LobbyM
 
 def _run(coro: Any) -> Any:
     return asyncio.run(coro)
+
+
+class ReverseProbe(IReversibleAction):
+    def __init__(self, player: int) -> None:
+        super().__init__(player)
+        self.reversed = False
+
+    def reverse(self, current_map: Map) -> None:
+        self.reversed = True
 
 
 # ---------------------------------------------------------------------------
@@ -606,6 +617,43 @@ def _coop_room(
     return room
 
 
+def test_reverse_action_is_applied_and_broadcast(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    gm.state = StatePlayer(gm.board)
+    action = ReverseProbe(0)
+    gm.state.past_actions.append(action)
+    room.serializer.build_full_snapshot(gm, room)
+
+    _run(on_msg("sid-g0", {"action": "REVERSE", "number": 1}))
+
+    assert action.reversed
+    assert gm.state.past_actions == []
+    assert fake_sio.messages_for("sid-g0")[-1]["changes"]["removed_action"] == ["0"]
+
+
+def test_reverse_action_from_another_player_is_rejected(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, _, _ = sio_env
+    on_msg = fake_sio.handlers["client_message"]
+    room = _coop_room(sio_env)
+    gm = room.game_manager
+    gm.state = StatePlayer(gm.board)
+    action = ReverseProbe(1)
+    gm.state.past_actions.append(action)
+    room.serializer.build_full_snapshot(gm, room)
+
+    _run(on_msg("sid-g0", {"action": "REVERSE", "number": 1}))
+
+    assert not action.reversed
+    assert fake_sio.messages_for("sid-g0")[-1]["type"] == "ERROR"
+
+
 _ASSIGN = {"action": "ASSIGN_DICE", "move_dice_index": 0, "attack_dice_index": 1, "defense_dice_index": 2}
 
 
@@ -775,7 +823,7 @@ def test_the_game_is_over_once_the_monsters_killed_both_players(
 
     assert all(player.hp <= 0 for player in gm.board.players)
     assert isinstance(gm.state, StateGameOver)
-    assert fake_sio.messages_for("sid-g0")[-1]["changes"]["current_state"]["type"] == "StateGameOver"
+    assert fake_sio.messages_for("sid-g0")[-1]["changes"]["current_state"] == "StateGameOver"
 
 # TODO : faire des tests sur la nouvelle magnière de fonctionenr
 

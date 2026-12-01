@@ -11,7 +11,6 @@ from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
-from ocd_lib.actions.interfaces.IReversibleAction import IReversibleAction
 from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.actions.player_actions.RangerAction import RangerAction
@@ -20,7 +19,6 @@ from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.models.board.Board import Board
-from ocd_lib.models.board.Map import Map
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
@@ -40,17 +38,6 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
     "StateWin": StateWin,
     "StateGameOver": StateGameOver
 }
-
-# c'est pas beau de faire comme ça mais je ne vois pas d'autre moyen
-class StubNonReversibleAction(IAction):
-    def execute(self, map: Map) -> None:
-        pass
-
-class StubReversibleAction(IAction,IReversibleAction):
-    def execute(self, map: Map) -> None:
-        pass
-    def reverse(self, map: Map) -> None:
-        return super().reverse(map)
 
 # Shown in the terminal of the game (WARNING and above, without any logging configuration).
 logger = logging.getLogger(__name__)
@@ -93,6 +80,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._board = initial_board
         self._state: AbcState = _mirror_state(StateRollDice)
         self._last_save_data: dict[str, Any] | None = None
+        self._past_actions: list[tuple[bool,int | None]] = []
         # The game at the start of the current turn, sent by the server to player 1 (autosave).
         self._turn_save: str | None = None
         self._ended = False
@@ -295,20 +283,28 @@ class RemoteGameManagerService(IGameManagerService):
             self._sync_board_level(int(changes["level"]))
 
         if "current_state" in changes:
-            if "type" in changes["current_state"]:
-                state_cls = STATE_CLASS_MAP.get(changes["current_state"]["type"])
-                if state_cls:
-                    self._state = _mirror_state(state_cls)
-                    self._state.past_actions = []
-            if "past_actions" in changes["current_state"]:
-                for action in changes["current_state"]["past_actions"].values():
-                    if action["reversible"] == True:
-                        self._state.past_actions.append(StubReversibleAction(action["player"]))
-                    else:
-                        self._state.past_actions.append(StubNonReversibleAction())
-        else:
-            for key in changes.get("removed_action",[]):
-                self._state.past_actions.pop(int(key))
+            state_cls = STATE_CLASS_MAP.get(changes["current_state"])
+            if state_cls:
+                self._state = _mirror_state(state_cls)
+                self._past_actions = []
+        if "past_actions" in changes:
+            for key, action in changes["past_actions"].items():
+                if action["reversible"] == True:
+                    parsed_action = (True, action["player"])
+                else:
+                    parsed_action = (False, None)
+
+                index = int(key)
+                if index < len(self._past_actions):
+                    self._past_actions[index] = parsed_action
+                elif index == len(self._past_actions):
+                    self._past_actions.append(parsed_action)
+                else:
+                    raise ValueError(f"Unexpected action index in state delta: {index}")
+
+        if "current_state" not in changes:
+            for key in sorted(changes.get("removed_action", []), key=int, reverse=True):
+                self._past_actions.pop(int(key))
 
         if "active_player_index" in changes:
             self._active_player_index = changes["active_player_index"]
@@ -393,6 +389,19 @@ class RemoteGameManagerService(IGameManagerService):
                 "defense": action.defense,
                 "move": action.move,
             })
+
+    def can_reverse(self, player: int, number: int = -1) -> bool:
+        if number > len(self._past_actions) or len(self._past_actions) == 0:
+            return False
+        
+        if number == -1:
+            number = len(self._past_actions)
+
+        for action in self._past_actions[:-number-1:-1]:
+            if not action[0] or action[1] != player:
+                return False
+            
+        return True
 
     def reverse(self, number: int = -1):
         self.bridge.send({

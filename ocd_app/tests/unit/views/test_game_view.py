@@ -131,6 +131,27 @@ def test_handle_event_button_click_takes_precedence() -> None:
     view.view_model.end_turn.assert_called_once()
 
 
+def test_rollback_button_is_enabled_when_an_action_can_be_reversed() -> None:
+    view, _, gm = create_game_view(StatePlayer)
+    assert not view.rollback_button.enabled
+
+    gm.can_reverse_result = True
+    view._sync_action_buttons()
+    assert view.rollback_button.enabled
+
+    rollback = MagicMock(return_value=True)
+    view.view_model.rollback_last_action = rollback
+    view.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            button=1,
+            pos=view.rollback_button.rect.center,
+        )
+    )
+
+    rollback.assert_called_once_with()
+
+
 def test_handle_event_attacks_monster_when_clicking_the_player_then_the_monster() -> None:
     view, sample_map, _ = create_game_view(StatePlayer)
     _, map_rect = view._get_display_map()

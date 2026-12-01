@@ -136,6 +136,19 @@ class GameManager:
         action.execute(self.board.current_map)
         self.state.after_action_execution(self.board,action)
 
+    def can_reverse(self, player: int, number: int = -1) -> bool:
+        """
+        Tell if the action(s) can be reversed.
+
+        Args:
+            player: The player that is willing to undo the action
+            number: The number of action, if -1 it will reverse all actions. default : -1
+        
+        Returns:
+            bool: If it can be reversed.
+        """
+        return self.state.can_reverse(player, number) 
+
     def reverse(self, number: int = -1):
         """
         Allow the user to reverse action that he have executed.

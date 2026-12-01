@@ -522,7 +522,7 @@ async def _handle_game_message(
                         "message": "Ce n'est pas votre tour.",
                     })
                     return
-                if not gm.state.can_reverse(player_index, number):
+                if not gm.can_reverse(player_index, number):
                     await room.send_to_player(player_index, {
                         "type": "ERROR",
                         "message": "Vous ne pouvez pas annuler une action d'un autre joueur",

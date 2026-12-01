@@ -2,14 +2,17 @@ from types import SimpleNamespace
 from typing import Any
 
 from ocd_api_websocket.realtime.StateSerializer import StateSerializer
+from ocd_lib.actions.MoveAction import MoveAction
 
 
 class DummyState:
-    past_actions = ""
+    def __init__(self) -> None:
+        self.past_actions: list[Any] = []
 
 
 class NextState:
-    past_actions = ""
+    def __init__(self) -> None:
+        self.past_actions: list[Any] = []
 
 
 def _make_gm(
@@ -50,12 +53,17 @@ class TestStateSerializer:
         )
         m0 = SimpleNamespace(name="Goblin", hp=6, defense=2, posx=4, posy=5)
         gm = _make_gm(level=1, players=[p0], monsters=[m0])
+        gm.state.past_actions = [MoveAction(0, 2, 2), object()]
         room = SimpleNamespace(active_player_index=1, rolled_players={1, 0}, assigned_players={0})
 
         serializer = StateSerializer()
         snap = serializer.build_full_snapshot(gm, room)
 
-        assert snap["current_state"]["type"] == "DummyState"
+        assert snap["current_state"] == "DummyState"
+        assert snap["past_actions"] == {
+            "0": {"reversible": True, "player": 0},
+            "1": {"reversible": False},
+        }
         assert snap["level"] == 1
         assert snap["active_player_index"] == 1
         assert snap["rolled_players"] == [0, 1]
@@ -113,12 +121,40 @@ class TestStateSerializer:
 
         assert res["type"] == "STATE_DELTA"
         changes = res["changes"]
-        assert changes["current_state"]["type"] == "NextState"
+        assert changes["current_state"] == "NextState"
         assert changes["active_player_index"] == 1
         assert changes["rolled_players"] == [0]
         assert changes["players"] == {"0": {"posx": 2}}
         assert changes["monsters"] == {"0": {"hp": 4}}
         assert changes["removed_monsters"] == ["1"]
+
+    def test_compute_delta_includes_added_and_removed_actions(self) -> None:
+        action = MoveAction(0, 1, 1)
+        gm = _make_gm()
+        gm.state.past_actions = [action]
+        serializer = StateSerializer()
+        serializer.compute_delta(gm)
+
+        gm.state.past_actions.append(object())
+        added = serializer.compute_delta(gm)
+        assert added["changes"]["past_actions"] == {"1": {"reversible": False}}
+
+        gm.state.past_actions.clear()
+        removed = serializer.compute_delta(gm)
+        assert removed["changes"]["removed_action"] == ["0", "1"]
+
+    def test_compute_delta_reports_replacement_at_an_existing_action_index(self) -> None:
+        gm = _make_gm()
+        gm.state.past_actions = [MoveAction(0, 1, 1)]
+        serializer = StateSerializer()
+        serializer.compute_delta(gm)
+
+        gm.state.past_actions[0] = MoveAction(1, 2, 2)
+        res = serializer.compute_delta(gm)
+
+        assert res["changes"]["past_actions"] == {
+            "0": {"reversible": True, "player": 1}
+        }
 
     def test_compute_delta_no_changes_returns_empty_changes(self) -> None:
         gm = _make_gm()

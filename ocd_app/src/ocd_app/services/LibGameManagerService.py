@@ -106,6 +106,9 @@ class LibGameManagerService(IGameManagerService):
         """
         self.manager.execute(action)
 
+    def can_reverse(self, player: int, number: int = -1) -> bool:
+        return self.manager.can_reverse(player, number)
+
     def reverse(self, number: int = -1):
         self.manager.reverse(number)
 

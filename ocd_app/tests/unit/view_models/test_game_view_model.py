@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from ctypes import ArgumentError
 from unittest.mock import Mock
 
 import ocd_app.views.EndGameView as end_game_module
@@ -920,6 +921,41 @@ def test_sync_network_state() -> None:
     gm.consume_dirty = lambda: dirty_flag.pop(0) if dirty_flag else False
     assert vm.sync_network_state() == (True, False)
     assert vm.sync_network_state() == (False, False)
+
+
+def test_can_rollback_last_action_uses_the_local_player_and_one_action() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    gm.can_reverse_result = True
+    vm = GameViewModel(gm)
+
+    assert vm.can_rollback_last_action()
+    assert gm.can_reverse_calls == [(gm.player_index, 1)]
+
+    gm.can_reverse_result = False
+    assert not vm.can_rollback_last_action()
+
+
+def test_rollback_last_action_reverses_one_action() -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+
+    assert vm.rollback_last_action()
+    assert gm.reverse_calls == 1
+
+
+def test_rollback_last_action_returns_false_when_the_manager_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gm = build_game_manager()
+    gm.set_state(StatePlayer)
+    vm = GameViewModel(gm)
+    reverse = Mock(side_effect=ArgumentError("not reversible"))
+    monkeypatch.setattr(gm, "reverse", reverse)
+
+    assert not vm.rollback_last_action()
+    reverse.assert_called_once_with(1)
 
 
 def test_open_game_over_and_end_level() -> None:
