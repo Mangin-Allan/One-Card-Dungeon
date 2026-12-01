@@ -64,7 +64,7 @@ BASE_GRIDS = GridLoader().load(MAP_PATH)
 # d'une carte est divisée par sa référence, le niveau de la sim 013 (fitness moyenne sur 100 à 300
 # parties) : 1.0 = aussi bon que la 013 sur cette carte. Sans ça, Medium (scores bien plus hauts)
 # écraserait Hard, où la 013 meurt aux étages 2 à 4.
-CARTES_ENTRAINEMENT = {"Medium": 1.0, "Hard": 1.0}
+CARTES_ENTRAINEMENT = {"Medium": 1.0}
 REFERENCE_FITNESS = {"Easy": 12662.0, "Medium": 7186.0, "Hard": 392.0}
 GRILLES = {carte: GridLoader().load(f"{DOSSIER_CARTES}/DifficultyMap{carte}.json") for carte in REFERENCE_FITNESS}
 
