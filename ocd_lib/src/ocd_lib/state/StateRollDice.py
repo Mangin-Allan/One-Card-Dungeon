@@ -36,4 +36,6 @@ class StateRollDice(AbcState):
             return
         self.players_rolled_dice.append(action.player)
         
+        super().after_action_execution(board, action)
+        
     

@@ -29,6 +29,6 @@ class IAction(ABC):
         Its implementation should be a single action, with its parameters given in the class's constructor.
 
         Args:
-            map (Map): The board on which to apply the modifications.
+            map (Map): The map on which to apply the modifications.
         """
         

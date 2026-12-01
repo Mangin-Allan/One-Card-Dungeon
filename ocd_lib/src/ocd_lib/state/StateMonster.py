@@ -55,7 +55,3 @@ class StateMonster(AbcState):
             return StateGameOver
 
         return StateRollDice
-
-    def after_action_execution(self, board: Board, action: IAction):
-        """Handle a completed monster action."""
-        return

@@ -40,3 +40,5 @@ class StateEndLvl(AbcState):
             return
         
         self.rewarded_player.append(action.player)
+
+        super().after_action_execution(board, action)

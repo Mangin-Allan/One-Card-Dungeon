@@ -36,9 +36,8 @@ STATE_CLASS_MAP: dict[str, type[AbcState]] = {
     "StateMonster": StateMonster,
     "StateEndLvl": StateEndLvl,
     "StateWin": StateWin,
-    "StateGameOver": StateGameOver,
+    "StateGameOver": StateGameOver
 }
-
 
 # Shown in the terminal of the game (WARNING and above, without any logging configuration).
 logger = logging.getLogger(__name__)
@@ -54,7 +53,9 @@ def _mirror_state(state_cls: type[AbcState]) -> AbcState:
     (StateMonster moves the monsters, StateEndLvl creates the next map...), which only the server
     does. The client board changes only with what the server sends.
     """
-    return state_cls.__new__(state_cls)
+    state = state_cls.__new__(state_cls)
+    state.past_actions = []
+    return state
 
 
 class RemoteGameManagerService(IGameManagerService):
@@ -79,6 +80,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._board = initial_board
         self._state: AbcState = _mirror_state(StateRollDice)
         self._last_save_data: dict[str, Any] | None = None
+        self._past_actions: list[tuple[bool,int | None]] = []
         # The game at the start of the current turn, sent by the server to player 1 (autosave).
         self._turn_save: str | None = None
         self._ended = False
@@ -284,6 +286,25 @@ class RemoteGameManagerService(IGameManagerService):
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])
             if state_cls:
                 self._state = _mirror_state(state_cls)
+                self._past_actions = []
+        if "past_actions" in changes:
+            for key, action in changes["past_actions"].items():
+                if action["reversible"] == True:
+                    parsed_action = (True, action["player"])
+                else:
+                    parsed_action = (False, None)
+
+                index = int(key)
+                if index < len(self._past_actions):
+                    self._past_actions[index] = parsed_action
+                elif index == len(self._past_actions):
+                    self._past_actions.append(parsed_action)
+                else:
+                    raise ValueError(f"Unexpected action index in state delta: {index}")
+
+        if "current_state" not in changes:
+            for key in sorted(changes.get("removed_action", []), key=int, reverse=True):
+                self._past_actions.pop(int(key))
 
         if "active_player_index" in changes:
             self._active_player_index = changes["active_player_index"]
@@ -333,6 +354,7 @@ class RemoteGameManagerService(IGameManagerService):
         self.bridge.send({"action": "NEXT_PHASE"})
 
     def execute(self, action: IAction) -> None:
+        # TODO: faire un match case ?
         if isinstance(action, RollDiceAction):
             self.bridge.send({"action": "ROLL_DICE"})
         elif isinstance(action, AssignDiceAction):
@@ -367,6 +389,25 @@ class RemoteGameManagerService(IGameManagerService):
                 "defense": action.defense,
                 "move": action.move,
             })
+
+    def can_reverse(self, player: int, number: int = -1) -> bool:
+        if number > len(self._past_actions) or len(self._past_actions) == 0:
+            return False
+        
+        if number == -1:
+            number = len(self._past_actions)
+
+        for action in self._past_actions[:-number-1:-1]:
+            if not action[0] or action[1] != player:
+                return False
+            
+        return True
+
+    def reverse(self, number: int = -1):
+        self.bridge.send({
+            "action": "REVERSE",
+            "number": number
+        })
 
     def board(self) -> Board:
         return self._board

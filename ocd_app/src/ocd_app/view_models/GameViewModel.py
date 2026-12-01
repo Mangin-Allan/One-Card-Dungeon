@@ -808,6 +808,22 @@ class GameViewModel:
         except (IActionError, ArgumentError):
             return False
 
+    def rollback_last_action(self) -> bool:
+        """
+        Reverse the last action performed in the game.
+
+        Returns:
+            bool: True if the rollback was successful, False otherwise.
+        """
+        try:
+            self.game_manager.reverse(1)
+            return True
+        except (ArgumentError, TypeError):
+            return False
+
+    def can_rollback_last_action(self) -> bool:
+        return self.is_my_action_turn() and self.game_manager.can_reverse(self.player_index,1)
+
     def on_grid_click(self, x: int, y: int) -> bool:
         """
         Handle a grid click during the turn of the player.

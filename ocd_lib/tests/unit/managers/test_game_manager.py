@@ -100,6 +100,28 @@ def test_execute_does_not_notify_state_when_action_execution_fails():
     action.execute.assert_called_once_with(board.current_map)
     state.after_action_execution.assert_not_called()
 
+
+def test_can_reverse_delegates_to_the_current_state():
+    manager, _ = make_game_manager()
+    state = Mock()
+    state.can_reverse.return_value = True
+    manager.state = state
+
+    assert manager.can_reverse(1, 2)
+
+    state.can_reverse.assert_called_once_with(1, 2)
+
+
+def test_reverse_delegates_to_the_current_state_and_board():
+    manager, board = make_game_manager()
+    state = Mock()
+    manager.state = state
+
+    manager.reverse(2)
+
+    state.reverse.assert_called_once_with(board, 2)
+
+
 BOARD_PATH = Path(__file__).resolve().parents[1] / "loader" / "board.json"
 
 

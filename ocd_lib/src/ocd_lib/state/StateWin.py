@@ -17,10 +17,5 @@ class StateWin(AbcState):
     def next(self, board: Board) -> type[AbcState]:
         """Raise an error because the victory state has no successor."""
         raise ValueError("The game is now over")
-    
-    def after_action_execution(self, board: Board, action: IAction):
-        """Ignore action notifications because no action can be executed."""
-        return
-    
 
     

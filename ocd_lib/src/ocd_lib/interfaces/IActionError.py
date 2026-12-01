@@ -18,3 +18,6 @@ class IActionError(ABC,Exception):
         Returns:
             str: information about the error.
         """
+
+    def __str__(self) -> str:
+        return self.get_info()
