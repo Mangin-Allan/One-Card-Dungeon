@@ -3,6 +3,7 @@
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.components.TextLayout import wrap_text
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.ProfilePopupViewModel import (
     INVITE_MESSAGES,
@@ -20,6 +21,8 @@ class ProfilePopup:
 
     WIDTH: int = 400
     HEIGHT: int = 230
+    PARTY_EXTRA_HEIGHT: int = 24
+    LEAVE_TIMEOUT_MS: int = 5000
 
     def __init__(self, center: tuple[int, int], theme: Theme, view_model: ProfilePopupViewModel) -> None:
         self.theme = theme
@@ -27,12 +30,18 @@ class ProfilePopup:
         self.closed = False
         self._elapsed_ms = 0
         self._last_dots = 0
-        self.rect = Rect(0, 0, self.WIDTH, self.HEIGHT)
+        self.rect = Rect(
+            0,
+            0,
+            self.WIDTH,
+            self.HEIGHT + (self.PARTY_EXTRA_HEIGHT if view_model.session.partner else 0),
+        )
         self.rect.center = center
 
         grid = theme.GRID
         inner = self.rect.inflate(-4 * grid, -4 * grid)
         self._title_pos = inner.topleft
+        self._is_in_party = bool(view_model.session.partner)
 
         self.close_button = Button(
             Rect(inner.right - 4 * grid, inner.top, 4 * grid, 4 * grid),
@@ -40,7 +49,12 @@ class ProfilePopup:
             "X",
             self._close,
         )
-        self.search_rect = Rect(inner.left, inner.top + 6 * grid, inner.width, 5 * grid)
+        self.search_rect = Rect(
+            inner.left,
+            inner.top + 6 * grid,
+            inner.width,
+            5 * grid + (self.PARTY_EXTRA_HEIGHT if self._is_in_party else 0),
+        )
         self.invite_button = Button(
             Rect(inner.left, self.search_rect.bottom + 2 * grid, inner.width, theme.BUTTON_HEIGHT),
             theme,
@@ -48,16 +62,38 @@ class ProfilePopup:
             self._invite,
             primary=True,
         )
+        self.leave_button = Button(
+            self.invite_button.rect.copy(),
+            theme,
+            "LEAVE GROUP",
+            self._leave_party,
+        )
         self._message_pos = (self.rect.centerx, self.invite_button.rect.bottom + 2 * grid)
 
     def _is_pending(self) -> bool:
         return getattr(self.view_model.party_service, "invite_status", "IDLE") == "PENDING"
 
+    def _is_leaving(self) -> bool:
+        return getattr(self.view_model.party_service, "leave_status", "IDLE") == "PENDING"
+
+    @staticmethod
+    def _leave_error_message(error: str) -> str:
+        """Explain when the connected server does not yet support leaving a party."""
+        if "LEAVE_PARTY" in error and ("inconnu" in error.lower() or "unknown" in error.lower()):
+            return "MULTIPLAYER SERVER NEEDS UPDATE"
+        return {
+            "CONNECTION_LOST": "CONNECTION LOST",
+            "NOT_IN_PARTY": "NOT IN A GROUP",
+            "CANNOT_LEAVE_DURING_SETUP": "CANNOT LEAVE DURING SETUP",
+        }.get(error, "COULD NOT LEAVE GROUP")
+
     def handle_event(self, event: Event) -> list[Rect]:
         """Change the state from an event."""
-        pending = self._is_pending()
+        pending = self._is_pending() or self._is_leaving()
         self.invite_button.enabled = not pending
-        buttons = [self.close_button, *( [self.invite_button] if not pending else [] )]
+        self.leave_button.enabled = not pending
+        action_button = self.leave_button if self._is_in_party else self.invite_button
+        buttons = [self.close_button, *([action_button] if not pending else [])]
 
         if event.type == pygame.MOUSEMOTION:
             return [button.rect for button in buttons if button.update_hover(event.pos)]
@@ -73,10 +109,10 @@ class ProfilePopup:
                 self._close()
             return []
 
-        if event.type == pygame.TEXTINPUT and self.view_model.type_text(event.text):
+        if not self._is_in_party and event.type == pygame.TEXTINPUT and self.view_model.type_text(event.text):
             return [self.rect]
 
-        if event.type == pygame.KEYDOWN:
+        if not self._is_in_party and event.type == pygame.KEYDOWN:
             if event.key == pygame.K_BACKSPACE and self.view_model.erase():
                 return [self.rect]
             if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
@@ -97,8 +133,22 @@ class ProfilePopup:
         # La popup reste ouverte tant que invite_status == "PENDING"
         self.closed = False
 
+    def _leave_party(self) -> None:
+        """Ask the server to split both players into separate solo parties."""
+        if self._is_leaving():
+            return
+        if not self.view_model.party_service.leave_party():
+            error = getattr(self.view_model.party_service, "last_error", "")
+            self.view_model.message = self._leave_error_message(error)
+            return
+        self._elapsed_ms = 0
+        self.view_model.message = ""
+        self.closed = False
+
     def _close(self) -> None:
         """Ask the view to close the popup."""
+        if self._is_leaving():
+            return
         if self._is_pending():
             self.view_model.party_service.invite_status = "IDLE"
         self.closed = True
@@ -106,27 +156,40 @@ class ProfilePopup:
     def draw(self, surface: Surface) -> None:
         """Draw the popup from its state."""
         theme = self.theme
-        pending = self._is_pending()
+        pending = self._is_pending() or self._is_leaving()
         self.invite_button.enabled = not pending
+        self.leave_button.enabled = not pending
 
         PixelFrame(self.rect, theme, theme.FER_NOIR, theme.CUIVRE_CLAIR).draw(surface)
-        surface.blit(self._render("INVITE A PLAYER", theme.GRID * 3, theme.CUIVRE_TEXTE), self._title_pos)
+        title = "YOUR GROUP" if self._is_in_party else "INVITE A PLAYER"
+        surface.blit(self._render(title, theme.GRID * 3, theme.CUIVRE_TEXTE), self._title_pos)
 
-        # Champ de saisie du pseudo exact
-        PixelFrame(self.search_rect, theme, theme.CHARBON, theme.CUIVRE, decorative_corners=False).draw(surface)
-        cursor = "" if pending else "_"
-        query = self._render(self.view_model.query + cursor, theme.GRID * 2, theme.OS_CLAIR)
-        surface.blit(query, query.get_rect(midleft=(self.search_rect.left + theme.GRID, self.search_rect.centery)))
+        if self._is_in_party:
+            self._draw_wrapped_text(
+                surface,
+                f"WITH {self.view_model.session.partner}",
+                self.search_rect,
+                theme.GRID * 2,
+                theme.OS_CLAIR,
+            )
+        else:
+            PixelFrame(self.search_rect, theme, theme.CHARBON, theme.CUIVRE, decorative_corners=False).draw(surface)
+            cursor = "" if pending else "_"
+            query = self._render(self.view_model.query + cursor, theme.GRID * 2, theme.OS_CLAIR)
+            self._draw_scrolling_text(surface, query, self.search_rect)
 
         # Boutons
         self.close_button.draw(surface)
         if not pending:
-            self.invite_button.draw(surface)
+            (self.leave_button if self._is_in_party else self.invite_button).draw(surface)
 
         # Statut d'attente animé ou message d'erreur
         if pending:
-            dots = "." * self._last_dots
-            wait_surface = self._render(f"WAITING FOR RESPONSE{dots}", theme.GRID * 2, theme.CUIVRE_TEXTE)
+            if self._is_leaving():
+                message = "LEAVING GROUP"
+            else:
+                message = "WAITING FOR RESPONSE" + "." * self._last_dots
+            wait_surface = self._render(message, theme.GRID * 2, theme.CUIVRE_TEXTE)
             surface.blit(wait_surface, wait_surface.get_rect(midtop=self._message_pos))
         elif self.view_model.message:
             msg_surface = self._render(self.view_model.message, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
@@ -136,9 +199,45 @@ class ProfilePopup:
         """Render a text with the pixel font of the theme."""
         return self.theme.get_font(size).render(text, False, color)
 
+    def _draw_wrapped_text(self, surface: Surface, text: str, area: Rect, size: int, color: Color) -> None:
+        font = self.theme.get_font(size)
+        lines = wrap_text(text, font, area.width - 2 * self.theme.GRID)
+        line_height = font.get_linesize()
+        top = area.centery - len(lines) * line_height // 2
+        for index, line in enumerate(lines):
+            rendered = font.render(line, False, color)
+            surface.blit(rendered, rendered.get_rect(midtop=(area.centerx, top + index * line_height)))
+
+    def _draw_scrolling_text(self, surface: Surface, rendered: Surface, area: Rect) -> None:
+        padding = self.theme.GRID
+        clip = area.inflate(-2 * padding, 0)
+        previous_clip = surface.get_clip()
+        surface.set_clip(clip)
+        left = clip.left + min(0, clip.width - rendered.get_width())
+        surface.blit(rendered, (left, area.centery - rendered.get_height() // 2))
+        surface.set_clip(previous_clip)
+
     def update(self, dt_ms: int = 16) -> list[Rect]:
         """Vérifie en arrière-plan si l'invitation a été acceptée ou refusée."""
         service = self.view_model.party_service
+        leave_status = getattr(service, "leave_status", "IDLE")
+        if leave_status == "DONE":
+            service.leave_status = "IDLE"
+            self.view_model.session.partner = None
+            self.closed = True
+            return [self.rect]
+        if leave_status == "ERROR":
+            service.leave_status = "IDLE"
+            self.view_model.message = self._leave_error_message(getattr(service, "last_error", ""))
+            return [self.rect]
+        if leave_status == "PENDING":
+            self._elapsed_ms += dt_ms
+            if self._elapsed_ms >= self.LEAVE_TIMEOUT_MS:
+                service.leave_status = "ERROR"
+                service.last_error = "CONNECTION_LOST"
+                return [self.rect]
+            return []
+
         status = getattr(service, "invite_status", "IDLE")
 
         if status == "ACCEPTED":

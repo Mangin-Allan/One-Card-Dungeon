@@ -6,6 +6,7 @@ from ocd_app.components.InvitePopup import InvitePopup
 from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.ProfilePopup import ProfilePopup
+from ocd_app.components.TextLayout import wrap_text
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
@@ -45,7 +46,6 @@ class HomeView(AbcView):
     PROFILE_GAP: int = 80  # between the centers of the two profile icons
     LEADER_RING_GAP: int = 4
     LEADER_RING_WIDTH: int = 3
-    NAME_LENGTH: int = 8  # characters of a pseudo shown under its icon
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         self.view_model = HomeViewModel(navigation_manager)
@@ -149,10 +149,11 @@ class HomeView(AbcView):
         self._draw_profiles(width, margin)
 
         title_lines = ("ONE CARD", "DUNGEON")
+        title_y = margin + 92
         for line_index, title_line in enumerate(title_lines):
             title_surface = self._title_font.render(title_line, False, self.theme.OS_CLAIR)
             title_rect = title_surface.get_rect(
-                center=(width // 2, margin + 92 + line_index * self.theme.GRID * 5)
+                center=(width // 2, title_y + line_index * self.theme.GRID * 5)
             )
             self.screen.blit(title_surface, title_rect)
         button_width = min(390, width - margin * 4)
@@ -207,17 +208,22 @@ class HomeView(AbcView):
 
     def _draw_profiles(self, width: int, margin: int) -> None:
         profiles = self.view_model.profiles
-        right_center = (width - margin - 48, margin + 42)
-        self._profile_centers = [
-            (right_center[0] - (len(profiles) - 1 - index) * self.PROFILE_GAP, right_center[1])
-            for index in range(len(profiles))
-        ]
+        if not profiles:
+            self._profile_centers = []
+            self._profile_center = (0, 0)
+            return
+        self._profile_centers = self._profile_centers_for(width, len(profiles), margin)
         self._profile_center = self._profile_centers[0]
         hovered = self.view_model.profile_hovered
         leader = self.view_model.party_leader
         fill = self.theme.CUIVRE if hovered else self.theme.FER_NOIR
         border = self.theme.CUIVRE_CLAIR if hovered else self.theme.CUIVRE
-        for (x, y), pseudo in zip(self._profile_centers, profiles, strict=True):
+        bounds = self._profile_name_bounds(width)
+        name_lines = [
+            wrap_text(pseudo, self._name_font, right - left)
+            for pseudo, (left, right) in zip(profiles, bounds, strict=True)
+        ]
+        for index, ((x, y), pseudo) in enumerate(zip(self._profile_centers, profiles, strict=True)):
             if pseudo == leader:
                 pygame.draw.circle(
                     self.screen,
@@ -230,8 +236,43 @@ class HomeView(AbcView):
             pygame.draw.circle(self.screen, border, (x, y), self._profile_radius, 1)
             pygame.draw.circle(self.screen, self.theme.OS_CLAIR, (x, y - 6), 5)
             pygame.draw.ellipse(self.screen, self.theme.OS_CLAIR, Rect(x - 10, y + 1, 20, 12))
-            name = self._name_font.render(pseudo[: self.NAME_LENGTH], False, self.theme.GRIS_TEXTE)
-            self.screen.blit(name, name.get_rect(midtop=(x, y + self._profile_radius + 4)))
+            left, right = bounds[index]
+            for line_index, line in enumerate(name_lines[index]):
+                name = self._name_font.render(line, False, self.theme.GRIS_TEXTE)
+                self.screen.blit(
+                    name,
+                    name.get_rect(
+                        midtop=(
+                            (left + right) // 2,
+                            y + self._profile_radius + 4 + line_index * self._name_font.get_linesize(),
+                        )
+                    ),
+                )
+
+    def _profile_centers_for(
+        self, width: int, profile_count: int, margin: int = 0
+    ) -> list[tuple[int, int]]:
+        right_center = (width - margin - 48, margin + 42)
+        return [
+            (
+                right_center[0] - (profile_count - 1 - index) * self.PROFILE_GAP,
+                right_center[1],
+            )
+            for index in range(profile_count)
+        ]
+
+    def _profile_name_bounds(
+        self, width: int, centers: list[tuple[int, int]] | None = None
+    ) -> list[tuple[int, int]]:
+        """Split available screen width into non-overlapping name areas for the profiles."""
+        profile_centers = self._profile_centers if centers is None else centers
+        if not profile_centers:
+            return []
+        half_gap = self.PROFILE_GAP // 2
+        return [
+            (max(0, x - half_gap), min(width, x + half_gap))
+            for x, _ in profile_centers
+        ]
 
     @property
     def buttons(self) -> list[Button]:
@@ -252,8 +293,31 @@ class HomeView(AbcView):
     def _profile_area(self) -> Rect:
         width = self.screen.get_width()
         ring_extent = self.LEADER_RING_GAP + self.LEADER_RING_WIDTH
-        left = width - 48 - self.PROFILE_GAP - self.PROFILE_GAP // 2 - self._profile_radius - ring_extent
-        return Rect(left, 0, width - left, 42 + self._profile_radius + ring_extent + 4 + 2 * self.theme.GRID + 4)
+        profiles = self.view_model.profiles
+        centers = self._profile_centers_for(width, len(profiles))
+        left = max(
+            0,
+            width
+            - 48
+            - (max(len(profiles), 2) - 1) * self.PROFILE_GAP
+            - self.PROFILE_GAP // 2
+            - self._profile_radius
+            - ring_extent,
+        )
+        bounds = self._profile_name_bounds(width, centers)
+        name_lines = max(
+            (
+                len(wrap_text(pseudo, self._name_font, right - left))
+                for pseudo, (left, right) in zip(profiles, bounds, strict=True)
+            ),
+            default=0,
+        )
+        name_bottom = 42 + self._profile_radius + 4 + name_lines * self._name_font.get_linesize()
+        height = max(
+            42 + self._profile_radius + ring_extent + 4 + 2 * self.theme.GRID + 4,
+            name_bottom + 4,
+        )
+        return Rect(left, 0, width - left, height)
 
     def _profile_hit(self, position: tuple[int, int]) -> bool:
         x, y = position

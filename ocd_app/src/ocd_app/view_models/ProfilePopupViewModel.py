@@ -18,7 +18,7 @@ class ProfilePopupViewModel:
     The pseudo input field and the status message when inviting a player.
     """
 
-    MAX_LENGTH: int = 16
+    MAX_LENGTH: int = 32
 
     def __init__(self, party_service: IPartyService | None = None, session: Session | None = None) -> None:
         self.party_service = IPartyService.instance() if party_service is None else party_service

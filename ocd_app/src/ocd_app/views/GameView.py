@@ -6,6 +6,7 @@ from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.PlayerPanelFactory import PlayerPanelFactory
 from ocd_app.components.SettingsButton import SettingsButton
+from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
@@ -304,7 +305,15 @@ class GameView(AbcView):
         title_font = self.theme.get_font(self.theme.GRID * 2)
         stat_font = self.theme.get_font(self.theme.GRID * 2)
 
-        header_surf = title_font.render(self.view_model.partner_name, True, self.theme.CUIVRE_TEXTE)
+        header_width = panel_rect.width - 12 - 28 - 12 - 12
+        header_font = fit_text_font(
+            self.view_model.partner_name,
+            self.theme.get_font,
+            header_width,
+            self.theme.GRID * 2,
+            self.theme.GRID,
+        )
+        header_surf = header_font.render(self.view_model.partner_name, True, self.theme.CUIVRE_TEXTE)
         self.screen.blit(header_surf, (panel_rect.left + 12, panel_rect.top + 8))
 
         # Son dé bleu, comme sur la carte : sa couleur et ses PV (vide une fois mort)

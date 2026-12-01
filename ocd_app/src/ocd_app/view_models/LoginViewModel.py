@@ -21,7 +21,7 @@ class LoginViewModel:
     The pseudo and the password typed by the player, and what happens when they are sent.
 
     Attributes:
-        MAX_LENGTH (int): The maximum number of characters of a field.
+        MAX_PSEUDO_LENGTH, MAX_PASSWORD_LENGTH (int): The maximum number of characters of each field.
         auth (IAuthService): Where the accounts are checked and created, and the session kept.
         mode (AuthMode): Login or registration.
         focused (LoginField): The field that receives the typed text.
@@ -52,7 +52,8 @@ class LoginViewModel:
             Apply the answer of the API once it came.
     """
 
-    MAX_LENGTH: int = 16
+    MAX_PSEUDO_LENGTH: int = 32
+    MAX_PASSWORD_LENGTH: int = 16
 
     def __init__(self, auth: IAuthService | None = None) -> None:
         """
@@ -99,7 +100,7 @@ class LoginViewModel:
 
     def type_text(self, text: str) -> bool:
         """
-        Add text to the focused field, without control characters and up to MAX_LENGTH.
+        Add printable text to the focused field, up to its maximum length.
 
         Args:
             text (str): The typed text.
@@ -108,7 +109,14 @@ class LoginViewModel:
             bool: True if the field changed.
         """
         current = self._value()
-        new_value = (current + "".join(char for char in text if char.isprintable()))[: self.MAX_LENGTH]
+        new_value = current + "".join(char for char in text if char.isprintable())
+        max_length = (
+            self.MAX_PSEUDO_LENGTH
+            if self.focused is LoginField.PSEUDO
+            else self.MAX_PASSWORD_LENGTH
+        )
+        if len(new_value) > max_length:
+            new_value = new_value[:max_length]
         self._set_value(new_value)
         return new_value != current
 

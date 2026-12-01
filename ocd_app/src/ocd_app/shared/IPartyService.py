@@ -26,11 +26,13 @@ class IPartyService(ABC):
     game_ready_event: dict[str, Any] | None = None
     last_error: str = ""
     invite_status: str = "IDLE"
+    leave_status: str = "IDLE"
 
     def __init__(self) -> None:
         """Create the service, which will be shared by all views."""
         self.party = {}
         self.pending_invites = []
+        self.leave_status = "IDLE"
         super().__init__()
 
     @classmethod
@@ -81,6 +83,10 @@ class IPartyService(ABC):
     def decline_invite(self, invite_id: str) -> None:
         """Decline an incoming party invite."""
 
+    def leave_party(self) -> bool:
+        """Ask the lobby to dissolve the current group; return whether the request was sent."""
+        return False
+
     def select_class(self, player_class: str) -> None:
         """Select a character class in collaborative lobby."""
 
@@ -100,4 +106,3 @@ class IPartyService(ABC):
     def launch_game(self) -> dict[str, Any]:
         """Launch the multiplayer game session."""
         return {}
-

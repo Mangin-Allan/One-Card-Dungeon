@@ -5,6 +5,7 @@ from collections.abc import Callable
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
@@ -116,8 +117,18 @@ class PlayerPanel:
         small_font = self.theme.get_font(self.theme.GRID * 2)
         stat_font = self.theme.get_font(self.theme.GRID * 3)
 
-        title_surface = small_font.render(title, False, self.theme.CUIVRE_TEXTE)
-        surface.blit(title_surface, title_surface.get_rect(midtop=(self.rect.centerx, self.rect.top + 8)))
+        title_font = fit_text_font(
+            title,
+            self.theme.get_font,
+            self.rect.width - 16,
+            self.theme.GRID * 2,
+            self.theme.GRID,
+        )
+        title_surface = title_font.render(title, False, self.theme.CUIVRE_TEXTE)
+        surface.blit(
+            title_surface,
+            title_surface.get_rect(midtop=(self.rect.centerx, self.rect.top + 8)),
+        )
 
         shown_slots = assignment.available_slots if assignment is not None else ()
         slot_rects = self.slot_rects(shown_slots)

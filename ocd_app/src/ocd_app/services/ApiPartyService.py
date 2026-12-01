@@ -31,6 +31,7 @@ class ApiPartyService(IPartyService):
         self.game_ready_event: dict[str, Any] | None = None
         self.last_error: str = ""
         self.invite_status: str = "IDLE"  # "IDLE" | "PENDING" | "ACCEPTED" | "ERROR"
+        self.leave_status: str = "IDLE"  # "IDLE" | "PENDING" | "DONE" | "ERROR"
 
         self.bridge = WebSocketBridge(
             base_url=self.ws_base,
@@ -49,6 +50,8 @@ class ApiPartyService(IPartyService):
                 if len(self.party.get("members", [])) > 1:
                     self.last_error = ""
                     self.invite_status = "ACCEPTED"
+                elif self.leave_status == "PENDING":
+                    self.leave_status = "DONE"
                 elif self.invite_status == "PENDING":
                     self.last_error = "INVITE_DECLINED"
                     self.invite_status = "ERROR"
@@ -75,7 +78,10 @@ class ApiPartyService(IPartyService):
 
             case "ERROR":
                 self.last_error = msg.get("message", "PLAYER_OFFLINE")
-                self.invite_status = "ERROR"
+                if self.leave_status == "PENDING":
+                    self.leave_status = "ERROR"
+                else:
+                    self.invite_status = "ERROR"
 
             case _:
                 self.last_error = f"Unknown message type: {msg_type}"
@@ -93,6 +99,22 @@ class ApiPartyService(IPartyService):
 
     def decline_invite(self, invite_id: str) -> None:
         self.bridge.send({"type": "DECLINE_INVITE", "invite_id": invite_id})
+
+    def leave_party(self) -> bool:
+        """Ask the lobby to dissolve the current group and report the updated party to both players."""
+        if len(self.party.get("members", [])) < 2:
+            self.last_error = "NOT_IN_PARTY"
+            self.leave_status = "ERROR"
+            return False
+        if not self.bridge.is_connected:
+            self.last_error = "CONNECTION_LOST"
+            self.leave_status = "ERROR"
+            return False
+
+        self.last_error = ""
+        self.leave_status = "PENDING"
+        self.bridge.send({"type": "LEAVE_PARTY"})
+        return True
 
     def select_class(self, player_class: str) -> None:
         self.bridge.send({"type": "SELECT_CLASS", "player_class": player_class})

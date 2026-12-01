@@ -75,12 +75,23 @@ def test_erase_in_an_empty_field_changes_nothing() -> None:
     assert not view_model.erase()
 
 
-def test_a_field_is_limited_in_length() -> None:
+def test_pseudo_is_limited_to_32_characters() -> None:
     view_model, _ = make()
+    long_pseudo = "a" * 40
+
+    view_model.type_text(long_pseudo)
+
+    assert view_model.pseudo == "a" * 32
+    assert LoginViewModel.MAX_PSEUDO_LENGTH == 32
+
+
+def test_password_keeps_its_existing_length_limit() -> None:
+    view_model, _ = make()
+    view_model.focus(LoginField.PASSWORD)
 
     view_model.type_text("a" * 40)
 
-    assert len(view_model.pseudo) == LoginViewModel.MAX_LENGTH
+    assert len(view_model.password) == LoginViewModel.MAX_PASSWORD_LENGTH
 
 
 def test_control_characters_are_ignored() -> None:

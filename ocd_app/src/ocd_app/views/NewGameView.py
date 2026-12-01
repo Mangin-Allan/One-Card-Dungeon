@@ -10,6 +10,7 @@ from typing import Any
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.LoadingOverlay import LoadingOverlay
+from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
 from ocd_app.services.GameId import new_game_id
@@ -401,15 +402,34 @@ class NewGameView(AbcView):
         self.screen.blit(surface, surface.get_rect(**anchor))
 
     def _draw_character_row(self, player: int, character: str) -> None:
-        size = self.theme.GRID * 2
+        preferred_size = self.theme.GRID * 2
         middle_y = self._row_y(player) + self.ARROW_SIZE // 2
         middle_x = (self.ARROWS_LEFT_X + self.ARROW_SIZE + self._right_arrows_x) // 2
         label = self._player_label(player)
         is_me = self._is_multiplayer() and player == self._my_slot_index()
         label_color = self.theme.CUIVRE_TEXTE if is_me else self.theme.GRIS_TEXTE
 
-        self._draw_text(label, size, label_color, midleft=(self.MARGIN, middle_y))
-        self._draw_text(character, size, self.theme.OS_CLAIR, center=(middle_x, middle_y))
+        character_font = self.theme.get_font(preferred_size)
+        character_rect = character_font.render(character, False, self.theme.OS_CLAIR).get_rect(
+            center=(middle_x, middle_y)
+        )
+        max_label_width = max(
+            self.theme.GRID,
+            character_rect.left - self.MARGIN - self.theme.GRID,
+        )
+        label_font = fit_text_font(
+            label,
+            self.theme.get_font,
+            max_label_width,
+            preferred_size,
+            self.theme.GRID,
+        )
+        label_surface = label_font.render(label, False, label_color)
+        self.screen.blit(
+            label_surface,
+            label_surface.get_rect(midleft=(self.MARGIN, middle_y)),
+        )
+        self._draw_text(character, preferred_size, self.theme.OS_CLAIR, center=(middle_x, middle_y))
 
     def _draw_custom_file(self) -> None:
         if not self.view_model.needs_custom_file:
