@@ -379,8 +379,12 @@ def choisir_des_par_planification(
     """
     score, sequence, plan = _meilleure_phase_des(gm, w_dices, w_action, w_reward)
     relance = _relance_possible(gm)
-    if relance is None:
+    # Sans tirage : salle vidée avec ces dés (aucune relance ne fait mieux), ou mort assurée (aucune
+    # ne fait pire). Le Barbarian à 1 PV, souvent dans ces cas, y passe plusieurs tours de suite.
+    if relance is None or score >= 1e6:
         return sequence, plan
+    if score <= -1e6:
+        return [relance], []
     total = 0.0
     for _ in range(NB_TIRAGES_RELANCE):
         gm_sim = _copier_gm_rapide(gm)
