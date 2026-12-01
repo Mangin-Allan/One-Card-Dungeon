@@ -251,13 +251,6 @@ def comparer_genomes_json(
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        comparer_genomes_json(sys.argv[1:], nb_parties=200)
-    else:
-        comparer_genomes_json(
-            {
-                "Run_1_el": "simulations/simulation_006/best_genome.json",
-                "Run_2_do": "simulations/simulation_008/best_genome.json",
-            },
-            nb_parties=200,
-        )
+    if len(sys.argv) < 2:
+        raise SystemExit("Usage : python test_ia/party_simulator.py simulations/simulation_XXX/best_genome.json [...]")
+    comparer_genomes_json(sys.argv[1:], nb_parties=200)
