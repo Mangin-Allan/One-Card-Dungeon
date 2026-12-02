@@ -121,7 +121,7 @@ def test_the_turn_is_played_action_by_action_then_ended() -> None:
     driver = driver_of(game)
     plan = driver.bot.turn_plan(game)
 
-    steps = [driver.update(NORMAL) for _ in range(len(plan) + 1)]
+    steps = [wait_for_step(driver) for _ in range(len(plan) + 1)]
 
     kinds = [step.kind if step is not None else None for step in steps]
     assert all(kind in (BotStepKind.MOVE, BotStepKind.ATTACK) for kind in kinds[:-1])
@@ -171,5 +171,10 @@ def test_the_ranger_skill_comes_with_the_assignment_of_the_dice() -> None:
     step = wait_for_step(driver)
 
     assert step.kind is BotStepKind.ASSIGN
-    assert step.action is assignment
+    assert isinstance(step.action, AssignDiceAction)
+    assert (step.action.move_dice_index, step.action.attack_dice_index, step.action.defense_dice_index) == (
+        assignment.move_dice_index,
+        assignment.attack_dice_index,
+        assignment.defense_dice_index,
+    )
     assert isinstance(step.skill, RangerAction)

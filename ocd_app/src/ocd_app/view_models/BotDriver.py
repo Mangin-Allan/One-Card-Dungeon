@@ -1,10 +1,11 @@
 """The bot that plays the game while the player watches it, independent from pygame."""
 
-from ocd_app.shared.AsyncTaskRunner import AsyncTask
+from ocd_app.shared.AsyncTaskRunner import ProcessTask
 from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
+from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.ai.BotPlayer import BotPlayer
 from ocd_lib.interfaces.IAction import IAction
@@ -53,7 +54,8 @@ class BotDriver:
         self.speed = speed
         self.paused = False
         self._elapsed_ms = 0
-        self._dice_task: AsyncTask[list[IAction]] | None = None
+        self._dice_task: ProcessTask[tuple[list[IAction], list[IAction]]] | None = None
+        self._turn_task: ProcessTask[list[IAction]] | None = None
         self._turn: list[IAction] | None = None
 
     def toggle_pause(self) -> None:
@@ -67,6 +69,15 @@ class BotDriver:
     def abandon_turn(self) -> None:
         """Forget the rest of the turn (an action was refused): the next step ends the turn."""
         self._turn = []
+
+    def cancel(self) -> None:
+        """Stop publishing a pending background dice computation."""
+        if self._dice_task is not None:
+            self._dice_task.cancel()
+            self._dice_task = None
+        if self._turn_task is not None:
+            self._turn_task.cancel()
+            self._turn_task = None
 
     def update(self, dt_ms: int, ready: bool = True) -> BotStep | None:
         """
@@ -87,7 +98,7 @@ class BotDriver:
         state = self.game.state
         if isinstance(state, StateAssignDice) and self._dice_task is None:
             game, bot = self.game, self.bot
-            self._dice_task = AsyncTask(lambda: bot.choose_dice(game))
+            self._dice_task = ProcessTask(_choose_dice, bot, game)
         if self.paused or not ready:
             return None
         self._elapsed_ms += dt_ms
@@ -107,12 +118,25 @@ class BotDriver:
             return self._dice_step()
         if isinstance(state, StatePlayer):
             if self._turn is None:
-                self._turn = self.bot.turn_plan(self.game)
+                if self._turn_task is None:
+                    self._turn_task = ProcessTask(_plan_turn, self.bot, self.game)
+                    return None
+                if not self._turn_task.done:
+                    return None
+                if self._turn_task.error is not None:
+                    raise self._turn_task.error
+                self._turn = self._turn_task.result or []
+                self._turn_task = None
             if not self._turn:
                 self._turn = None
                 return BotStep(BotStepKind.END_TURN)
             action = self._turn.pop(0)
-            kind = BotStepKind.MOVE if isinstance(action, MoveAction) else BotStepKind.ATTACK
+            if isinstance(action, MoveAction):
+                kind = BotStepKind.MOVE
+            elif isinstance(action, AttackAction):
+                kind = BotStepKind.ATTACK
+            else:
+                raise RuntimeError(f"Unsupported bot action: {type(action).__name__}")
             return BotStep(kind, action)
         if isinstance(state, StateEndLvl):
             return BotStep(BotStepKind.REWARD, self.bot.choose_reward(self.game))
@@ -129,10 +153,27 @@ class BotDriver:
         self._dice_task = None
         if task.error is not None:
             raise task.error
-        actions = task.result
+        if task.error is not None:
+            raise task.error
+        result = task.result
+        if result is None:
+            raise RuntimeError("The bot process returned no dice result.")
+        actions, plan = result
+        self.bot._planned_turn = plan
         if not actions:
             raise RuntimeError("The bot found no dice assignment.")
         if isinstance(actions[-1], ISkillAction):
             return BotStep(BotStepKind.SKILL, actions[-1])
         skill = actions[0] if len(actions) > 1 else None
         return BotStep(BotStepKind.ASSIGN, actions[-1], skill)
+
+
+def _choose_dice(bot: BotPlayer, game: GameManager) -> tuple[list[IAction], list[IAction]]:
+    """Process entry point for the expensive dice planning."""
+    actions = bot.choose_dice(game)
+    return actions, bot._planned_turn or []
+
+
+def _plan_turn(bot: BotPlayer, game: GameManager) -> list[IAction]:
+    """Process entry point for the expensive turn planning."""
+    return bot.planner.plan_turn(game)

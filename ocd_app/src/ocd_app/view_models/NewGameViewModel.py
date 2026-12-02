@@ -198,10 +198,15 @@ class NewGameViewModel:
         """
         if not self.bot:
             return None
+        player_name = game.board.players[0].name
         if Config.BOT_GENOME_FILE:
             genome = Genome.from_file(Path(Config.BOT_GENOME_FILE))
+            if genome.features.skill and player_name not in {"Barbarian", "Witch", "Ranger"}:
+                raise ValueError(
+                    f"The selected genome uses a class skill and cannot play {player_name}."
+                )
         else:
-            genome = Genome.for_player(game.board.players[0].name)
+            genome = Genome.for_player(player_name)
         return BotDriver(BotPlayer(genome), game)
 
     def build_players(self) -> list[AbcPlayer]:

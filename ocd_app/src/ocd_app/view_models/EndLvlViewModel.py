@@ -128,6 +128,11 @@ class EndLvlViewModel:
         """Whether the bot chooses the reward: the buttons are not for the player."""
         return self._bot_driver is not None
 
+    @property
+    def bot_delay_ms(self) -> int:
+        """Delay represented by the next bot timer event."""
+        return 0 if self._bot_driver is None else self._bot_driver.speed.delay_ms
+
     def update_bot(self, dt_ms: int) -> bool:
         """
         Let the bot choose the reward once its delay is over: the heal, or the stat it chose.
@@ -150,5 +155,7 @@ class EndLvlViewModel:
             if option is not None and option.available:
                 self.choose_stat(option.index)
                 return True
-        self.choose_heal()
-        return True
+        if self.can_heal or not self.can_choose_stat:
+            self.choose_heal()
+            return True
+        return False

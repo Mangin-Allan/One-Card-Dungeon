@@ -33,9 +33,10 @@ class Genome:
     features: FeatureConfig
 
     DEFAULT_FILE = "simulation_013.json"
-    # Un génome par classe, entraîné avec son skill ; les autres jouent avec le génome par défaut
-    # (sans skill, comme PlayerBase : le Paladin n'a pas de skill)
+    # Un génome par variante. Les fichiers correspondent aux meilleures simulations retenues
+    # pour le bot du jeu ; le Paladin reste sur le génome sans skill par défaut.
     PLAYER_FILES: ClassVar[dict[str, str]] = {
+        "PlayerBase": "simulation_013.json",
         "Barbarian": "simulation_020.json",
         "Witch": "simulation_022.json",
         "Ranger": "simulation_028.json",

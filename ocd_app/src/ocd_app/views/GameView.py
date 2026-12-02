@@ -16,6 +16,7 @@ from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
+from ocd_app.view_models.BotEvents import BOT_STEP_READY
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
@@ -124,6 +125,8 @@ class GameView(AbcView):
         game_manager.set_on_state_updated(self._post_network_update)
 
         self._waiting_elapsed_ms: int = 0
+        if game_manager.bot_driver is not None:
+            pygame.time.set_timer(BOT_STEP_READY, game_manager.bot_driver.speed.delay_ms)
         super().__init__(screen, navigation_manager)
 
     @staticmethod
@@ -196,8 +199,6 @@ class GameView(AbcView):
                 self.refresh()
             return
 
-        self._update_bot(dt_ms)
-
         if self._waiting_button.enabled:
             prev_dots = (self._waiting_elapsed_ms // 300) % 4
             self._waiting_elapsed_ms += dt_ms
@@ -224,12 +225,12 @@ class GameView(AbcView):
         elif changed_dice:
             self.refresh_rects([tray_rects[i] for i in changed_dice])
 
-    def _update_bot(self, dt_ms: int) -> None:
-        """In a game played by the bot, play its step once its delay is over (not while the dice roll)."""
+    def _on_bot_step_ready(self, delay_ms: int) -> None:
+        """Consume a timer event: bot actions are executed on Pygame's main thread."""
         driver = self.view_model.game_manager.bot_driver
-        if driver is None or self.navigation_manager.current_view is not self:
+        if driver is None:
             return
-        step = driver.update(dt_ms, ready=self._dice_animation is None)
+        step = driver.update(delay_ms, ready=self._dice_animation is None)
         if step is not None:
             self._play_bot_step(step)
 
@@ -542,7 +543,7 @@ class GameView(AbcView):
         rects = [pygame.Rect(area.x + i * (width + gap), area.y, width, area.height) for i in range(3)]
         pause = Button(rects[0], self.theme, self._pause_label(), self._on_bot_pause, primary=True)
         speed = Button(rects[1], self.theme, driver.speed.label, self._on_bot_speed, primary=False)
-        leave = Button(rects[2], self.theme, "Quit", self.view_model.leave_bot_game, primary=False)
+        leave = Button(rects[2], self.theme, "Exit", self.view_model.leave_bot_game, primary=False)
         return [pause, speed, leave]
 
     def _pause_label(self) -> str:
@@ -564,6 +565,7 @@ class GameView(AbcView):
         if driver is None:
             return
         driver.toggle_speed()
+        pygame.time.set_timer(BOT_STEP_READY, driver.speed.delay_ms)
         self.spectator_buttons[1].label = driver.speed.label
         self.refresh_rects([self.spectator_buttons[1].rect])
 
@@ -941,6 +943,10 @@ class GameView(AbcView):
         """Handle hover, button clicks, dice drag and drop, and grid clicks."""
         if event.type == NETWORK_STATE_UPDATED:
             self._on_network_state_updated()
+            return
+
+        if event.type == BOT_STEP_READY:
+            self._on_bot_step_ready(self.view_model.game_manager.bot_driver.speed.delay_ms)
             return
 
         if self.spectator_buttons:

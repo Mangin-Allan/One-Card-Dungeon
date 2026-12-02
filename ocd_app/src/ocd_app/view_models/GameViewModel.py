@@ -580,6 +580,11 @@ class GameViewModel:
         """Stop watching the bot: back to the main menu (the game is not saved)."""
         if self.navigation_manager is None:
             return
+        if self.game_manager.bot_driver is not None:
+            self.game_manager.bot_driver.cancel()
+        import pygame
+        from ocd_app.view_models.BotEvents import BOT_STEP_READY
+        pygame.time.set_timer(BOT_STEP_READY, 0)
         from ocd_app.views.HomeView import HomeView
 
         self.navigation_manager.goto(HomeView)
