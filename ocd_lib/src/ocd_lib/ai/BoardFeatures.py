@@ -268,12 +268,11 @@ class BoardFeatures:
             hits = sum((player.attack + die) // max(1, hardest.defense) for die in range(1, 7)) / 6.0
             turns = hardest.hp / hits if hits > 0 else self.TURNS_WITHOUT_HIT
             vector.append(turns / (turns + self.HALF_TURNS))
+        outlooks = [self._level_outlook(player, max(1, self._monster_count(grid)), grid.monster) for grid in remaining]
         if self.config.remaining_levels:
-            durations = [
-                self._level_outlook(player, max(1, self._monster_count(grid)), grid.monster)[1]
-                for grid in remaining
-            ]
-            vector.append(sum(durations) / len(durations))
+            vector.append(sum(outlook[1] for outlook in outlooks) / len(outlooks))
+        if self.config.remaining_damage:
+            vector.append(sum(outlook[0] for outlook in outlooks) / len(outlooks))
         return vector
 
     @staticmethod

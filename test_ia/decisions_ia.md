@@ -1,6 +1,6 @@
 # Décisions de conception de l'IA génétique
 
-**Branches :** `feat/ia/optiGenetique` → `feat/ia/multiDifficulte` → `feat/ia/skills` | **Fichiers :** `test_ia/` (entraînement), `ocd_lib/src/ocd_lib/ai/` (bot du jeu) | **Mis à jour :** 1er décembre 2026
+**Branches :** `feat/ia/optiGenetique` → `feat/ia/multiDifficulte` → `feat/ia/skills` | **Fichiers :** `test_ia/` (entraînement), `ocd_lib/src/ocd_lib/ai/` (bot du jeu) | **Mis à jour :** 2 décembre 2026
 
 Ce document garde la trace des choix faits sur l'IA, de leurs raisons, et des idées écartées. Deux rapports détaillent des points précis : [rapport_record_validation.md](rapport_record_validation.md) (record jugé sur des parties fixes) et [rapport_planification_des.md](rapport_planification_des.md) (choix des dés par simulation du tour).
 
@@ -28,7 +28,7 @@ La note est `poids · features`. Comme la note est **linéaire**, une feature ne
 
 ## 2. Le vecteur
 
-### État actuel : 45 poids
+### État actuel : 46 poids
 
 | Bloc | Poids | Contenu |
 | :--- | :---: | :--- |
@@ -39,7 +39,7 @@ La note est `poids · features`. Comme la note est **linéaire**, une feature ne
 | Action : skill | 1 | le skill peut-il encore servir (0 pour une classe sans skill) |
 | Récompense : bilan | 14 | PV, stats, chances au dé de percer ou d'encaisser, durée et survie estimées du prochain étage |
 | Récompense : placement | 4 | portée et move face aux monstres du prochain étage |
-| Récompense : étages restants | 1 | durée moyenne pour vider chaque étage restant, avec l'attaque du joueur |
+| Récompense : étages restants | 2 | durée moyenne pour vider chaque étage restant (attaque du joueur), dégâts moyens par tour de chaque étage restant (défense du joueur) |
 
 Les réglages sont en tête de `convertor.py` et **écrits dans chaque génome** (`"features"` dans `best_genome.json`). Le bot du jeu reconstruit le vecteur d'après ces réglages : des génomes de versions différentes marchent côte à côte.
 
@@ -54,6 +54,7 @@ Les réglages sont en tête de `convertor.py` et **écrits dans chaque génome**
 1. **Chance de percer le monstre le plus défensif : retirée.** Eliott a relevé que la défense maximale des étages restants est quasi constante (7). Face à une défense fixe, la chance de percer vaut exactement `attaque / 6`, une feature qui existe déjà. Elle était donc redondante.
 2. **Durée pour tuer le monstre le plus défensif : gardée pour la sim 020.** Elle n'est pas linéaire en attaque (30, 15, 10 puis 7,5 tours pour une attaque de 1 à 4) : le premier point d'attaque compte beaucoup plus que les suivants, ce que `attaque / 6` ne dit pas. Elle combine une valeur fixe et ce qui change entre les options (l'attaque), comme les features de menace relative.
 3. **Durée moyenne pour vider chaque étage restant : version actuelle (sim 021).** L'analyse des défaites de la sim 020 montrait aussi des morts à l'étage 6 (3 monstres en défense 4, avec 1 d'attaque). Le **maximum** sur les étages restants aurait toujours été l'étage 11 en Medium : les autres étages n'auraient jamais compté. La **moyenne** fait compter chaque étage.
+4. **Dégâts moyens par tour de chaque étage restant : ajoutés (sims 026 et suivantes).** La durée ne dépend que de l'attaque : seule l'attaque voyait les étages à venir, la défense ne voyait que le prochain étage. Les sims 021 et 023 meurent beaucoup moins aux étages 2 et 6 que la 020, mais 26 à 30 % de leurs parties finissent au Demon de l'étage 12. Une feature par stat : la nouvelle ne dépend que de la défense, face à l'attaque et au nombre des monstres. La survie n'est pas reprise, car elle mélange PV, attaque et défense.
 
 Ces features sont calculées à partir de la carte jouée : sur une autre carte, elles lisent d'autres monstres. Elles ne codent ni étage ni monstre précis.
 
@@ -132,7 +133,18 @@ Mesures sur les mêmes 2 lots de 200 seeds Medium (`party_simulator`), puis 200 
 | 020, gén. 34 | Barbarian | + durée pour tuer le plus défensif | 60 % / 68 % | 12 | 100 % | 0 % |
 | **020, gén. 76** | Barbarian | idem | **72 % / 72 %** | **0** | 100 % | 0 % (45 % atteignent l'étage 5) |
 
-Les sims 021 (Barbarian), 022 (Witch) et 023 (Barbarian avec réinjection) tournent avec la durée moyenne des étages restants : à mesurer.
+Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
+
+| Simulation | Classe | Réinjection | Medium | Timeouts | Morts à l'étage 12 |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| 021, gén. 45 | Barbarian | non | 38 % | 5 | 26 % |
+| **022, gén. 66** | **Witch** | oui | **70 %** | 3 | 14 % |
+| 023, gén. 38 | Barbarian | oui | 48,5 % | 3 | 30 % |
+| 024, gén. 92 | PlayerBase | oui | 41 % | 7 | 18 % |
+| 025, gén. 91 | Ranger | oui | 43,5 % | 12 (étage 3) | 21 % |
+
+- **La réinjection est gardée.** La 023 fait 10 points de plus que la 021, avec les mêmes features. Leur écart avec la 020 vient du changement de feature, pas de la réinjection.
+- **PlayerBase n'a pas progressé** (41 %, comme la 013), et le **Ranger ne prend jamais de portée**. Les deux sont relancés avec les dégâts des étages restants.
 
 **Ce qui fait encore perdre la sim 020 (gén. 76).** Sur 56 défaites du 1er lot :
 - **Étage 6 (19 morts) :** il arrive à 1 PV dans 12 cas, avec 1 d'attaque face à 3 monstres. Il joue bas en PV pendant les étages 1 à 6 et ne monte l'attaque qu'à partir de l'étage 7.

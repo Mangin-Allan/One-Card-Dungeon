@@ -16,7 +16,8 @@ FAR = [
 CONFIGS = [FeatureConfig.from_sizes(6, size, 18) for size in (19, 22)] + [FeatureConfig.from_sizes(0, 25, 18)]
 CURRENT = FeatureConfig.from_sizes(0, 25, 18)
 WITH_SKILL = replace(CURRENT, skill=True)
-CONFIGS += [WITH_SKILL, replace(WITH_SKILL, hardest_kill_time=True), replace(WITH_SKILL, remaining_levels=True)]
+CONFIGS += [WITH_SKILL, replace(WITH_SKILL, hardest_kill_time=True), replace(WITH_SKILL, remaining_levels=True),
+            replace(WITH_SKILL, remaining_levels=True, remaining_damage=True)]
 
 
 @pytest.mark.parametrize("config", CONFIGS)
@@ -85,3 +86,13 @@ def test_the_remaining_levels_are_cleared_faster_with_more_attack():
     game.board.players[0].attack = 4
 
     assert features.reward_vector(game.board)[-1] < slow
+
+
+def test_the_remaining_levels_hurt_less_with_more_defense():
+    game = new_game([FAR, FAR, FAR], make_monster(attack=5), new_player(defense=1))
+    features = BoardFeatures(replace(WITH_SKILL, remaining_levels=True, remaining_damage=True))
+    fragile = features.reward_vector(game.board)[-1]
+
+    game.board.players[0].defense = 4
+
+    assert features.reward_vector(game.board)[-1] < fragile

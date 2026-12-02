@@ -23,6 +23,8 @@ class FeatureConfig:
             defense of the remaining levels ("percage" in the genome file). Default: False
         remaining_levels (bool): The reward vector has the mean time to clear each remaining level
             ("etages_restants" in the genome file). Default: False
+        remaining_damage (bool): The reward vector has the mean damage per turn of each remaining level
+            against the defense of the player ("degats_restants" in the genome file). Default: False
 
     Methods:
         action_size(self) -> int:
@@ -44,6 +46,7 @@ class FeatureConfig:
     skill: bool = False
     hardest_kill_time: bool = False
     remaining_levels: bool = False
+    remaining_damage: bool = False
 
     # Taille des vecteurs sans les features optionnelles
     BASE_ACTION_SIZE = 18
@@ -68,6 +71,7 @@ class FeatureConfig:
             + (4 if self.placement else 0)
             + (1 if self.hardest_kill_time else 0)
             + (1 if self.remaining_levels else 0)
+            + (1 if self.remaining_damage else 0)
         )
 
     @classmethod
@@ -122,4 +126,5 @@ class FeatureConfig:
             skill=bool(data.get("skill", False)),
             hardest_kill_time=bool(data.get("percage", False)),
             remaining_levels=bool(data.get("etages_restants", False)),
+            remaining_damage=bool(data.get("degats_restants", False)),
         )

@@ -37,6 +37,10 @@ FEATURE_SKILL = True
 # toujours le même (3 monstres en défense 7 en Medium) et les autres ne compteraient pas.
 # Remplace la durée pour tuer le monstre le plus défensif (sim 020).
 FEATURE_ETAGES_RESTANTS = True
+# Pendant défense de la feature précédente : les dégâts moyens par tour de chaque étage restant (attaque et
+# nombre des monstres contre la défense du joueur). Sans elle, seule l'attaque voyait les étages à venir,
+# la défense ne voyait que le prochain : sims 021 et 023, 26 à 30 % de morts au Demon de l'étage 12.
+FEATURE_DEGATS_RESTANTS = True
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
 SANS_POIDS_INUTILES = True
@@ -48,8 +52,11 @@ ACTION_VEC_SIZE = (
     19 - (1 if SANS_POIDS_INUTILES else 0) + (3 if FEATURES_RELATIVES else 0) + (4 if FEATURES_PROCHAIN_TOUR else 0)
     + (1 if FEATURE_SKILL else 0)
 )
-REWARD_VEC_SIZE = 14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURE_ETAGES_RESTANTS else 0)
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 45 avec tous les réglages actuels
+REWARD_VEC_SIZE = (
+    14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURE_ETAGES_RESTANTS else 0)
+    + (1 if FEATURE_DEGATS_RESTANTS else 0)
+)
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 46 avec tous les réglages actuels
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
 # mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
@@ -61,6 +68,7 @@ FEATURES_GENOME = {
     "placement": FEATURES_PLACEMENT,
     "skill": FEATURE_SKILL,
     "etages_restants": FEATURE_ETAGES_RESTANTS,
+    "degats_restants": FEATURE_DEGATS_RESTANTS,
     "dice_weights": DICE_VEC_SIZE,
 }
 
@@ -465,6 +473,14 @@ if FEATURE_ETAGES_RESTANTS:
         "pos_1": "Accepte de mettre longtemps à vider les étages à venir",
     })
 
+if FEATURE_DEGATS_RESTANTS:
+    SCHEMA_METADATA["weights_reward"].append({
+        "name": "damage_remaining",
+        "description": "Dégâts moyens par tour de chaque étage restant contre la défense du joueur (dégâts / 6)",
+        "neg_1": "Évite les builds trop fragiles pour les étages à venir",
+        "pos_1": "Accepte de prendre beaucoup de coups aux étages à venir",
+    })
+
 if FEATURE_SKILL:
     SCHEMA_METADATA["weights_action"].append({
         "name": "skill_available",
@@ -802,7 +818,7 @@ def board_to_action_vector(board: Board) -> np.ndarray:
 
 def board_to_reward_vector(board: Board) -> np.ndarray:
     """
-    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 1 étages restants) utilisé pendant StateEndLvl.
+    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 2 étages restants) utilisé pendant StateEndLvl.
     Inclut les probabilités au dé et le bilan estimé du prochain étage (_level_outlook).
     """
     if board.current_map_index is None:
@@ -824,14 +840,16 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
     die_tank = _die_chance(next_monster.attack - player.defense + 1)
     next_dmg, next_turns, next_survival = _level_outlook(player, n_next_monsters, next_monster)
 
+    restants = board.grids[board.current_map_index + 1:] or [next_grid]
+    bilans_restants = [
+        _level_outlook(player, sum(1 for row in grid.tiles for tile in row if tile.spawn_monster), grid.monster)
+        for grid in restants
+    ]
     etages_restants: list[float] = []
     if FEATURE_ETAGES_RESTANTS:
-        restants = board.grids[board.current_map_index + 1:] or [next_grid]
-        durees = [
-            _level_outlook(player, sum(1 for row in grid.tiles for tile in row if tile.spawn_monster), grid.monster)[1]
-            for grid in restants
-        ]
-        etages_restants = [sum(durees) / len(durees)]
+        etages_restants.append(sum(bilan[1] for bilan in bilans_restants) / len(bilans_restants))
+    if FEATURE_DEGATS_RESTANTS:
+        etages_restants.append(sum(bilan[0] for bilan in bilans_restants) / len(bilans_restants))
 
     placement: list[float] = []
     if FEATURES_PLACEMENT:
@@ -861,4 +879,5 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
         next_survival,          # [13] Part du prochain étage encaissable avec les PV actuels
         *placement,             # [14-17] Portée et move face au prochain étage (FEATURES_PLACEMENT)
         *etages_restants,       # [18] Durée moyenne pour vider les étages restants (FEATURE_ETAGES_RESTANTS)
+                                # [19] Dégâts moyens par tour des étages restants (FEATURE_DEGATS_RESTANTS)
     ], dtype=np.float32)
