@@ -8,6 +8,8 @@ from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.views.AbcView import AbcView
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class EndLevelView(AbcView):
@@ -38,7 +40,7 @@ class EndLevelView(AbcView):
 
     def __init__(
         self,
-        screen: pygame.Surface,
+        screen: Surface,
         navigation_manager: NavigationManager,
         view_model: EndLvlViewModel,
         return_view: ViewFactory,
@@ -47,7 +49,7 @@ class EndLevelView(AbcView):
         Create the popup over the current screen.
 
         Args:
-            screen (pygame.Surface): The surface on which the view is displayed (its content becomes the backdrop).
+            screen (Surface): The surface on which the view is displayed (its content becomes the backdrop).
             navigation_manager (NavigationManager): The manager used to change view.
             view_model (EndLvlViewModel): The rewards.
             return_view (ViewFactory): The screen opened once a reward is chosen.
@@ -55,19 +57,19 @@ class EndLevelView(AbcView):
         self.theme: Theme = navigation_manager.theme
         self.view_model: EndLvlViewModel = view_model
         self._return_view: ViewFactory = return_view
-        self.backdrop: pygame.Surface = screen.copy()
+        self.backdrop: Surface = screen.copy()
 
         screen_size = screen.get_size()
-        self.veil = pygame.Surface(screen_size, pygame.SRCALPHA)
+        self.veil = Surface(screen_size, pygame.SRCALPHA)
         self.veil.fill((*self.theme.CHARBON, 200))
 
-        self.panel = pygame.Rect((0, 0), self.PANEL_SIZE)
+        self.panel = Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
 
         self.buttons: list[Button] = []
 
         # Bouton Heal
-        heal_rect = pygame.Rect(
+        heal_rect = Rect(
             self.panel.left + self.SIDE_MARGIN,
             self.panel.top + 88,
             self.panel.width - 2 * self.SIDE_MARGIN,
@@ -84,7 +86,7 @@ class EndLevelView(AbcView):
         self.buttons.append(heal_button)
 
         # 4 boutons pour les 4 stats de base (grille 2x2)
-        self._stat_icons: dict[str, pygame.Surface] = {}
+        self._stat_icons: dict[str, Surface] = {}
         col_gap = 16
         row_gap = 16
         btn_width = (self.panel.width - 2 * self.SIDE_MARGIN - col_gap) // 2
@@ -98,7 +100,7 @@ class EndLevelView(AbcView):
 
             col = option.index % 2
             row = option.index // 2
-            rect = pygame.Rect(
+            rect = Rect(
                 self.panel.left + self.SIDE_MARGIN + col * (btn_width + col_gap),
                 grid_top + row * (btn_height + row_gap),
                 btn_width,

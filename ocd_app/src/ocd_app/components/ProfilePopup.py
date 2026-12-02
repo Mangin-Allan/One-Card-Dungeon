@@ -9,8 +9,9 @@ from ocd_app.view_models.ProfilePopupViewModel import (
     INVITE_MESSAGES,
     ProfilePopupViewModel,
 )
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class ProfilePopup:

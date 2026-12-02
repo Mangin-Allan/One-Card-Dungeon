@@ -27,8 +27,9 @@ from ocd_app.view_models.NewGameViewModel import (
 from ocd_app.view_models.RemoteGameLauncher import RemoteGameLauncher
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import GameView
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class NewGameView(AbcView):

@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView
-from pygame import Surface
+from pygame.surface import Surface
 
 # Something that builds a view from the screen and the manager: a view class
 # (``HomeView``), or a function giving extra arguments

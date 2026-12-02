@@ -10,14 +10,15 @@ from ocd_app.components.TextLayout import wrap_text
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 from ocd_app.views.AbcView import AbcView
-from pygame import Surface
 from pygame.event import Event
 from pygame.font import Font
 from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class HomeView(AbcView):
@@ -46,6 +47,7 @@ class HomeView(AbcView):
     PROFILE_GAP: int = 80  # between the centers of the two profile icons
     LEADER_RING_GAP: int = 4
     LEADER_RING_WIDTH: int = 3
+    LOGOUT_BUTTON_RECT: Rect = Rect(16, 16, 112, 40)
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         self.view_model = HomeViewModel(navigation_manager)
@@ -60,6 +62,13 @@ class HomeView(AbcView):
         self._name_font: Font
         self._buttons: list[Button] = []
         self.theme: Theme = navigation_manager.theme
+        self._logout_button = Button(
+            self.LOGOUT_BUTTON_RECT.copy(),
+            self.theme,
+            "LOG OUT",
+            self._logout,
+        )
+        self._logout_button.enabled = bool(self.view_model.session.player)
 
         # Initialise la connexion au lobby dès l'arrivée sur l'accueil si connecté
         if self.view_model.session.player:
@@ -201,6 +210,8 @@ class HomeView(AbcView):
             message = self._small_font.render(self.view_model.message, False, self.theme.CUIVRE_TEXTE)
             self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
 
+        if self._logout_button.enabled:
+            self._logout_button.draw(self.screen)
         if self._popup is not None:
             self._popup.draw(self.screen)
         if self._invite_popup is not None:
@@ -344,16 +355,25 @@ class HomeView(AbcView):
 
         if event.type == pygame.MOUSEMOTION:
             profile_hovered = self._profile_hit(event.pos)
+            logout_hover_changed = (
+                self._logout_button.enabled and self._logout_button.update_hover(event.pos)
+            )
             hovered_button = next(
                 (index for index, button in enumerate(self._buttons) if button.contains(event.pos)),
                 -1,
             )
             previous_button = self.view_model.hovered_button
             previous_profile = self.view_model.profile_hovered
-            if hovered_button == previous_button and profile_hovered == previous_profile:
+            if (
+                hovered_button == previous_button
+                and profile_hovered == previous_profile
+                and not logout_hover_changed
+            ):
                 return
             self.view_model.update_hover(hovered_button, profile_hovered)
             dirty: list[Rect] = []
+            if logout_hover_changed:
+                dirty.append(self._logout_button.rect)
             if hovered_button != previous_button:
                 dirty += [area for area in (self._button_area(previous_button),
                                             self._button_area(hovered_button)) if area]
@@ -361,6 +381,8 @@ class HomeView(AbcView):
                 dirty.append(self._profile_area())
             self.refresh_rects(dirty)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self._logout_button.click(event.pos):
+                return
             if self.view_model.profile_hovered:
                 if self.view_model.activate_profile() is HomeAction.PROFILE:
                     self._open_popup()
@@ -466,3 +488,17 @@ class HomeView(AbcView):
             return
         if self.navigation_manager.current_view is self:
             self.refresh_rects([self._footer_area()])
+
+    def _logout(self) -> None:
+        """Dissolve the party if needed, then return to login even if the server is unavailable."""
+        auth = IAuthService.instance()
+        service = IPartyService.instance()
+        if auth.session.partner is not None:
+            service.leave_party_and_wait()
+
+        auth.logout()
+        IPartyService.reset()
+
+        from ocd_app.views.LoginView import LoginView
+
+        self.navigation_manager.goto(LoginView)

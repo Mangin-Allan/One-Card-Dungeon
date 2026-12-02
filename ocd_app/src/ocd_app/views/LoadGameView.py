@@ -11,8 +11,9 @@ from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.LoadGameViewModel import LoadGameAction, LoadGameViewModel
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.HomeView import HomeView
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class LoadGameView(AbcView):

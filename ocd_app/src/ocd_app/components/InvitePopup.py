@@ -4,8 +4,9 @@ from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.TextLayout import wrap_text
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.IPartyService import IPartyService
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class InvitePopup:

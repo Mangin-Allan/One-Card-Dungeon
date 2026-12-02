@@ -9,7 +9,8 @@ from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
-from pygame import Rect, Surface
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class PlayerPanel:

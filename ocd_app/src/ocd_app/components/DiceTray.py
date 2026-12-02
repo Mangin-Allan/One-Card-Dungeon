@@ -11,7 +11,8 @@ from ocd_app.services.Themes import Theme
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
-from pygame import Rect, Surface
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class TrayPhase(Enum):

@@ -10,8 +10,9 @@ from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 from ocd_app.view_models.LoginViewModel import LoginViewModel
 from ocd_app.views.AbcView import AbcView
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 _TOGGLE_LABELS: dict[AuthMode, str] = {
     AuthMode.LOGIN: "NO ACCOUNT? REGISTER",

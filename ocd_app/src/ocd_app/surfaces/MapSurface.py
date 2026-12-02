@@ -2,11 +2,11 @@
 
 from random import Random
 
-import pygame
 from ocd_app.services.Themes import Theme
 from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.TileSurface import TileSurface
 from ocd_lib.models.board.Map import Map
+from pygame.rect import Rect
 from pygame.surface import Surface
 
 
@@ -24,18 +24,18 @@ class MapSurface(Surface):
             The map shown.
         draw(self) -> None:
             Draw every tile and entity.
-        draw_changed(self) -> list[pygame.Rect]:
+        draw_changed(self) -> list[Rect]:
             Redraw only the tiles of the entities that moved or changed.
     """
 
-    def __init__(self, game_map: Map, lvl: int, changed: list[pygame.Rect], local_player: int = 0) -> None:
+    def __init__(self, game_map: Map, lvl: int, changed: list[Rect], local_player: int = 0) -> None:
         """
         Create the surfaces of the tiles and the entities, then draw the whole map.
 
         Args:
             game_map (Map): The map shown.
             lvl (int): The level of the map, which chooses the tile style.
-            changed (list[pygame.Rect]): Given to the entity surfaces, which add their rect when redrawn.
+            changed (list[Rect]): Given to the entity surfaces, which add their rect when redrawn.
             local_player (int): The index of the player of this screen, shown green; the other one is blue.
 
         Raises:
@@ -105,10 +105,10 @@ class MapSurface(Surface):
                 (entity.posx * tile_width, entity.posy * tile_height),
             )
 
-    def draw_changed(self) -> list[pygame.Rect]:
+    def draw_changed(self) -> list[Rect]:
         """Redraw only the tiles affected by changed entities."""
         tile_width, tile_height = self.tile_surfaces[0][0].get_size()
-        changed_rects: list[pygame.Rect] = []
+        changed_rects: list[Rect] = []
 
         for entity_surface in self.entity_surfaces:
             entity = entity_surface.entity
@@ -118,13 +118,13 @@ class MapSurface(Surface):
             if state == previous_state:
                 continue
 
-            old_rect = pygame.Rect(
+            old_rect = Rect(
                 previous_state[1] * tile_width,
                 previous_state[2] * tile_height,
                 tile_width,
                 tile_height,
             )
-            new_rect = pygame.Rect(
+            new_rect = Rect(
                 entity.posx * tile_width,
                 entity.posy * tile_height,
                 tile_width,

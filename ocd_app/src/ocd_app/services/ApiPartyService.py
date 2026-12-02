@@ -116,6 +116,27 @@ class ApiPartyService(IPartyService):
         self.bridge.send({"type": "LEAVE_PARTY"})
         return True
 
+    def leave_party_and_wait(self) -> bool:
+        """Ask the lobby to dissolve the group and wait for the server's acknowledgement."""
+        if not self.bridge.is_connected:
+            self.last_error = "CONNECTION_LOST"
+            self.leave_status = "ERROR"
+            return False
+
+        self.last_error = ""
+        self.leave_status = "PENDING"
+        if not self.bridge.send_and_wait({"type": "LEAVE_PARTY"}):
+            self.last_error = "LEAVE_PARTY_NOT_CONFIRMED"
+            self.leave_status = "ERROR"
+            return False
+
+        if self.last_error:
+            self.leave_status = "ERROR"
+            return False
+
+        self.leave_status = "DONE"
+        return True
+
     def select_class(self, player_class: str) -> None:
         self.bridge.send({"type": "SELECT_CLASS", "player_class": player_class})
 

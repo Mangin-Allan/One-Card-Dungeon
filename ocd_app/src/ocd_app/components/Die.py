@@ -2,7 +2,8 @@
 
 import pygame
 from ocd_app.managers.AssetManager import AssetManager
-from pygame import Rect, Surface
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class Die:

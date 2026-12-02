@@ -87,6 +87,10 @@ class IPartyService(ABC):
         """Ask the lobby to dissolve the current group; return whether the request was sent."""
         return False
 
+    def leave_party_and_wait(self) -> bool:
+        """Ask the lobby to dissolve the group and wait for the server to process the request."""
+        return self.leave_party()
+
     def select_class(self, player_class: str) -> None:
         """Select a character class in collaborative lobby."""
 
