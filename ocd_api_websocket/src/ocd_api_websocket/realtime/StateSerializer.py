@@ -135,14 +135,18 @@ class StateSerializer:
             room (Any): Optional `GameRoom` providing multiplayer turn trackers.
 
         Returns:
-            dict[str, Any]: Either `{"type": "FULL_STATE", "state": ...}` or
+            dict[str, Any]: Either `{"type": "FULL_STATE", "player_pseudos": ..., "state": ...}` or
                 `{"type": "STATE_DELTA", "changes": ...}`.
         """
         previous = self._last_snapshot
         current = self.build_full_snapshot(gm, room)  # Met aussi à jour _last_snapshot
 
         if previous is None or current["level"] != previous["level"] or current["round"] != previous["round"]:
-            return {"type": "FULL_STATE", "state": current}
+            return {
+                "type": "FULL_STATE",
+                "player_pseudos": list(getattr(room, "player_pseudos", [])),
+                "state": current,
+            }
 
         delta: dict[str, Any] = {}
         for key in ("current_state", "active_player_index", "rolled_players", "assigned_players", "rewarded_players"):

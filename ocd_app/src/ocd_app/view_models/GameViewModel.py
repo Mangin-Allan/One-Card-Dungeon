@@ -2,6 +2,7 @@
 
 from ctypes import ArgumentError
 from dataclasses import dataclass
+from enum import Enum
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
@@ -40,6 +41,15 @@ class MonsterStat:
     name: str
     value: int
     icon_name: str
+
+
+class WaitingButtonStatus(Enum):
+    """Semantic multiplayer status for the view's waiting indicator."""
+
+    RECONNECTING = "reconnecting"
+    SPECTATING = "spectating"
+    WAITING_FOR_PARTNER = "waiting_for_partner"
+    PARTNER_TURN = "partner_turn"
 
 
 class GameViewModel:
@@ -374,7 +384,7 @@ class GameViewModel:
         return players[partner_idx] if 0 <= partner_idx < len(players) else None
 
     @property
-    def player_name(self) -> str:
+    def player_name(self) -> str | None:
         """
         Pseudo of the player of this screen: the one sent by the game server in multiplayer,
         the one of the logged account in solo.
@@ -382,7 +392,7 @@ class GameViewModel:
         pseudos = self.game_manager.player_pseudos
         if 0 <= self.player_index < len(pseudos):
             return pseudos[self.player_index]
-        return IAuthService.instance().session.player or "PLAYER"
+        return IAuthService.instance().session.player or None
 
     @property
     def partner_name(self) -> str:
@@ -425,15 +435,14 @@ class GameViewModel:
         return self.is_state_active(StatePlayer) and self.is_my_action_turn() and not self.game_manager.is_reconnecting
 
     @property
-    def waiting_button_state(self) -> tuple[bool, str]:
-        """Return (is_visible, label) for the multiplayer waiting indicator."""
-        partner_name = self.partner_name.upper()
+    def waiting_button_state(self) -> tuple[bool, WaitingButtonStatus | None]:
+        """Return whether the indicator is visible and its semantic status."""
         if self.game_manager.is_reconnecting:  # the connection is cut: nothing can be sent
-            return True, "RECONNECTING"
+            return True, WaitingButtonStatus.RECONNECTING
         if self.is_spectating and not self.is_end_level:
-            return True, "SPECTATING"
+            return True, WaitingButtonStatus.SPECTATING
         if self.is_end_level and not self.should_open_end_level:
-            return True, f"WAITING {partner_name}"
+            return True, WaitingButtonStatus.WAITING_FOR_PARTNER
         phase = self.my_dice_phase
 
         if phase is not None:
@@ -442,14 +451,14 @@ class GameViewModel:
                 and self.is_state_active(StateRollDice)
                 and self.player_index in getattr(self.game_manager, "rolled_players", [])
             ):
-                return True, f"WAITING {partner_name}"
+                return True, WaitingButtonStatus.WAITING_FOR_PARTNER
             if self.is_state_active(StatePlayer) and not self.is_my_action_turn():
-                return True, f"{partner_name} TURN"
-            return False, ""
+                return True, WaitingButtonStatus.PARTNER_TURN
+            return False, None
 
         if self.is_state_active(StatePlayer) and not self.is_my_action_turn():
-            return True, f"{partner_name} TURN"
-        return False, ""
+            return True, WaitingButtonStatus.PARTNER_TURN
+        return False, None
     
     def sync_network_state(self) -> tuple[bool, bool]:
         """

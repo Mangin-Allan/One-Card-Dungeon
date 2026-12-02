@@ -82,21 +82,25 @@ class TestStateSerializer:
     def test_compute_delta_first_call_returns_full_state(self) -> None:
         gm = _make_gm(level=0)
         serializer = StateSerializer()
+        room = SimpleNamespace(player_pseudos=["Alice", "Bob"])
 
-        res = serializer.compute_delta(gm)
+        res = serializer.compute_delta(gm, room)
 
         assert res["type"] == "FULL_STATE"
+        assert res["player_pseudos"] == ["Alice", "Bob"]
         assert res["state"]["level"] == 0
 
     def test_compute_delta_level_change_returns_full_state(self) -> None:
         gm = _make_gm(level=0)
         serializer = StateSerializer()
-        serializer.compute_delta(gm)
+        room = SimpleNamespace(player_pseudos=["Alice", "Bob"])
+        serializer.compute_delta(gm, room)
 
         gm.board.current_map_index = 1
-        res = serializer.compute_delta(gm)
+        res = serializer.compute_delta(gm, room)
 
         assert res["type"] == "FULL_STATE"
+        assert res["player_pseudos"] == ["Alice", "Bob"]
         assert res["state"]["level"] == 1
 
     def test_compute_delta_returns_only_changed_fields(self) -> None:

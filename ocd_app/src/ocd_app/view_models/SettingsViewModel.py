@@ -25,7 +25,7 @@ class SettingsViewModel:
     The state of the settings screen: the language, the music volume and the sound effects volume.
 
     Each change is written in the preferences file at once, so nothing is lost if the game is closed.
-    The new volumes are heard at once; the translation will read the language later.
+    The new volumes are heard at once, and the shared translation service reads language changes immediately.
 
     Attributes:
         VOLUME_STEP (int): How much a volume changes for each click on "-" or "+".
@@ -55,7 +55,7 @@ class SettingsViewModel:
             audio (AudioManager | None): The sounds of the game (the shared manager if not given).
         """
         self.store = store
-        self.preferences: Preferences = store.load()
+        self.preferences: Preferences = store.preferences
         self.audio = AudioManager.instance() if audio is None else audio
 
     # --- language ----------------------------------------------------------------

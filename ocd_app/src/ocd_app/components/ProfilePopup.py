@@ -4,9 +4,11 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.TextLayout import wrap_text
+from ocd_app.services.InternationalisationService import InternationalisationService
+from ocd_app.services.PartyStatus import PartyStatus
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.ProfilePopupViewModel import (
-    INVITE_MESSAGES,
+    InviteMessages,
     ProfilePopupViewModel,
 )
 from pygame.event import Event
@@ -27,8 +29,10 @@ class ProfilePopup:
 
     def __init__(self, center: tuple[int, int], theme: Theme, view_model: ProfilePopupViewModel) -> None:
         self.theme = theme
+        self.i18n = InternationalisationService.getInstance()
         self.view_model = view_model
         self.closed = False
+        self._leave_message: str | None = None
         self._elapsed_ms = 0
         self._last_dots = 0
         self.rect = Rect(
@@ -59,34 +63,47 @@ class ProfilePopup:
         self.invite_button = Button(
             Rect(inner.left, self.search_rect.bottom + 2 * grid, inner.width, theme.BUTTON_HEIGHT),
             theme,
-            "INVITE",
+            self.i18n.getValue("profile_invite_button"),
             self._invite,
             primary=True,
         )
         self.leave_button = Button(
             self.invite_button.rect.copy(),
             theme,
-            "LEAVE GROUP",
+            self.i18n.getValue("profile_leave_group"),
             self._leave_party,
         )
         self._message_pos = (self.rect.centerx, self.invite_button.rect.bottom + 2 * grid)
 
+        self.invite_message_str: dict[InviteMessages, str] = {
+            InviteMessages.UNKNOW_ERROR: self.i18n.getValue("profile_internal_error"),
+            InviteMessages.INVITE_DECLINED: self.i18n.getValue("profile_invite_declined"),
+            InviteMessages.PLAYER_OFFLINE: self.i18n.getValue("profile_player_offline"),
+            InviteMessages.INVITE_TIMEOUT: self.i18n.getValue("profile_invite_timeout"),
+            InviteMessages.CANNOT_INVITE_SELF: self.i18n.getValue("profile_invite_self"),
+            InviteMessages.PARTY_FULL: self.i18n.getValue("profile_party_full"),
+            InviteMessages.ENTER_PSEUDO: self.i18n.getValue("profile_enter_pseudo"),
+        }
+
     def _is_pending(self) -> bool:
-        return getattr(self.view_model.party_service, "invite_status", "IDLE") == "PENDING"
+        status = getattr(self.view_model.party_service, "invite_status", PartyStatus.IDLE)
+        return status is PartyStatus.PENDING or status == "PENDING"
 
     def _is_leaving(self) -> bool:
         return getattr(self.view_model.party_service, "leave_status", "IDLE") == "PENDING"
 
-    @staticmethod
-    def _leave_error_message(error: str) -> str:
+    def _leave_error_message(self, error: str) -> str:
         """Explain when the connected server does not yet support leaving a party."""
         if "LEAVE_PARTY" in error and ("inconnu" in error.lower() or "unknown" in error.lower()):
-            return "MULTIPLAYER SERVER NEEDS UPDATE"
-        return {
-            "CONNECTION_LOST": "CONNECTION LOST",
-            "NOT_IN_PARTY": "NOT IN A GROUP",
-            "CANNOT_LEAVE_DURING_SETUP": "CANNOT LEAVE DURING SETUP",
-        }.get(error, "COULD NOT LEAVE GROUP")
+            key = "profile_leave_server_update"
+        else:
+            key = {
+                "CONNECTION_LOST": "profile_leave_connection_lost",
+                "NOT_IN_PARTY": "profile_leave_not_in_party",
+                "CANNOT_LEAVE_DURING_SETUP": "profile_leave_during_setup",
+                "LEAVE_PARTY_NOT_CONFIRMED": "profile_leave_not_confirmed",
+            }.get(error, "profile_leave_failed")
+        return self.i18n.getValue(key)
 
     def handle_event(self, event: Event) -> list[Rect]:
         """Change the state from an event."""
@@ -130,6 +147,7 @@ class ProfilePopup:
             return
         self._elapsed_ms = 0
         self._last_dots = 0
+        self._leave_message = None
         self.view_model.invite()
         # La popup reste ouverte tant que invite_status == "PENDING"
         self.closed = False
@@ -139,11 +157,16 @@ class ProfilePopup:
         if self._is_leaving():
             return
         if not self.view_model.party_service.leave_party():
-            error = getattr(self.view_model.party_service, "last_error", "")
-            self.view_model.message = self._leave_error_message(error)
+            error = getattr(self.view_model.party_service, "last_error_message", "")
+            if not error:
+                error = getattr(self.view_model.party_service, "last_error", "")
+            self._leave_message = self._leave_error_message(str(getattr(error, "name", error)))
+            self.view_model.party_service.leave_status = "IDLE"
+            self.view_model.message = InviteMessages.NONE
             return
         self._elapsed_ms = 0
-        self.view_model.message = ""
+        self._leave_message = None
+        self.view_model.message = InviteMessages.NONE
         self.closed = False
 
     def _close(self) -> None:
@@ -151,7 +174,7 @@ class ProfilePopup:
         if self._is_leaving():
             return
         if self._is_pending():
-            self.view_model.party_service.invite_status = "IDLE"
+            self.view_model.party_service.invite_status = PartyStatus.IDLE
         self.closed = True
 
     def draw(self, surface: Surface) -> None:
@@ -162,13 +185,14 @@ class ProfilePopup:
         self.leave_button.enabled = not pending
 
         PixelFrame(self.rect, theme, theme.FER_NOIR, theme.CUIVRE_CLAIR).draw(surface)
-        title = "YOUR GROUP" if self._is_in_party else "INVITE A PLAYER"
-        surface.blit(self._render(title, theme.GRID * 3, theme.CUIVRE_TEXTE), self._title_pos)
+        title_key = "profile_group_title" if self._is_in_party else "profile_title"
+        title = self._render(self.i18n.getValue(title_key), theme.GRID * 3, theme.CUIVRE_TEXTE)
+        surface.blit(title, self._title_pos)
 
         if self._is_in_party:
             self._draw_wrapped_text(
                 surface,
-                f"WITH {self.view_model.session.partner}",
+                self.i18n.getValue("profile_with_partner").format(partner=self.view_model.session.partner),
                 self.search_rect,
                 theme.GRID * 2,
                 theme.OS_CLAIR,
@@ -187,13 +211,16 @@ class ProfilePopup:
         # Statut d'attente animé ou message d'erreur
         if pending:
             if self._is_leaving():
-                message = "LEAVING GROUP"
+                message = self.i18n.getValue("profile_leaving_group")
             else:
-                message = "WAITING FOR RESPONSE" + "." * self._last_dots
+                message = self.i18n.getValue("profile_waiting_response") + "." * self._last_dots
             wait_surface = self._render(message, theme.GRID * 2, theme.CUIVRE_TEXTE)
             surface.blit(wait_surface, wait_surface.get_rect(midtop=self._message_pos))
-        elif self.view_model.message:
-            msg_surface = self._render(self.view_model.message, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
+        elif self._leave_message is not None:
+            msg_surface = self._render(self._leave_message, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
+            surface.blit(msg_surface, msg_surface.get_rect(midtop=self._message_pos))
+        elif self.view_model.message is not InviteMessages.NONE:
+            msg_surface = self._render(self.invite_message_str[self.view_model.message] , theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
             surface.blit(msg_surface, msg_surface.get_rect(midtop=self._message_pos))
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
@@ -220,40 +247,43 @@ class ProfilePopup:
 
     def update(self, dt_ms: int = 16) -> list[Rect]:
         """Vérifie en arrière-plan si l'invitation a été acceptée ou refusée."""
+        # TODO : mettre ça en observable !
         service = self.view_model.party_service
         leave_status = getattr(service, "leave_status", "IDLE")
         if leave_status == "DONE":
             service.leave_status = "IDLE"
             self.view_model.session.partner = None
+            self._leave_message = None
             self.closed = True
             return [self.rect]
         if leave_status == "ERROR":
             service.leave_status = "IDLE"
-            self.view_model.message = self._leave_error_message(getattr(service, "last_error", ""))
+            error = getattr(service, "last_error_message", "") or getattr(service, "last_error", "")
+            self._leave_message = self._leave_error_message(str(getattr(error, "name", error)))
+            self.view_model.message = InviteMessages.NONE
             return [self.rect]
         if leave_status == "PENDING":
             self._elapsed_ms += dt_ms
             if self._elapsed_ms >= self.LEAVE_TIMEOUT_MS:
                 service.leave_status = "ERROR"
-                service.last_error = "CONNECTION_LOST"
+                service.last_error_message = "CONNECTION_LOST"
                 return [self.rect]
             return []
 
-        status = getattr(service, "invite_status", "IDLE")
-
-        if status == "ACCEPTED":
-            service.invite_status = "IDLE"
+        status = getattr(service, "invite_status", PartyStatus.IDLE)
+        if status is PartyStatus.ACCEPTED or status == "ACCEPTED":
+            service.invite_status = PartyStatus.IDLE
             self.view_model.session.partner = self.view_model.query.strip()
+            self._leave_message = None
             self.closed = True
             return [self.rect]
 
-        if status == "ERROR":
-            service.invite_status = "IDLE"
-            error_code = getattr(service, "last_error", "PLAYER_OFFLINE")
-            self.view_model.message = INVITE_MESSAGES.get(error_code, "PLAYER IS OFFLINE")
+        if status is PartyStatus.ERROR or status == "ERROR":
+            service.invite_status = PartyStatus.IDLE
+            self.view_model.message = self.view_model.get_error()
             return [self.rect]
 
-        if status == "PENDING":
+        if status is PartyStatus.PENDING or status == "PENDING":
             self._elapsed_ms += dt_ms
             dots = (self._elapsed_ms // 300) % 4
             if dots != self._last_dots:

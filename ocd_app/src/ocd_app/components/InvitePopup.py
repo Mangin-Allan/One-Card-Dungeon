@@ -2,6 +2,7 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.TextLayout import wrap_text
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.IPartyService import IPartyService
 from pygame.event import Event
@@ -17,6 +18,7 @@ class InvitePopup:
 
     def __init__(self, center: tuple[int, int], theme: Theme, invite_data: dict[str, str]) -> None:
         self.theme = theme
+        self.i18n = InternationalisationService.getInstance()
         self.invite_id: str = invite_data["invite_id"]
         self.sender: str = invite_data["from"]
         self.closed = False
@@ -33,14 +35,14 @@ class InvitePopup:
         self.accept_button = Button(
             Rect(inner.left, btn_y, btn_width, theme.BUTTON_HEIGHT),
             theme,
-            "ACCEPT",
+            self.i18n.getValue("invite_accept"),
             self._accept,
             primary=True,
         )
         self.decline_button = Button(
             Rect(inner.right - btn_width, btn_y, btn_width, theme.BUTTON_HEIGHT),
             theme,
-            "DECLINE",
+            self.i18n.getValue("invite_decline"),
             self._decline,
         )
 
@@ -70,12 +72,13 @@ class InvitePopup:
     def draw(self, surface: Surface) -> None:
         theme = self.theme
         PixelFrame(self.rect, theme, theme.FER_NOIR, theme.CUIVRE_CLAIR).draw(surface)
-        title = self._render("PARTY INVITE", theme.GRID * 3, theme.CUIVRE_TEXTE)
+        title = self._render(self.i18n.getValue("invite_party_invite"), theme.GRID * 3, theme.CUIVRE_TEXTE)
         surface.blit(title, title.get_rect(midtop=(self.rect.centerx, self.rect.top + 2 * theme.GRID)))
 
         font = theme.get_font(theme.GRID * 2)
+        invitation_message = f"{self.sender.upper()} {self.i18n.getValue('invite_invite_you')}"
         lines = wrap_text(
-            f"{self.sender.upper()} INVITES YOU",
+            invitation_message,
             font,
             self.rect.width - 8 * theme.GRID,
         )

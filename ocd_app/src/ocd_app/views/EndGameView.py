@@ -5,10 +5,10 @@ from collections.abc import Callable
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.IGameManagerService import IGameManagerService
-from ocd_app.view_models.ButtonModel import ButtonModel
-from ocd_app.view_models.EndGameViewModel import EndGameViewModel
+from ocd_app.view_models.EndGameViewModel import EndGameViewModel, EndGameWaitingStatus
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import NETWORK_STATE_UPDATED
 from pygame.rect import Rect
@@ -65,6 +65,7 @@ class EndGameView(AbcView):
         """
         screen_size: tuple[int, int] = screen.get_size()
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         self.view_model: EndGameViewModel = EndGameViewModel(won, level, navigation_manager, game_manager)
         self.backdrop: Surface = screen.copy()
         self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self.view_model.menu}
@@ -80,34 +81,48 @@ class EndGameView(AbcView):
         title_color: Color = self.theme.ROUILLE
         if won:
             title_color = self.theme.OS_CLAIR
-        header: Surface = self.theme.get_font(14).render(self.view_model.header, False, self.theme.GRIS_TEXTE)
-        title: Surface = self.theme.get_font(48).render(self.view_model.title, False, title_color)
-        subtitle: Surface = self.theme.get_font(18).render(self.view_model.subtitle, False, self.theme.CUIVRE_TEXTE)
+        outcome = "victory" if won else "defeat"
+        header: Surface = self.theme.get_font(14).render(
+            self.i18n.getValue(f"end_game_header_{outcome}"), False, self.theme.GRIS_TEXTE
+        )
+        title: Surface = self.theme.get_font(48).render(
+            self.i18n.getValue(f"end_game_title_{outcome}"), False, title_color
+        )
+        if won:
+            subtitle_key = "end_game_victory_singular" if level == 0 else "end_game_victory_plural"
+            subtitle = self.i18n.getValue(subtitle_key).format(levels=level + 1)
+        else:
+            subtitle = self.i18n.getValue("end_game_defeat_subtitle").format(level=level + 1)
+        subtitle_surface: Surface = self.theme.get_font(18).render(subtitle, False, self.theme.CUIVRE_TEXTE)
         self.texts: list[tuple[Surface, Rect]] = [
             (header, header.get_rect(topleft=(self.panel.left + 32, self.panel.top + 24))),
             (title, title.get_rect(center=(self.panel.centerx, self.panel.top + 100))),
-            (subtitle, subtitle.get_rect(center=(self.panel.centerx, self.panel.top + 150))),
+            (subtitle_surface, subtitle_surface.get_rect(center=(self.panel.centerx, self.panel.top + 150))),
         ]
         super().__init__(screen, navigation_manager)
 
     def _build_buttons(self) -> None:
         """Create the buttons of the view model: none while the player waits (multiplayer)."""
-        models: list[ButtonModel] = self.view_model.buttons
+        if self.view_model.waiting_status is not None:
+            self.buttons = []
+            return
+        labels = {
+            "replay": self.i18n.getValue("end_game_play_again" if self.view_model.won else "end_game_try_again"),
+            "menu": self.i18n.getValue("end_game_main_menu"),
+        }
         step: int = self.theme.BUTTON_HEIGHT + self.BUTTON_GAP
-        first_top: int = self.panel.bottom - 40 - len(models) * step
+        first_top: int = self.panel.bottom - 40 - len(labels) * step
         self.buttons = []
-        button_index: int
-        model: ButtonModel
-        for button_index, model in enumerate(models):
+        for button_index, (action, label) in enumerate(labels.items()):
             rect: Rect = Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
             rect.centerx = self.panel.centerx
             rect.top = first_top + button_index * step
-            self.buttons.append(Button(rect, self.theme, model.label, self.actions[model.action], primary=model.primary))
+            self.buttons.append(Button(rect, self.theme, label, self.actions[action], primary=action == "replay"))
 
     def _replay(self) -> None:
         """Play again; in multiplayer the buttons give way to the waiting text until the new game comes."""
         self.view_model.replay()
-        if self.view_model.waiting_text is not None:
+        if self.view_model.waiting_status is not None:
             self._build_buttons()
             self.refresh()
 
@@ -157,7 +172,13 @@ class EndGameView(AbcView):
         button: Button
         for button in self.buttons:
             button.draw(self.screen)
-        waiting_text: str | None = self.view_model.waiting_text
-        if waiting_text is not None:
+        waiting_status = self.view_model.waiting_status
+        if waiting_status is not None:
+            waiting_key = (
+                "end_game_restarting"
+                if waiting_status is EndGameWaitingStatus.RESTARTING
+                else "end_game_waiting_for_player_one"
+            )
+            waiting_text = self.i18n.getValue(waiting_key)
             waiting: Surface = self.theme.get_font(18).render(waiting_text, False, self.theme.GRIS_TEXTE)
             self.screen.blit(waiting, waiting.get_rect(center=(self.panel.centerx, self.panel.bottom - 70)))

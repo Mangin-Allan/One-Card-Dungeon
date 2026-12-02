@@ -1,12 +1,15 @@
 """The pause menu, opened from the game: resume, save or quit."""
 
 from collections.abc import Callable
+from typing import ClassVar
 
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
-from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
+from ocd_app.view_models.ButtonModel import ButtonModel
+from ocd_app.view_models.PauseMenuViewModel import PauseMenuMessage, PauseMenuViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -37,6 +40,9 @@ class PauseMenuView(AbcView):
     PANEL_SIZE: tuple[int, int] = (400, 300)
     SIDE_MARGIN: int = 48
     BUTTON_GAP: int = 2 * Theme.GRID
+    MESSAGE_KEYS: ClassVar[dict[PauseMenuMessage, str]] = {
+        PauseMenuMessage.SAVE_FAILED: "pause_save_failed",
+    }
 
     def __init__(
         self,
@@ -55,6 +61,7 @@ class PauseMenuView(AbcView):
         """
         screen_size = screen.get_size()
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         self.view_model = view_model
         self.backdrop: Surface = screen.copy()
         self.veil = Surface(screen_size, pygame.SRCALPHA)
@@ -62,22 +69,27 @@ class PauseMenuView(AbcView):
         self.panel = Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
 
+
+        button_models = [
+            ButtonModel("resume", self.i18n.getValue("pause_resume"), True),
+            ButtonModel("save_and_exit", self.i18n.getValue("pause_save_and_exit"), False),
+            ButtonModel("exit", self.i18n.getValue("pause_exit"), False),
+        ]
         actions: dict[str, Callable[[], None]] = {
             "resume": view_model.resume,
             "save_and_exit": view_model.save_and_exit,
             "exit": view_model.exit,
         }
-        models = view_model.buttons
         step = self.theme.BUTTON_HEIGHT + self.BUTTON_GAP
-        first_top = self.panel.bottom - 32 - len(models) * step + self.BUTTON_GAP
+        first_top = self.panel.bottom - 32 - len(button_models) * step + self.BUTTON_GAP
         self.buttons: list[Button] = []
-        for index, model in enumerate(models):
+        for index, model in enumerate(button_models):
             rect = Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
             rect.centerx = self.panel.centerx
             rect.top = first_top + index * step
             self.buttons.append(Button(rect, self.theme, model.label, actions[model.action], primary=model.primary))
 
-        self.title = self.theme.get_font(32).render("Pause", False, self.theme.OS_CLAIR)
+        self.title = self.theme.get_font(32).render(self.i18n.getValue("pause_title"), False, self.theme.OS_CLAIR)
         self.title_rect = self.title.get_rect(center=(self.panel.centerx, self.panel.top + 40))
         super().__init__(screen, navigation_manager)
 
@@ -114,9 +126,10 @@ class PauseMenuView(AbcView):
         pygame.draw.rect(self.screen, self.theme.GRIS_BORD, self.panel, 2)
         pygame.draw.rect(self.screen, self.theme.CUIVRE, (self.panel.left + 32, self.panel.top, self.panel.width - 64, 2))
         self.screen.blit(self.title, self.title_rect)
-        if self.view_model.message:
+        if self.view_model.message is not PauseMenuMessage.NONE:
+            message_text = self.i18n.getValue(self.MESSAGE_KEYS[self.view_model.message])
             message = self.theme.get_font(self.theme.GRID * 2).render(
-                self.view_model.message, False, self.theme.ROUGE_HORREUR_CLAIR
+                message_text, False, self.theme.ROUGE_HORREUR_CLAIR
             )
             self.screen.blit(message, message.get_rect(center=(self.panel.centerx, self.title_rect.bottom + 18)))
         for button in self.buttons:

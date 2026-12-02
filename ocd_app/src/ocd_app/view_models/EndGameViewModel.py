@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import TYPE_CHECKING
 
-from ocd_app.view_models.ButtonModel import ButtonModel
 from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateWin import StateWin
 
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager
     from ocd_app.shared.IGameManagerService import IGameManagerService
+
+
+class EndGameWaitingStatus(Enum):
+    """Semantic state shown while this player waits for the other player."""
+
+    RESTARTING = "restarting"
+    WAITING_FOR_PLAYER_ONE = "waiting_for_player_one"
 
 
 class EndGameViewModel:
@@ -26,20 +33,12 @@ class EndGameViewModel:
             the menu (leaving the game sends player 2 to the menu too); player 2 waits.
 
     Methods:
-        header(self) -> str:
-            The small header of the popup.
-        title(self) -> str:
-            The big title of the popup.
-        subtitle(self) -> str:
-            The line that sums up the game.
-        buttons(self) -> list[ButtonModel]:
-            The buttons of the popup, the first one is the primary action.
         replay(self) -> None:
             Play again.
         menu(self) -> None:
             Go back to the main menu.
-        waiting_text(self) -> str | None:
-            In multiplayer, what the player waits for (player 2, or player 1 once restarting).
+        waiting_status(self) -> EndGameWaitingStatus | None:
+            Whether the player waits for player 1 or for the restarted game.
         on_network_update(self) -> None:
             Follow the choice of player 1 sent by the server: the menu, or the game again.
     """
@@ -76,15 +75,11 @@ class EndGameViewModel:
         return not self._is_multiplayer or (self.game_manager is not None and self.game_manager.player_index == 0)
 
     @property
-    def waiting_text(self) -> str | None:
-        """
-        Returns:
-            str | None: In multiplayer, what the player waits for; None when it can choose.
-        """
+    def waiting_status(self) -> EndGameWaitingStatus | None:
         if self._restarting:
-            return "Restarting..."
+            return EndGameWaitingStatus.RESTARTING
         if not self._chooses:
-            return "Waiting for player 1..."
+            return EndGameWaitingStatus.WAITING_FOR_PLAYER_ONE
         return None
 
     def on_network_update(self) -> None:
@@ -138,54 +133,3 @@ class EndGameViewModel:
         from ocd_app.views.HomeView import HomeView
 
         self.navigation_manager.goto(HomeView)
-
-    @property
-    def header(self) -> str:
-        """
-        Returns:
-            str: The small header of the popup.
-        """
-        if self.won:
-            return "END OF GAME / VICTORY"
-        return "END OF GAME / DEFEAT"
-
-    @property
-    def title(self) -> str:
-        """
-        Returns:
-            str: "Victory" or "Defeat".
-        """
-        if self.won:
-            return "Victory"
-        return "Defeat"
-
-    @property
-    def subtitle(self) -> str:
-        """
-        Returns:
-            str: The number of levels cleared (victory) or the level where the player died (defeat).
-        """
-        level_number: int = self.level + 1
-        if self.won:
-            if level_number > 1:
-                return f"Dungeon cleared · {level_number} levels completed"
-            return "Dungeon cleared · 1 level completed"
-        return f"Died on level {level_number}"
-
-    @property
-    def buttons(self) -> list[ButtonModel]:
-        """
-        One single primary action per view, short labels.
-
-        Returns:
-            list[ButtonModel]: The replay button first, then the menu button; none for the
-                player who waits (player 2 in multiplayer, or once restarting).
-        """
-        if self.waiting_text is not None:
-            return []
-        replay_label: str = "Try again"
-        if self.won:
-            replay_label = "Play again"
-        replay: ButtonModel = ButtonModel("replay", replay_label, True)
-        menu: ButtonModel = ButtonModel("menu", "Main menu", False)
-        return [replay, menu]

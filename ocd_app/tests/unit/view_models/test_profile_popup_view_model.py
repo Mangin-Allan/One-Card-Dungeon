@@ -3,11 +3,12 @@ from typing import Any
 
 import pytest
 from ocd_app.services.FakePartyService import FakePartyService
+from ocd_app.services.PartyError import PartyError
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.ProfilePopupViewModel import (
-    INVITE_MESSAGES,
+    InviteMessages,
     ProfilePopupViewModel,
 )
 
@@ -18,20 +19,24 @@ def make(players: list[str] | None = None, player: str | None = "testplayer") ->
     return ProfilePopupViewModel(service, session), session
 
 
+def failed_invite(sender: str, receiver: str) -> bool:
+    return False
+
+
 def test_default_state() -> None:
     view_model, _ = make()
 
     assert view_model.query == ""
-    assert view_model.message == ""
+    assert view_model.message is InviteMessages.NONE
 
 
 def test_typing_text_updates_query_and_clears_message() -> None:
     view_model, _ = make()
-    view_model.message = "PLAYER IS OFFLINE"
+    view_model.message = InviteMessages.PLAYER_OFFLINE
 
     assert view_model.type_text("ali") is True
     assert view_model.query == "ali"
-    assert view_model.message == ""
+    assert view_model.message is InviteMessages.NONE
 
 
 def test_typing_ignores_non_printable_characters() -> None:
@@ -59,11 +64,11 @@ def test_erase_removes_last_character_and_clears_message() -> None:
     assert view_model.erase() is False
 
     view_model.type_text("bob")
-    view_model.message = "SOME ERROR"
+    view_model.message = InviteMessages.UNKNOW_ERROR
 
     assert view_model.erase() is True
     assert view_model.query == "bo"
-    assert view_model.message == ""
+    assert view_model.message is InviteMessages.NONE
 
 
 def test_invite_empty_or_whitespace_query_sets_error_message() -> None:
@@ -71,7 +76,7 @@ def test_invite_empty_or_whitespace_query_sets_error_message() -> None:
     view_model.type_text("   ")
 
     assert view_model.invite() is False
-    assert view_model.message == "ENTER A PSEUDO"
+    assert view_model.message is InviteMessages.ENTER_PSEUDO
     assert session.partner is None
 
 
@@ -80,28 +85,33 @@ def test_inviting_an_online_player_creates_the_party() -> None:
     view_model.type_text("  bob  ")
 
     assert view_model.invite() is True
-    assert view_model.message == ""
+    assert view_model.message is InviteMessages.NONE
     assert session.partner == "bob"
 
 
 def test_inviting_an_offline_player_sets_error_message() -> None:
     fake_service: Any = SimpleNamespace(
-        invite=lambda sender, receiver: False,
-        last_error="PLAYER_OFFLINE",
+        invite=failed_invite,
+        last_error=PartyError.PLAYER_OFFLINE,
     )
     session = Session(player="testplayer")
     view_model = ProfilePopupViewModel(fake_service, session)
     view_model.type_text("unknown_player")
 
     assert view_model.invite() is False
-    assert view_model.message == "PLAYER IS OFFLINE"
+    assert view_model.message is InviteMessages.PLAYER_OFFLINE
     assert session.partner is None
 
 
-@pytest.mark.parametrize(("error_code", "expected_message"), list(INVITE_MESSAGES.items()))
-def test_invite_maps_service_error_codes_to_messages(error_code: str, expected_message: str) -> None:
+@pytest.mark.parametrize(
+    ("error_code", "expected_message"),
+    list(ProfilePopupViewModel.PARTY_ERROR_MESSAGE.items()),
+)
+def test_invite_maps_service_error_codes_to_messages(
+    error_code: PartyError, expected_message: InviteMessages
+) -> None:
     fake_service: Any = SimpleNamespace(
-        invite=lambda sender, receiver: False,
+        invite=failed_invite,
         last_error=error_code,
     )
     session = Session(player="alice")

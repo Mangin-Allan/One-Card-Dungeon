@@ -9,6 +9,7 @@ from ocd_app.components.SettingsButton import SettingsButton
 from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.surfaces.EntitySurface import EntitySurface
@@ -16,7 +17,7 @@ from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
-from ocd_app.view_models.GameViewModel import GameViewModel
+from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
 from ocd_app.views.AbcView import AbcView
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
@@ -65,6 +66,7 @@ class GameView(AbcView):
         game_manager: IGameManagerService,
     ) -> None:
         self.screen = screen
+        self.i18n = InternationalisationService.getInstance()
         # Last mouse position on the canvas: pygame.mouse gives window pixels, wrong once stretched.
         self._mouse_pos: tuple[int, int] = (-1, -1)
         self.view_model = GameViewModel(game_manager, navigation_manager=navigation_manager)
@@ -87,6 +89,7 @@ class GameView(AbcView):
             )
             for value in range(1, 7)
         }
+        self._undo_asset = pygame.transform.scale(self._get_asset("undo"), (24, 24))
         self._dice_animation: DiceRollAnimation | None = None
         self._dice_assignment: DiceAssignmentViewModel | None = None
         self._dragged_die: int | None = None
@@ -108,7 +111,7 @@ class GameView(AbcView):
         already_synced = bool(getattr(game_manager, "synced", False))
 
         self._loading: LoadingOverlay | None = (
-            LoadingOverlay(self.theme, "SYNCING GAME")
+            LoadingOverlay(self.theme, self.i18n.getValue("game_syncing"))
             if (is_mp and not already_synced)
             else None
         )
@@ -135,16 +138,23 @@ class GameView(AbcView):
             height,
         )
         rollback_width, rollback_height = self.ROLLBACK_BUTTON_SIZE
-        rollback_rect = pygame.Rect(
+        rollback_rect = Rect(
             shared_rect.left - self.theme.GRID - rollback_width,
             shared_rect.top,
             rollback_width,
             rollback_height,
         )
         self.rollback_button = Button(
-            rollback_rect, self.theme, "UNDO", self._on_rollback_last_action
+            rollback_rect, self.theme, "", self._on_rollback_last_action
         )
-        self._waiting_button = Button(shared_rect, self.theme, "WAITING...", lambda: None, primary=False)
+        self._waiting_button = Button(
+            shared_rect,
+            self.theme,
+            self.i18n.getValue("game_waiting"),
+            lambda: None,
+            primary=False,
+        )
+        self._waiting_button_base_label = self._waiting_button.label
         self._waiting_button.enabled = False
         self.settings_button = self._create_settings_button()
         self.player_panel = PlayerPanelFactory.create(
@@ -184,8 +194,9 @@ class GameView(AbcView):
             self._waiting_elapsed_ms += dt_ms
             new_dots = (self._waiting_elapsed_ms // 300) % 4
             if prev_dots != new_dots:
-                base_label = self._waiting_button.label.rstrip(".")
-                self._waiting_button.label = f"{base_label}{'.' * new_dots}"
+                self._waiting_button.label = (
+                    f"{self._waiting_button_base_label}{'.' * new_dots}"
+                )
                 self.refresh_rects([self._waiting_button.rect])
 
         if self._dice_animation is None:
@@ -218,7 +229,7 @@ class GameView(AbcView):
             self.view_model.player_stats,
             self._dice_assignment,
             self._dragged_die,
-            self.view_model.player_name,
+            self.view_model.player_name or self.i18n.getValue("game_player_default"),
         )
         self._draw_player_dice()
         for button in set(self.action_buttons.values()):
@@ -226,6 +237,10 @@ class GameView(AbcView):
                 button.draw(self.screen)
         if self.rollback_button.enabled:
             self.rollback_button.draw(self.screen)
+            self.screen.blit(
+                self._undo_asset,
+                self._undo_asset.get_rect(center=self.rollback_button.rect.center),
+            )
         if self.view_model.is_state_active(StateAssignDice):
             self.player_panel.draw_buttons(self.screen)
         if self._waiting_button.enabled:
@@ -337,7 +352,9 @@ class GameView(AbcView):
         dice_y = panel_rect.top + 76
         dice_x = panel_rect.left + 12
 
-        dice_label = title_font.render("DICE:", True, self.theme.GRIS_TEXTE)
+        dice_label = title_font.render(
+            self.i18n.getValue("game_partner_dice"), True, self.theme.GRIS_TEXTE
+        )
         self.screen.blit(dice_label, (dice_x, dice_y + 6))
         dice_x += dice_label.get_width() + 12
 
@@ -438,13 +455,25 @@ class GameView(AbcView):
             height,
         )
         roll_dice_btn = Button(
-            shared_rect, self.theme, "Roll Dice", self._on_roll_dice, primary=True
+            shared_rect,
+            self.theme,
+            self.i18n.getValue("game_roll_dice"),
+            self._on_roll_dice,
+            primary=True,
         )
         assign_dice_btn = Button(
-            shared_rect, self.theme, "Assign Dice", self._on_assign_dice, primary=False
+            shared_rect,
+            self.theme,
+            self.i18n.getValue("game_assign_dice"),
+            self._on_assign_dice,
+            primary=False,
         )
         end_turn_btn = Button(
-            shared_rect, self.theme, "Player End Turn", self._on_end_turn, primary=False
+            shared_rect,
+            self.theme,
+            self.i18n.getValue("game_player_end_turn"),
+            self._on_end_turn,
+            primary=False,
         )
         return {
             StateRollDice: roll_dice_btn,
@@ -465,12 +494,11 @@ class GameView(AbcView):
         self.settings_button.enabled = self.view_model.can_save
         self.settings_button.update_hover(self._mouse_pos)
         self._waiting_button.enabled = False
-        partner_name = self.view_model.partner_name.upper()
 
-        waiting_enabled, waiting_label = self.view_model.waiting_button_state
+        waiting_enabled, waiting_status = self.view_model.waiting_button_state
         self._waiting_button.enabled = waiting_enabled
-        if waiting_enabled:
-            self._waiting_button.label = waiting_label
+        if waiting_status is not None:
+            self._set_waiting_button_label(self._waiting_button_label(waiting_status))
 
         is_assign = self.view_model.is_assign_dice_phase
         if is_assign and self._dice_assignment is None:
@@ -497,14 +525,27 @@ class GameView(AbcView):
             button.enabled = self.view_model.can_use_skill and self._dice_animation is None
             button.update_hover(self._mouse_pos)
 
-        if (
-            self.view_model.is_state_active(StatePlayer)
-            and not self.view_model.is_my_action_turn()
-            and not self.view_model.is_spectating
-            and not self.view_model.game_manager.is_reconnecting
-        ):
-            self._waiting_button.label = f"{partner_name} TURN"
-            self._waiting_button.enabled = True
+    def _set_waiting_button_label(self, label: str) -> None:
+        """Store the source label separately so the waiting animation stays bounded."""
+        self._waiting_button_base_label = label
+        self._waiting_button.label = label
+
+    def _waiting_button_label(self, status: WaitingButtonStatus) -> str:
+        """Return the localized label for a multiplayer waiting status."""
+        partner_name = self.view_model.partner_name.upper()
+        if status is WaitingButtonStatus.RECONNECTING:
+            return self.i18n.getValue("game_reconnecting")
+        if status is WaitingButtonStatus.SPECTATING:
+            return self.i18n.getValue("game_spectating")
+        if status is WaitingButtonStatus.WAITING_FOR_PARTNER:
+            return self.i18n.getValue("game_waiting_for_partner").format(
+                partner=partner_name
+            )
+        if status is WaitingButtonStatus.PARTNER_TURN:
+            return self.i18n.getValue("game_partner_turn").format(
+                partner=partner_name
+            )
+        raise ValueError(f"Unknown waiting button status: {status}")
 
     def _new_dice_assignment(self) -> DiceAssignmentViewModel:
         """Start the assignment of the dice just rolled."""
@@ -597,7 +638,7 @@ class GameView(AbcView):
         if self.view_model.game_manager.is_multiplayer:
             self.view_model.end_turn()
             self._waiting_elapsed_ms = 0
-            self._waiting_button.label = "MONSTER TURN"
+            self._set_waiting_button_label(self.i18n.getValue("game_monster_turn"))
             self._waiting_button.enabled = True
             self.action_buttons[StatePlayer].enabled = False
             self.rollback_button.enabled = self.view_model.can_rollback_last_action()
@@ -719,7 +760,7 @@ class GameView(AbcView):
         pygame.draw.rect(self.screen, self.theme.FER_NOIR, tray_panel)
 
         title = self.theme.get_font(self.theme.GRID * 2).render(
-            "DICE", False, self.theme.GRIS_TEXTE
+            self.i18n.getValue("game_dice"), False, self.theme.GRIS_TEXTE
         )
         self.screen.blit(title, title.get_rect(midtop=(tray_panel.centerx, tray_panel.top + 6)))
 

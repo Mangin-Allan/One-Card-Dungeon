@@ -39,7 +39,7 @@ def build_sample_map() -> Map:
 
 
 @pytest.fixture(autouse=True)
-def setup_pygame_and_assets():
+def setup_pygame_and_assets(i18n_service: object):
     pygame.init()
     AssetManager.instance(str(ASSETS_DIRECTORY))
     yield

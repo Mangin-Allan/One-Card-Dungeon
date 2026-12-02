@@ -1,5 +1,7 @@
 """The main menu of the game."""
 
+from typing import ClassVar
+
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.InvitePopup import InvitePopup
@@ -9,10 +11,11 @@ from ocd_app.components.ProfilePopup import ProfilePopup
 from ocd_app.components.TextLayout import wrap_text
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
-from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
+from ocd_app.view_models.HomeViewModel import HomeAction, HomeMessage, HomeViewModel
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame.event import Event
@@ -47,7 +50,11 @@ class HomeView(AbcView):
     PROFILE_GAP: int = 80  # between the centers of the two profile icons
     LEADER_RING_GAP: int = 4
     LEADER_RING_WIDTH: int = 3
-    LOGOUT_BUTTON_RECT: Rect = Rect(16, 16, 112, 40)
+    LOGOUT_BUTTON_RECT: Rect = Rect(16, 16, 50, 50)
+    MESSAGE_KEYS: ClassVar[dict[HomeMessage, str]] = {
+        HomeMessage.PARTY_LEADER_START_ONLY: "home_party_leader_start_only",
+        HomeMessage.PARTY_LEADER_LOAD_ONLY: "home_party_leader_load_only",
+    }
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         self.view_model = HomeViewModel(navigation_manager)
@@ -62,10 +69,11 @@ class HomeView(AbcView):
         self._name_font: Font
         self._buttons: list[Button] = []
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         self._logout_button = Button(
             self.LOGOUT_BUTTON_RECT.copy(),
             self.theme,
-            "LOG OUT",
+            "",
             self._logout,
         )
         self._logout_button.enabled = bool(self.view_model.session.player)
@@ -79,7 +87,19 @@ class HomeView(AbcView):
             raise FileNotFoundError("L'asset 'attack' est introuvable dans l'AssetManager.")
         self._sword_asset = pygame.transform.scale(raw_sword.convert_alpha(), (32, 32))
         self._mirrored_sword_asset = pygame.transform.flip(self._sword_asset, True, False)
+        raw_logout = AssetManager.instance().get("logout")
+        if raw_logout is None:
+            raise FileNotFoundError("L'asset 'logout' est introuvable dans l'AssetManager.")
+        self._logout_asset = pygame.transform.scale(raw_logout.convert_alpha(), (24, 24))
         self._loading: LoadingOverlay | None = None
+
+        self.menu_items = [
+            self.i18n.getValue("home_new_game_button"),
+            self.i18n.getValue("home_load_game_button"),
+            self.i18n.getValue("home_leaderboard_button"),
+            self.i18n.getValue("home_setting_button"),
+            self.i18n.getValue("home_quit_button"),
+        ]
         super().__init__(screen, navigation_manager)
 
     def _create_fonts(self) -> None:
@@ -157,7 +177,10 @@ class HomeView(AbcView):
 
         self._draw_profiles(width, margin)
 
-        title_lines = ("ONE CARD", "DUNGEON")
+        title_lines = (
+            self.i18n.getValue("home_title_one_card"),
+            self.i18n.getValue("home_title_dungeon"),
+        )
         title_y = margin + 92
         for line_index, title_line in enumerate(title_lines):
             title_surface = self._title_font.render(title_line, False, self.theme.OS_CLAIR)
@@ -172,13 +195,12 @@ class HomeView(AbcView):
         available_height = footer_y - first_y - self.theme.GRID * 2
         button_height = min(
             self.theme.BUTTON_HEIGHT,
-            max(self.theme.GRID * 4, (available_height - gap * 4) // len(self.view_model.menu_items)),
+            max(self.theme.GRID * 4, (available_height - gap * 4) // len(self.menu_items)),
         )
         button_x = (width - button_width) // 2
         self._buttons = []
 
-        for index, item in enumerate(self.view_model.menu_items):
-            label = item.value
+        for index, label in enumerate(self.menu_items):
             rect = Rect(button_x, first_y + index * (button_height + gap), button_width, button_height)
             button = Button(
                 rect,
@@ -188,7 +210,7 @@ class HomeView(AbcView):
             )
             self._buttons.append(button)
             hovered = index == self.view_model.hovered_button
-            is_quit = item is HomeMenuItem.QUIT
+            is_quit = index == 4 # pas très propre mais relativement passable
             fill = (
                 self.theme.ROUGE_HORREUR if is_quit and hovered else
                 self.theme.CUIVRE if hovered else self.theme.BOIS_SOMBRE
@@ -200,18 +222,23 @@ class HomeView(AbcView):
             PixelFrame(rect, self.theme, fill, border, decorative_corners=False).draw(self.screen)
             label_surface = self._body_font.render(label, False, self.theme.OS_CLAIR)
             self.screen.blit(label_surface, label_surface.get_rect(center=rect.center))
-            if hovered and item in {HomeMenuItem.NEW_GAME, HomeMenuItem.LOAD_GAME}:
+            if hovered and (index == 0 or index == 1): # pas très propre mais relativement passable
                 self._draw_hover_swords(rect)
             if is_quit and hovered:
                 self._draw_blood_splatter(rect)
 
-        self._draw_text("© ONE CARD DUNGEON", self._body_font, self.theme.GRIS_TEXTE, (margin + 30, footer_y))
-        if self.view_model.message:
-            message = self._small_font.render(self.view_model.message, False, self.theme.CUIVRE_TEXTE)
+        self._draw_text(self.i18n.getValue("home_copyright"), self._body_font, self.theme.GRIS_TEXTE, (margin + 30, footer_y))
+        if self.view_model.message is not HomeMessage.NONE:
+            message_text = self.i18n.getValue(self.MESSAGE_KEYS[self.view_model.message])
+            message = self._small_font.render(message_text, False, self.theme.CUIVRE_TEXTE)
             self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
 
         if self._logout_button.enabled:
             self._logout_button.draw(self.screen)
+            self.screen.blit(
+                self._logout_asset,
+                self._logout_asset.get_rect(center=self._logout_button.rect.center),
+            )
         if self._popup is not None:
             self._popup.draw(self.screen)
         if self._invite_popup is not None:
@@ -473,7 +500,7 @@ class HomeView(AbcView):
         if popup.closed:
             self._invite_popup = None
             if getattr(popup, "accepted", False):
-                self._loading = LoadingOverlay(self.theme, "JOINING PARTY")
+                self._loading = LoadingOverlay(self.theme, self.i18n.getValue("home_joining"))
                 self.refresh()
                 return
             dirty = [popup.rect, self._profile_area()]

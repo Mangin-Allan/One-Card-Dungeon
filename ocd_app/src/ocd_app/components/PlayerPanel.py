@@ -101,7 +101,7 @@ class PlayerPanel:
         total_stats: tuple[int, ...],
         assignment: DiceAssignmentViewModel | None,
         dragged_die: int | None,
-        title: str = "PLAYER",
+        title: str,
     ) -> None:
         """
         Draw the title and the 4 cards: the slots of the dice while they are assigned, the totals otherwise.

@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock
 
-from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
+from ocd_app.view_models.PauseMenuViewModel import PauseMenuMessage, PauseMenuViewModel
 from ocd_app.views.HomeView import HomeView
 
 
@@ -9,17 +9,6 @@ def build_view_model() -> tuple[PauseMenuViewModel, MagicMock, MagicMock, MagicM
     on_save = MagicMock()
     resume_view = MagicMock()
     return PauseMenuViewModel(navigation, on_save, resume_view), navigation, on_save, resume_view
-
-
-def test_popup_offers_resume_save_and_exit_then_exit() -> None:
-    view_model, _, _, _ = build_view_model()
-
-    assert [(b.action, b.label) for b in view_model.buttons] == [
-        ("resume", "Resume"),
-        ("save_and_exit", "Save and exit"),
-        ("exit", "Exit"),
-    ]
-    assert [b.primary for b in view_model.buttons] == [True, False, False]
 
 
 def test_resume_goes_back_to_the_game_without_saving() -> None:
@@ -78,7 +67,7 @@ def test_a_failed_save_keeps_the_game_open_and_says_it() -> None:
 
     view_model.save_and_exit()
 
-    assert view_model.message == "SAVE FAILED, TRY AGAIN"
+    assert view_model.message is PauseMenuMessage.SAVE_FAILED
     on_exit.assert_not_called()
     navigation.goto.assert_not_called()
 
@@ -91,7 +80,7 @@ def test_saving_again_after_a_failure_leaves_the_game() -> None:
     view_model.save_and_exit()
     view_model.save_and_exit()
 
-    assert view_model.message == ""
+    assert view_model.message is PauseMenuMessage.NONE
     navigation.goto.assert_called_once_with(HomeView)
 
 

@@ -3,9 +3,15 @@ import os
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
+import pytest
 from ocd_app.components.InvitePopup import InvitePopup
 from ocd_app.components.TextLayout import wrap_text
 from ocd_app.services.Themes import Theme
+
+
+@pytest.fixture(autouse=True)
+def translations(i18n_service: object) -> None:
+    """Provide in-memory labels without loading translation assets."""
 
 
 def test_long_sender_name_wraps_inside_group_request_popup() -> None:

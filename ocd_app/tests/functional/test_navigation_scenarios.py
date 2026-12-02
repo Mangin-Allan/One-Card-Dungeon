@@ -11,6 +11,9 @@ from fakes.FakeSaveService import FakeSaveService
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.Config import Config
 from ocd_app.services.LibGameManagerService import LibGameManagerService
+from ocd_app.services.Preferences import Language, PreferencesStore
+from ocd_app.services.RedrawCheck import UpdateSpy, play
+from ocd_app.services.RedrawCheck import click as click_event
 from ocd_app.views.EndGameView import EndGameView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
@@ -26,9 +29,16 @@ ASSETS = Path(__file__).resolve().parents[2] / "assets"
 
 
 @pytest.fixture
-def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[AppDriver]:
+def app(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    i18n_service: object,
+) -> Iterator[AppDriver]:
     """The app on the home screen, its preferences in a temporary folder (the saves are in memory)."""
     monkeypatch.setattr(Config, "PREFERENCES_FILE", str(tmp_path / "preferences.json"))
+    monkeypatch.setattr(PreferencesStore, "_instance", None)
+    PreferencesStore.instance(Path(Config.PREFERENCES_FILE))
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     pygame.init()
     screen = pygame.display.set_mode(Config.MIN_WINDOW_SIZE)
     AssetManager.instance(str(ASSETS))
@@ -64,6 +74,36 @@ def test_a_volume_changed_in_the_settings_is_kept_in_the_preferences(app: AppDri
     assert isinstance(app.view, HomeView)
     saved = json.loads(Path(Config.PREFERENCES_FILE).read_text(encoding="utf-8"))
     assert saved["music_volume"] == 80
+
+
+def test_changing_language_updates_the_settings_screen_immediately(
+    app: AppDriver, i18n_service: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original_get_value = i18n_service.getValue
+
+    def get_value(key: str) -> str:
+        if key.startswith("settings_"):
+            language = PreferencesStore.instance().preferences.language
+            prefix = "F " if language is Language.FRENCH else "ENGLISH LANGUAGE "
+            return f"{prefix}{key}"
+        return original_get_value(key)
+
+    monkeypatch.setattr(i18n_service, "getValue", get_value)
+    app.click(home_button(app, 3))
+    view = app.view
+    assert isinstance(view, SettingsView)
+    french_title_width = view._title.get_width()
+    french_label_width = view._row_labels[0].get_width()
+    title_center = view._title_rect.center
+
+    with UpdateSpy(view.screen) as spy:
+        play(view, spy, [click_event(view.language_buttons[Language.ENGLISH].rect.center)])
+
+    assert view._title.get_width() > french_title_width
+    assert view._row_labels[0].get_width() > french_label_width
+    assert view._title_rect.center == title_center
+    assert spy.rects
+    assert all(rect.size != view.screen.get_size() for rect in spy.rects)
 
 
 def test_quit_asks_the_app_to_close(app: AppDriver) -> None:
@@ -108,7 +148,11 @@ def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(
     app.click(game.settings_button.rect.center)
     assert isinstance(app.view, PauseMenuView)
 
-    save_and_exit = next(button for button in app.view.buttons if button.label == "Save and exit")
+    save_and_exit = next(
+        button
+        for button in app.view.buttons
+        if button.label == app.view.i18n.getValue("pause_save_and_exit")
+    )
     app.click(save_and_exit.rect.center)
 
     assert len(save_service.saves) == 1

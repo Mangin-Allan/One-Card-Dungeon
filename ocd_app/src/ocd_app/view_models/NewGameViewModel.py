@@ -17,10 +17,10 @@ if TYPE_CHECKING:
 class Difficulty(Enum):
     """The difficulties proposed to the players. The value is the label shown on the button."""
 
-    EASY = "Easy"
-    MEDIUM = "Medium"
-    HARD = "Hard"
-    PERSONALIZED = "Personalized"
+    EASY = "easy"
+    MEDIUM = "medium"
+    HARD = "hard"
+    PERSONALIZED = "personalized"
 
 
 @dataclass(frozen=True)

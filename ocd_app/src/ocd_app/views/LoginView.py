@@ -5,18 +5,27 @@ from ocd_app.components.Button import Button
 from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
-from ocd_app.view_models.LoginViewModel import LoginViewModel
+from ocd_app.view_models.LoginViewModel import LoginMessage, LoginViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame.event import Event
 from pygame.rect import Rect
 from pygame.surface import Surface
 
 _TOGGLE_LABELS: dict[AuthMode, str] = {
-    AuthMode.LOGIN: "NO ACCOUNT? REGISTER",
-    AuthMode.REGISTER: "HAVE AN ACCOUNT? LOGIN",
+    AuthMode.LOGIN: "login_tab",
+    AuthMode.REGISTER: "register_tab",
+}
+_MESSAGE_KEYS: dict[LoginMessage, str] = {
+    LoginMessage.SESSION_EXPIRED: "auth_session_expired",
+    LoginMessage.CREDENTIALS_REQUIRED: "auth_credentials_required",
+    LoginMessage.WRONG_CREDENTIALS: "auth_wrong_credentials",
+    LoginMessage.PSEUDO_TAKEN: "auth_pseudo_taken",
+    LoginMessage.INVALID_PSEUDO: "auth_invalid_pseudo",
+    LoginMessage.SERVER_UNREACHABLE: "auth_server_unreachable",
 }
 
 
@@ -59,6 +68,7 @@ class LoginView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
         """
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         self.view_model = LoginViewModel()
         width = screen.get_width()
         theme = self.theme
@@ -79,7 +89,7 @@ class LoginView(AbcView):
         self._title_area = Rect(0, self.TITLE_Y, width, theme.GRID * 6)
         self._message_area = Rect(0, self.MESSAGE_Y, width, theme.GRID * 3)
         self._labels = {
-            field: self._render(field.value.upper(), theme.GRID * 2, theme.GRIS_TEXTE) for field in LoginField
+            field: self._render(self.i18n.getValue("auth_field_"+field.value), theme.GRID * 2, theme.GRIS_TEXTE) for field in LoginField
         }
 
         # Shown while the API checks the account (the request runs in the background)
@@ -136,7 +146,7 @@ class LoginView(AbcView):
     def _submit(self) -> None:
         """Send the form in the background, with a loading meanwhile (see update)."""
         if self.view_model.submit():
-            label = "LOGGING IN" if self.view_model.mode is AuthMode.LOGIN else "CREATING ACCOUNT"
+            label = self.i18n.getValue("auth_login_submit") if self.view_model.mode is AuthMode.LOGIN else self.i18n.getValue("auth_register_submit")
             self._loading = LoadingOverlay(self.theme, label)
             self.refresh()
             return
@@ -175,8 +185,8 @@ class LoginView(AbcView):
 
     def _sync_buttons(self) -> None:
         """Copy the mode into the labels of the buttons."""
-        self.submit_button.label = self.view_model.mode.value
-        self.toggle_button.label = _TOGGLE_LABELS[self.view_model.mode]
+        self.submit_button.label = self.i18n.getValue(f"auth_{self.view_model.mode.value}")
+        self.toggle_button.label = self.i18n.getValue("auth_"+_TOGGLE_LABELS[self.view_model.mode]) 
 
     # --- drawing -------------------------------------------------------------------
 
@@ -186,15 +196,16 @@ class LoginView(AbcView):
         width = self.screen.get_width()
         self._draw_decor()
 
-        title = self._render(self.view_model.mode.value, theme.GRID * 5, theme.CUIVRE_TEXTE)
+        title = self._render(self.i18n.getValue("auth_"+self.view_model.mode.value) , theme.GRID * 5, theme.CUIVRE_TEXTE)
         self.screen.blit(title, title.get_rect(midtop=(width // 2, self.TITLE_Y)))
 
         texts = {LoginField.PSEUDO: self.view_model.pseudo, LoginField.PASSWORD: self.view_model.password_display}
         for field, rect in self.field_rects.items():
             self._draw_field(rect, self._labels[field], texts[field], field is self.view_model.focused)
 
-        if self.view_model.message:
-            message = self._render(self.view_model.message, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
+        if self.view_model.message is not LoginMessage.NONE:
+            message_text = self.i18n.getValue(_MESSAGE_KEYS[self.view_model.message])
+            message = self._render(message_text, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
             self.screen.blit(message, message.get_rect(center=self._message_area.center))
 
         for button in self.buttons:

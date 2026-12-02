@@ -2,17 +2,31 @@
 
 import threading
 from collections.abc import Callable
+from enum import Enum
 
 from ocd_app.services.AuthResult import AuthResult
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 
-_MESSAGES: dict[AuthResult, str] = {
-    AuthResult.WRONG_CREDENTIALS: "WRONG PSEUDO OR PASSWORD",
-    AuthResult.PSEUDO_TAKEN: "PSEUDO ALREADY TAKEN",
-    AuthResult.INVALID_PSEUDO: "NO _ IN THE PSEUDO",
-    AuthResult.SERVER_UNREACHABLE: "SERVER UNREACHABLE",
+
+class LoginMessage(Enum):
+    """Semantic messages shown by the login screen."""
+
+    NONE = "none"
+    SESSION_EXPIRED = "session_expired"
+    CREDENTIALS_REQUIRED = "credentials_required"
+    WRONG_CREDENTIALS = "wrong_credentials"
+    PSEUDO_TAKEN = "pseudo_taken"
+    INVALID_PSEUDO = "invalid_pseudo"
+    SERVER_UNREACHABLE = "server_unreachable"
+
+
+_MESSAGES: dict[AuthResult, LoginMessage] = {
+    AuthResult.WRONG_CREDENTIALS: LoginMessage.WRONG_CREDENTIALS,
+    AuthResult.PSEUDO_TAKEN: LoginMessage.PSEUDO_TAKEN,
+    AuthResult.INVALID_PSEUDO: LoginMessage.INVALID_PSEUDO,
+    AuthResult.SERVER_UNREACHABLE: LoginMessage.SERVER_UNREACHABLE,
 }
 
 
@@ -27,7 +41,7 @@ class LoginViewModel:
         focused (LoginField): The field that receives the typed text.
         pseudo (str): The typed pseudo.
         password (str): The typed password.
-        message (str): The last error, empty if none.
+        message (LoginMessage): The last message to display.
 
     Methods:
         password_display (property) -> str:
@@ -67,13 +81,13 @@ class LoginViewModel:
         self.focused = LoginField.PSEUDO
         self.pseudo = ""
         self.password = ""
-        self.message = ""
+        self.message = LoginMessage.NONE
         self._sending = False
         # Written by the thread of the request, read by the game loop (finish).
         self._result: AuthResult | None = None
         if self.auth.session.expired:
             self.auth.session.expired = False
-            self.message = "SESSION EXPIRED, LOG IN AGAIN"
+            self.message = LoginMessage.SESSION_EXPIRED
 
     @property
     def password_display(self) -> str:
@@ -129,7 +143,7 @@ class LoginViewModel:
     def toggle_mode(self) -> None:
         """Switch between login and registration, and clear the message."""
         self.mode = AuthMode.REGISTER if self.mode is AuthMode.LOGIN else AuthMode.LOGIN
-        self.message = ""
+        self.message = LoginMessage.NONE
 
     @property
     def sending(self) -> bool:
@@ -158,7 +172,7 @@ class LoginViewModel:
         if self._sending:
             return False
         if not self.pseudo or not self.password:
-            self.message = "PSEUDO AND PASSWORD REQUIRED"
+            self.message = LoginMessage.CREDENTIALS_REQUIRED
             return False
         send = self.auth.login if self.mode is AuthMode.LOGIN else self.auth.register
         pseudo, password = self.pseudo, self.password
@@ -188,7 +202,7 @@ class LoginViewModel:
             self.message = _MESSAGES[result]
             self.password = ""
             return False
-        self.message = ""
+        self.message = LoginMessage.NONE
         return True
 
     def _value(self) -> str:

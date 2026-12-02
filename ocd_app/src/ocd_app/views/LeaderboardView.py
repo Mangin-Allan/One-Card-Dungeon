@@ -4,6 +4,7 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.LeaderboardViewModel import (
     LeaderboardAction,
@@ -49,6 +50,7 @@ class LeaderboardView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
         """
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         self.view_model: LeaderboardViewModel = LeaderboardViewModel()
         width, height = screen.get_size()
 
@@ -58,10 +60,10 @@ class LeaderboardView(AbcView):
         self.table_rect: Rect = Rect(table_left, table_top, table_width, height - table_top - self.MARGIN)
         self.back_button: Button = Button(Rect(self.MARGIN, self.MARGIN, 64, 56), self.theme, "<", self._back)
 
-        self._title: Surface = self._render("LEADERBOARD", self.theme.GRID * 5, self.theme.OS_CLAIR)
+        self._title: Surface = self._render(self.i18n.getValue("leader_board_title"), self.theme.GRID * 5, self.theme.OS_CLAIR)
         self._title_rect: Rect = self._title.get_rect(center=(width // 2, self.MARGIN + 34))
         self._empty_message: Surface = self._render(
-            self.view_model.empty_message, self.theme.GRID * 3, self.theme.GRIS_TEXTE
+            self.i18n.getValue("leader_board_no_score"), self.theme.GRID * 3, self.theme.GRIS_TEXTE
         )
         super().__init__(screen, navigation_manager)
 

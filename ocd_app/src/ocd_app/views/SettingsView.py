@@ -1,14 +1,13 @@
 """The settings screen: the language, the music volume and the sound effects volume."""
 
 from collections.abc import Callable
-from pathlib import Path
 from typing import ClassVar
 
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.Config import Config
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Preferences import Language, PreferencesStore
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.SettingsViewModel import SettingsAction, SettingsViewModel
@@ -64,9 +63,12 @@ class SettingsView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
         """
         self.theme: Theme = navigation_manager.theme
-        self.view_model: SettingsViewModel = SettingsViewModel(PreferencesStore(Path(Config.PREFERENCES_FILE)))
+        self.view_model: SettingsViewModel = SettingsViewModel(
+            PreferencesStore.instance()
+        )
         width, _ = screen.get_size()
         theme = self.theme
+        self.i18n = InternationalisationService.getInstance()
 
         # 1. Layout: the three rows, then the controls at the right of each row.
         row_width = min(self.ROW_WIDTH, width - 2 * self.MARGIN)
@@ -103,14 +105,9 @@ class SettingsView(AbcView):
             self.back_button,
         ]
 
-        # 2. Static texts: rendered once, only blitted by draw().
-        self._title: Surface = self._render("SETTINGS", theme.GRID * 5, theme.OS_CLAIR)
-        self._title_rect: Rect = self._title.get_rect(center=(width // 2, self.MARGIN + 34))
-        self._row_labels: list[Surface] = [
-            self._render("LANGUAGE", theme.GRID * 3, theme.OS_CLAIR),
-            self._render("MUSIC", theme.GRID * 3, theme.OS_CLAIR),
-            self._render("SOUND EFFECTS", theme.GRID * 3, theme.OS_CLAIR),
-        ]
+        # 2. Text labels are rendered once per selected language, then blitted by draw().
+        self._title, self._row_labels = self._render_localized_text()
+        self._title_rect = self._title.get_rect(center=(width // 2, self.MARGIN + 34))
 
         self._sync_buttons()
         super().__init__(screen, navigation_manager)  # draws the whole screen once
@@ -170,7 +167,9 @@ class SettingsView(AbcView):
         def select() -> None:
             if self.view_model.select_language(language):
                 self._sync_buttons()
-                self.refresh_rects([self.row_rects[0]])
+                dirty_rects = self._sync_localized_text(self._title_rect.center)
+                dirty_rects.extend(button.rect for button in self.language_buttons.values())
+                self.refresh_rects(dirty_rects)
 
         return select
 
@@ -207,6 +206,34 @@ class SettingsView(AbcView):
         self.music_plus_button.enabled = self.view_model.can_raise_music
         self.effects_minus_button.enabled = self.view_model.can_lower_effects
         self.effects_plus_button.enabled = self.view_model.can_raise_effects
+
+    def _sync_localized_text(self, title_center: tuple[int, int]) -> list[Rect]:
+        """Render labels again and return the old and new text areas to refresh."""
+        dirty_rects = [self._title_rect.copy()]
+        dirty_rects.extend(
+            label.get_rect(midleft=(row.left + 18, row.centery))
+            for row, label in zip(self.row_rects, self._row_labels)
+        )
+
+        self._title, self._row_labels = self._render_localized_text()
+        self._title_rect = self._title.get_rect(center=title_center)
+        dirty_rects.append(self._title_rect.copy())
+        dirty_rects.extend(
+            label.get_rect(midleft=(row.left + 18, row.centery))
+            for row, label in zip(self.row_rects, self._row_labels)
+        )
+        return dirty_rects
+
+    def _render_localized_text(self) -> tuple[Surface, list[Surface]]:
+        """Render the title and row labels using the current language."""
+        theme = self.theme
+        title = self._render(self.i18n.getValue("settings_title"), theme.GRID * 5, theme.OS_CLAIR)
+        row_labels = [
+            self._render(self.i18n.getValue("settings_language"), theme.GRID * 3, theme.OS_CLAIR),
+            self._render(self.i18n.getValue("settings_music"), theme.GRID * 3, theme.OS_CLAIR),
+            self._render(self.i18n.getValue("settings_sound_effects"), theme.GRID * 3, theme.OS_CLAIR),
+        ]
+        return title, row_labels
 
     # --- drawing -------------------------------------------------------------------
 

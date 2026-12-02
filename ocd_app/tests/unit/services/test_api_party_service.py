@@ -2,6 +2,7 @@ from unittest.mock import MagicMock
 
 from ocd_app.services.ApiPartyService import ApiPartyService
 from ocd_app.shared.IAuthService import IAuthService
+from pytest import MonkeyPatch
 
 
 class FakeBridge:
@@ -20,7 +21,7 @@ class FakeBridge:
         return True
 
 
-def test_leave_party_sends_a_request_and_waits_for_the_solo_update(monkeypatch) -> None:
+def test_leave_party_sends_a_request_and_waits_for_the_solo_update(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("ocd_app.services.ApiPartyService.WebSocketBridge", FakeBridge)
     service = ApiPartyService("Alice", auth=MagicMock(spec=IAuthService))
     service.party = {"members": ["Alice", "Bob"]}
@@ -33,7 +34,7 @@ def test_leave_party_sends_a_request_and_waits_for_the_solo_update(monkeypatch) 
     assert service.leave_status == "DONE"
 
 
-def test_leave_party_reports_when_lobby_connection_is_unavailable(monkeypatch) -> None:
+def test_leave_party_reports_when_lobby_connection_is_unavailable(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("ocd_app.services.ApiPartyService.WebSocketBridge", FakeBridge)
     service = ApiPartyService("Alice", auth=MagicMock(spec=IAuthService))
     service.party = {"members": ["Alice", "Bob"]}
@@ -41,11 +42,11 @@ def test_leave_party_reports_when_lobby_connection_is_unavailable(monkeypatch) -
 
     assert not service.leave_party()
     assert service.leave_status == "ERROR"
-    assert service.last_error == "CONNECTION_LOST"
+    assert service.last_error_message == "CONNECTION_LOST"
     assert service.bridge.sent == []
 
 
-def test_leave_party_and_wait_waits_for_server_acknowledgement(monkeypatch) -> None:
+def test_leave_party_and_wait_waits_for_server_acknowledgement(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("ocd_app.services.ApiPartyService.WebSocketBridge", FakeBridge)
     service = ApiPartyService("Alice", auth=MagicMock(spec=IAuthService))
 
@@ -54,17 +55,17 @@ def test_leave_party_and_wait_waits_for_server_acknowledgement(monkeypatch) -> N
     assert service.bridge.sent == [{"type": "LEAVE_PARTY"}]
 
 
-def test_leave_party_and_wait_reports_a_missing_acknowledgement(monkeypatch) -> None:
+def test_leave_party_and_wait_reports_a_missing_acknowledgement(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("ocd_app.services.ApiPartyService.WebSocketBridge", FakeBridge)
     service = ApiPartyService("Alice", auth=MagicMock(spec=IAuthService))
     service.bridge.send_and_wait = MagicMock(return_value=False)
 
     assert not service.leave_party_and_wait()
     assert service.leave_status == "ERROR"
-    assert service.last_error == "LEAVE_PARTY_NOT_CONFIRMED"
+    assert service.last_error_message == "LEAVE_PARTY_NOT_CONFIRMED"
 
 
-def test_leave_party_and_wait_reports_a_server_error(monkeypatch) -> None:
+def test_leave_party_and_wait_reports_a_server_error(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("ocd_app.services.ApiPartyService.WebSocketBridge", FakeBridge)
     service = ApiPartyService("Alice", auth=MagicMock(spec=IAuthService))
     service.bridge.send_and_wait = MagicMock(
@@ -75,4 +76,4 @@ def test_leave_party_and_wait_reports_a_server_error(monkeypatch) -> None:
 
     assert not service.leave_party_and_wait()
     assert service.leave_status == "ERROR"
-    assert service.last_error == "NOT_IN_PARTY"
+    assert service.last_error_message == "NOT_IN_PARTY"

@@ -1,13 +1,39 @@
 """Shared setup of the app tests."""
 
 from collections.abc import Callable
+from typing import ClassVar
 
 import pytest
 from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.FakeAuthService import FakeAuthService
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.ISaveService import ISaveService
+
+
+class FakeInternationalisationService:
+    """Return stable test labels without loading translation assets."""
+
+    _values: ClassVar[dict[str, str]] = {
+        "invite_invite_you": "INVITES YOU",
+        "profile_leave_server_update": "MULTIPLAYER SERVER NEEDS UPDATE",
+    }
+
+    def getValue(self, key: str) -> str:
+        return self._values.get(key, key)
+
+
+@pytest.fixture
+def i18n_service(monkeypatch: pytest.MonkeyPatch) -> FakeInternationalisationService:
+    """Use in-memory labels so view tests do not depend on translation files."""
+    service = FakeInternationalisationService()
+    monkeypatch.setattr(
+        InternationalisationService,
+        "getInstance",
+        classmethod(lambda _cls, _assets_directory=None: service),
+    )
+    return service
 
 
 @pytest.fixture(autouse=True)

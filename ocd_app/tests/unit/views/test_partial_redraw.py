@@ -33,6 +33,11 @@ SCREEN_SIZE: tuple[int, int] = (640, 480)
 ASSETS_DIRECTORY = Path(__file__).resolve().parents[3] / "assets"
 
 
+@pytest.fixture(autouse=True)
+def translations(i18n_service: object) -> None:
+    """Provide in-memory labels without loading translation assets."""
+
+
 @pytest.fixture
 def screen() -> Iterator[Surface]:
     """A display surface of the app size, on the dummy video driver."""

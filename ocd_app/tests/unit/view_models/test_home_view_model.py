@@ -6,7 +6,7 @@ from fakes.FakeLobbyService import FakeLobbyService
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
-from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
+from ocd_app.view_models.HomeViewModel import HomeAction, HomeMessage, HomeViewModel
 from ocd_app.views.LeaderboardView import LeaderboardView
 from ocd_app.views.SettingsView import SettingsView
 
@@ -16,8 +16,7 @@ def test_default_state() -> None:
 
     assert view_model.hovered_button == -1
     assert not view_model.profile_hovered
-    assert view_model.message == ""
-    assert view_model.menu_items == tuple(HomeMenuItem)
+    assert view_model.message is HomeMessage.NONE
 
 
 def test_update_hover_stores_button_and_profile_state() -> None:
@@ -33,7 +32,7 @@ def test_activate_profile_opens_the_profile_popup() -> None:
     view_model = HomeViewModel()
 
     assert view_model.activate_profile() is HomeAction.PROFILE
-    assert view_model.message == ""
+    assert view_model.message is HomeMessage.NONE
 
 
 def test_nobody_logged_shows_no_profile() -> None:
@@ -81,7 +80,7 @@ def test_activate_quit_returns_quit_action() -> None:
     action = view_model.activate_button(4)
 
     assert action is HomeAction.QUIT
-    assert view_model.message == ""
+    assert view_model.message is HomeMessage.NONE
 
 
 @pytest.mark.parametrize("index", [-1, 5, 99])
@@ -91,7 +90,7 @@ def test_activate_invalid_button_does_nothing(index: int) -> None:
     action = view_model.activate_button(index)
 
     assert action is HomeAction.NONE
-    assert view_model.message == ""
+    assert view_model.message is HomeMessage.NONE
 
 
 def test_leaderboard_opens_the_leaderboard_screen() -> None:
@@ -102,7 +101,7 @@ def test_leaderboard_opens_the_leaderboard_screen() -> None:
 
     navigation.goto.assert_called_once_with(LeaderboardView)
     assert action is HomeAction.LEADERBOARD
-    assert view_model.message == ""
+    assert view_model.message is HomeMessage.NONE
 
 
 def test_the_leaderboard_button_opens_the_leaderboard_screen() -> None:
@@ -117,7 +116,7 @@ def test_setting_opens_the_settings_screen() -> None:
 
     navigation.goto.assert_called_once_with(SettingsView)
     assert action is HomeAction.SETTING
-    assert view_model.message == ""
+    assert view_model.message is HomeMessage.NONE
 
 
 def test_the_setting_button_opens_the_settings_screen() -> None:
@@ -166,7 +165,7 @@ def test_the_guest_can_not_open_load_game(lobby: FakeLobbyService) -> None:
     view_model.load_game()
 
     navigation.goto.assert_not_called()
-    assert view_model.message == "ONLY PARTY LEADER CAN LOAD A GAME"
+    assert view_model.message is HomeMessage.PARTY_LEADER_LOAD_ONLY
 
 
 def test_the_guest_joins_the_game_loaded_by_the_leader(lobby: FakeLobbyService, launcher: Mock) -> None:
