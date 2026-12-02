@@ -1,4 +1,5 @@
 import numpy as np
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Map import Map
@@ -41,6 +42,10 @@ FEATURE_ETAGES_RESTANTS = True
 # nombre des monstres contre la défense du joueur). Sans elle, seule l'attaque voyait les étages à venir,
 # la défense ne voyait que le prochain : sims 021 et 023, 26 à 30 % de morts au Demon de l'étage 12.
 FEATURE_DEGATS_RESTANTS = True
+# Skill du Ranger dans S_reward : la chance au dé que la portée plus le dé du skill dépasse la portée du
+# prochain monstre (0 pour une classe sans ce skill). Sans elle, le choix des récompenses ne voit que la
+# portée de base : le Ranger (portée 2) ne prenait jamais de portée (sims 025 et 027).
+FEATURE_SKILL_PORTEE = True
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
 SANS_POIDS_INUTILES = True
@@ -54,9 +59,9 @@ ACTION_VEC_SIZE = (
 )
 REWARD_VEC_SIZE = (
     14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURE_ETAGES_RESTANTS else 0)
-    + (1 if FEATURE_DEGATS_RESTANTS else 0)
+    + (1 if FEATURE_DEGATS_RESTANTS else 0) + (1 if FEATURE_SKILL_PORTEE else 0)
 )
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 46 avec tous les réglages actuels
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 47 avec tous les réglages actuels
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
 # mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
@@ -69,6 +74,7 @@ FEATURES_GENOME = {
     "skill": FEATURE_SKILL,
     "etages_restants": FEATURE_ETAGES_RESTANTS,
     "degats_restants": FEATURE_DEGATS_RESTANTS,
+    "skill_portee": FEATURE_SKILL_PORTEE,
     "dice_weights": DICE_VEC_SIZE,
 }
 
@@ -481,6 +487,14 @@ if FEATURE_DEGATS_RESTANTS:
         "pos_1": "Accepte de prendre beaucoup de coups aux étages à venir",
     })
 
+if FEATURE_SKILL_PORTEE:
+    SCHEMA_METADATA["weights_reward"].append({
+        "name": "skill_range_outrange",
+        "description": "Chance au dé que la portée plus le dé du skill dépasse celle du prochain monstre (0 sans ce skill)",
+        "neg_1": "Ne cherche pas à dépasser la portée du prochain monstre avec le skill",
+        "pos_1": "Cherche à dépasser la portée du prochain monstre avec le skill",
+    })
+
 if FEATURE_SKILL:
     SCHEMA_METADATA["weights_action"].append({
         "name": "skill_available",
@@ -818,7 +832,7 @@ def board_to_action_vector(board: Board) -> np.ndarray:
 
 def board_to_reward_vector(board: Board) -> np.ndarray:
     """
-    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 2 étages restants) utilisé pendant StateEndLvl.
+    Vecteur S_reward (REWARD_VEC_SIZE flottants : 14, + 4 placement, + 2 étages restants, + 1 skill du Ranger) utilisé pendant StateEndLvl.
     Inclut les probabilités au dé et le bilan estimé du prochain étage (_level_outlook).
     """
     if board.current_map_index is None:
@@ -851,6 +865,11 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
     if FEATURE_DEGATS_RESTANTS:
         etages_restants.append(sum(bilan[0] for bilan in bilans_restants) / len(bilans_restants))
 
+    skill_portee: list[float] = []
+    if FEATURE_SKILL_PORTEE:
+        a_le_skill = isinstance(player.skill(0), RangerAction)
+        skill_portee = [_die_chance(next_monster.range - player.range + 1) if a_le_skill else 0.0]
+
     placement: list[float] = []
     if FEATURES_PLACEMENT:
         outrange = player.range > next_monster.range
@@ -880,4 +899,5 @@ def board_to_reward_vector(board: Board) -> np.ndarray:
         *placement,             # [14-17] Portée et move face au prochain étage (FEATURES_PLACEMENT)
         *etages_restants,       # [18] Durée moyenne pour vider les étages restants (FEATURE_ETAGES_RESTANTS)
                                 # [19] Dégâts moyens par tour des étages restants (FEATURE_DEGATS_RESTANTS)
+        *skill_portee,          # [20] Chance de dépasser la portée du prochain monstre avec le skill (FEATURE_SKILL_PORTEE)
     ], dtype=np.float32)

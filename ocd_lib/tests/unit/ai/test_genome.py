@@ -68,7 +68,7 @@ def test_the_features_added_later_are_absent_from_an_older_genome_file():
     features = Genome.default().features
 
     assert not features.skill and not features.hardest_kill_time and not features.remaining_levels
-    assert not features.remaining_damage
+    assert not features.remaining_damage and not features.range_skill
 
 
 @pytest.mark.parametrize("player_type", ["PlayerBase", "Paladin", "Witch", "Ranger"])

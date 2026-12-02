@@ -17,7 +17,8 @@ CONFIGS = [FeatureConfig.from_sizes(6, size, 18) for size in (19, 22)] + [Featur
 CURRENT = FeatureConfig.from_sizes(0, 25, 18)
 WITH_SKILL = replace(CURRENT, skill=True)
 CONFIGS += [WITH_SKILL, replace(WITH_SKILL, hardest_kill_time=True), replace(WITH_SKILL, remaining_levels=True),
-            replace(WITH_SKILL, remaining_levels=True, remaining_damage=True)]
+            replace(WITH_SKILL, remaining_levels=True, remaining_damage=True),
+            replace(WITH_SKILL, remaining_levels=True, remaining_damage=True, range_skill=True)]
 
 
 @pytest.mark.parametrize("config", CONFIGS)
@@ -96,3 +97,12 @@ def test_the_remaining_levels_hurt_less_with_more_defense():
     game.board.players[0].defense = 4
 
     assert features.reward_vector(game.board)[-1] < fragile
+
+
+@pytest.mark.parametrize(("player_type", "expected"), [("Ranger", 3 / 6), ("PlayerBase", 0.0)])
+def test_the_range_skill_feature_is_the_chance_to_outrange_the_next_monster(player_type: str, expected: float):
+    # Portée 2 face à une portée 5 : il faut un dé de 4, 5 ou 6 pour la dépasser
+    game = new_game([FAR, FAR], make_monster(range=5), PlayerFactory.create_default(player_type))
+    features = BoardFeatures(replace(WITH_SKILL, range_skill=True))
+
+    assert features.reward_vector(game.board)[-1] == pytest.approx(expected)

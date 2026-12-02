@@ -28,7 +28,7 @@ La note est `poids · features`. Comme la note est **linéaire**, une feature ne
 
 ## 2. Le vecteur
 
-### État actuel : 46 poids
+### État actuel : 47 poids
 
 | Bloc | Poids | Contenu |
 | :--- | :---: | :--- |
@@ -39,6 +39,7 @@ La note est `poids · features`. Comme la note est **linéaire**, une feature ne
 | Action : skill | 1 | le skill peut-il encore servir (0 pour une classe sans skill) |
 | Récompense : bilan | 14 | PV, stats, chances au dé de percer ou d'encaisser, durée et survie estimées du prochain étage |
 | Récompense : placement | 4 | portée et move face aux monstres du prochain étage |
+| Récompense : skill du Ranger | 1 | chance au dé que la portée plus le dé du skill dépasse la portée du prochain monstre (0 pour une autre classe) |
 | Récompense : étages restants | 2 | durée moyenne pour vider chaque étage restant (attaque du joueur), dégâts moyens par tour de chaque étage restant (défense du joueur) |
 
 Les réglages sont en tête de `convertor.py` et **écrits dans chaque génome** (`"features"` dans `best_genome.json`). Le bot du jeu reconstruit le vecteur d'après ces réglages : des génomes de versions différentes marchent côte à côte.
@@ -54,7 +55,11 @@ Les réglages sont en tête de `convertor.py` et **écrits dans chaque génome**
 1. **Chance de percer le monstre le plus défensif : retirée.** Eliott a relevé que la défense maximale des étages restants est quasi constante (7). Face à une défense fixe, la chance de percer vaut exactement `attaque / 6`, une feature qui existe déjà. Elle était donc redondante.
 2. **Durée pour tuer le monstre le plus défensif : gardée pour la sim 020.** Elle n'est pas linéaire en attaque (30, 15, 10 puis 7,5 tours pour une attaque de 1 à 4) : le premier point d'attaque compte beaucoup plus que les suivants, ce que `attaque / 6` ne dit pas. Elle combine une valeur fixe et ce qui change entre les options (l'attaque), comme les features de menace relative.
 3. **Durée moyenne pour vider chaque étage restant : version actuelle (sim 021).** L'analyse des défaites de la sim 020 montrait aussi des morts à l'étage 6 (3 monstres en défense 4, avec 1 d'attaque). Le **maximum** sur les étages restants aurait toujours été l'étage 11 en Medium : les autres étages n'auraient jamais compté. La **moyenne** fait compter chaque étage.
-4. **Dégâts moyens par tour de chaque étage restant : ajoutés (sims 026 et suivantes).** La durée ne dépend que de l'attaque : seule l'attaque voyait les étages à venir, la défense ne voyait que le prochain étage. Les sims 021 et 023 meurent beaucoup moins aux étages 2 et 6 que la 020, mais 26 à 30 % de leurs parties finissent au Demon de l'étage 12. Une feature par stat : la nouvelle ne dépend que de la défense, face à l'attaque et au nombre des monstres. La survie n'est pas reprise, car elle mélange PV, attaque et défense.
+4. **Dégâts moyens par tour de chaque étage restant : ajoutés (sims 026 et suivantes).** La durée ne dépend que de l'attaque : seule l'attaque voyait les étages à venir, la défense ne voyait que le prochain étage. Les sims 021 et 023 meurent beaucoup moins aux étages 2 et 6 que la 020, mais 26 à 30 % de leurs parties finissent au Demon de l'étage 12. Une feature par stat : la nouvelle ne dépend que de la défense, face à l'attaque et au nombre des monstres. La survie n'est pas reprise, car elle mélange PV, attaque et défense. Résultat (sims 026 et 027) : aucun gain, 38,5 % et 40,5 % contre 41 % et 43,5 %, et toujours 28 à 30 % de morts à l'étage 12.
+
+**Skill du Ranger dans le choix des récompenses (sims 028 et suivantes).** Le Ranger n'utilisait presque pas son skill : 1 fois en 100 parties pour la sim 025, 27 fois pour la 027 (3 % des étages, surtout pour poser un dé de 1 ou 2). Il ne prenait jamais de récompense Portée. Le vecteur des récompenses ne voyait que la portée de base face au prochain monstre, sans le dé que le skill peut y ajouter. La nouvelle feature est la chance au dé de dépasser la portée du prochain monstre avec ce dé, sur le modèle des chances de percer et d'encaisser. Elle sature : une fois la portée du monstre dépassée à coup sûr, plus de portée n'apporte rien.
+
+Idée écartée : faire baisser la valeur de `skill_available` au fil de l'étage (le skill se recharge à chaque étage). Elle décrirait une stratégie (« dépense ton skill avant la fin »), au lieu de laisser le génome la trouver.
 
 Ces features sont calculées à partir de la carte jouée : sur une autre carte, elles lisent d'autres monstres. Elles ne codent ni étage ni monstre précis.
 
@@ -138,12 +143,12 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 | Simulation | Classe | Réinjection | Medium | Timeouts | Morts à l'étage 12 |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | 021, gén. 45 | Barbarian | non | 38 % | 5 | 26 % |
-| **022, gén. 66** | **Witch** | oui | **70 %** | 3 | 14 % |
+| **022, gén. 66** | **Witch** | non | **70 %** | 3 | 14 % |
 | 023, gén. 38 | Barbarian | oui | 48,5 % | 3 | 30 % |
 | 024, gén. 92 | PlayerBase | oui | 41 % | 7 | 18 % |
 | 025, gén. 91 | Ranger | oui | 43,5 % | 12 (étage 3) | 21 % |
 
-- **La réinjection est gardée.** La 023 fait 10 points de plus que la 021, avec les mêmes features. Leur écart avec la 020 vient du changement de feature, pas de la réinjection.
+- **La réinjection est gardée.** La 023 fait 10 points de plus que la 021, avec les mêmes features (la 022 a démarré avant la réinjection : ses 70 % sont obtenus sans). Leur écart avec la 020 vient du changement de feature, pas de la réinjection.
 - **PlayerBase n'a pas progressé** (41 %, comme la 013), et le **Ranger ne prend jamais de portée**. Les deux sont relancés avec les dégâts des étages restants.
 
 **Ce qui fait encore perdre la sim 020 (gén. 76).** Sur 56 défaites du 1er lot :

@@ -1,3 +1,4 @@
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.ai.FeatureConfig import FeatureConfig
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Board import Board
@@ -273,6 +274,9 @@ class BoardFeatures:
             vector.append(sum(outlook[1] for outlook in outlooks) / len(outlooks))
         if self.config.remaining_damage:
             vector.append(sum(outlook[0] for outlook in outlooks) / len(outlooks))
+        if self.config.range_skill:
+            has_skill = isinstance(player.skill(0), RangerAction)
+            vector.append(self._die_chance(next_monster.range - player.range + 1) if has_skill else 0.0)
         return vector
 
     @staticmethod
