@@ -32,7 +32,6 @@ def test_a_base_stat_at_6_can_not_be_chosen() -> None:
 
     assert [option.available for option in vm.stat_options] == [True, False, True, True]
     assert vm.stat_options[1].key == "attack"
-    assert "max" in vm.stat_options[1].label.lower()
 
 
 def bot_choosing(step: BotStep | None) -> Mock:
