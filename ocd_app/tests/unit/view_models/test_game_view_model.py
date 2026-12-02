@@ -10,7 +10,7 @@ from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
-from ocd_app.view_models.GameViewModel import GameViewModel
+from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
 from ocd_app.view_models.RerollPlayerViewModel import RerollPlayerViewModel
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.MoveAction import MoveAction
@@ -989,7 +989,7 @@ def test_a_dead_player_watches_the_other_one_instead_of_losing() -> None:
     assert vm.is_spectating is True
     assert vm.is_game_over is False
     assert vm.can_roll_dice is False
-    assert vm.waiting_button_state == (True, "SPECTATING")
+    assert vm.waiting_button_state == (True, WaitingButtonStatus.SPECTATING)
 
     gm.set_state(StateRollDice)
     assert vm.can_roll_dice is False
@@ -1020,7 +1020,10 @@ def test_the_reward_popup_is_not_opened_again_once_the_reward_is_chosen() -> Non
     vm.heal_player()
 
     assert vm.should_open_end_level is False
-    assert vm.waiting_button_state[0] is True
+    assert vm.waiting_button_state == (
+        True,
+        WaitingButtonStatus.WAITING_FOR_PARTNER,
+    )
 
 
 def test_after_the_monsters_one_click_rolls_the_dice_in_multiplayer() -> None:
@@ -1041,7 +1044,7 @@ def test_the_game_waits_while_the_connection_comes_back() -> None:
 
     gm.reconnecting = True
 
-    assert vm.waiting_button_state == (True, "RECONNECTING")
+    assert vm.waiting_button_state == (True, WaitingButtonStatus.RECONNECTING)
     assert vm.can_roll_dice is False
     gm.set_state(StatePlayer)
     assert vm.can_end_turn is False

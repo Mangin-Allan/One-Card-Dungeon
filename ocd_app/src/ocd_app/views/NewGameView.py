@@ -414,7 +414,12 @@ class NewGameView(AbcView):
         label_color = self.theme.CUIVRE_TEXTE if is_me else self.theme.GRIS_TEXTE
 
         character_font = self.theme.get_font(preferred_size)
-        translated_character = self.i18n.getValue(f"new_game_{character}")
+        character_key = (
+            "new_game_player_base"
+            if character in {"player_base", "PlayerBase"}
+            else f"new_game_{character.lower()}"
+        )
+        translated_character = self.i18n.getValue(character_key)
         character_rect = character_font.render(translated_character, False, self.theme.OS_CLAIR).get_rect(
             center=(middle_x, middle_y)
         )

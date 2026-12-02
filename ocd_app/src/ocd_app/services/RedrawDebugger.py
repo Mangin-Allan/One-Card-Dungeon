@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from typing import TypeAlias, cast
 
 import pygame
+from pygame.display import get_surface
 from pygame.event import Event
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -44,6 +45,10 @@ UpdateArgument: TypeAlias = RectValue | Sequence[RectValue | None] | None
 
 SMALL_AREA_RATIO = 0.25
 FULL_AREA_RATIO = 0.90
+
+
+def _display_surface() -> Surface | None:
+    return get_surface()
 
 
 @dataclass
@@ -142,7 +147,7 @@ class RedrawDebugger:
 
     def end_event(self) -> None:
         """Print what the event made the display update (if anything)."""
-        screen = pygame.display.get_surface()
+        screen = _display_surface()
         if self.enabled and self.log and self._event_calls and screen is not None:
             print(self._summary(self._current_event or "?", self._event_calls, self._event_rects, screen))
         self._current_event = None
@@ -172,7 +177,7 @@ class RedrawDebugger:
         Args:
             rectangle (UpdateArgument): What pygame.display.update was given (None for the whole screen).
         """
-        screen = pygame.display.get_surface()
+        screen = _display_surface()
         if not self.enabled or screen is None:  # None: no window yet
             # pygame-ce ignores update(None): a full update has to stay update().
             if rectangle is None:
@@ -186,7 +191,7 @@ class RedrawDebugger:
 
     def _flip(self) -> None:
         """Record a push of the whole screen, then push it with a flash when enabled."""
-        screen = pygame.display.get_surface()
+        screen = _display_surface()
         if not self.enabled or screen is None:  # None: no window yet
             self._original_flip()
             return
@@ -201,10 +206,9 @@ class RedrawDebugger:
         """Turn any argument accepted by ``display.update`` into a list of on-screen Rects."""
         if rectangle is None:
             return [screen.get_rect()]
-        candidates: list[RectValue | None]
-        try:  # a single rect: Rect, (x, y, w, h), ((x, y), (w, h))...
-            candidates = [RedrawDebugger._rect_from_value(cast(RectValue, rectangle))]
-        except TypeError:  # several rects
+        if RedrawDebugger._is_rect_value(rectangle):
+            candidates: list[RectValue | None] = [cast(RectValue, rectangle)]
+        else:
             candidates = list(cast(Sequence[RectValue | None], rectangle))
         screen_rect = screen.get_rect()
         rects: list[Rect] = []
@@ -215,6 +219,25 @@ class RedrawDebugger:
             if rect.width and rect.height:
                 rects.append(rect)
         return rects
+
+    @staticmethod
+    def _is_rect_value(value: object) -> bool:
+        """Distinguish a single rect tuple from a sequence of rects."""
+        if isinstance(value, Rect):
+            return True
+        if not isinstance(value, tuple):
+            return False
+        if len(value) == 4:
+            return all(isinstance(coordinate, int) for coordinate in value)
+        return (
+            len(value) == 2
+            and all(
+                isinstance(pair, tuple)
+                and len(pair) == 2
+                and all(isinstance(coordinate, int) for coordinate in pair)
+                for pair in value
+            )
+        )
 
     @staticmethod
     def _rect_from_value(value: RectValue) -> Rect:

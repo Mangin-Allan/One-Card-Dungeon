@@ -1,3 +1,5 @@
+from pygame.surface import Surface
+
 """Open the game screen of a multiplayer game, once the game server has created it."""
 
 import json

@@ -6,9 +6,9 @@ from pathlib import Path
 import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
-from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.Config import Config
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Preferences import PreferencesStore
 from ocd_app.services.RedrawDebugger import RedrawDebugger
 from ocd_app.services.ResponsiveDisplay import ResponsiveDisplay

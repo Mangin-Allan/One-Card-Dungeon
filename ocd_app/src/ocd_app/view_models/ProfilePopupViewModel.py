@@ -1,11 +1,13 @@
 """State of the profile popup of the home screen: invite a player by exact pseudo."""
 
 from enum import Enum
+from typing import ClassVar
 
 from ocd_app.services.PartyError import PartyError
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
+
 
 class InviteMessages(Enum):
     UNKNOW_ERROR = -1
@@ -34,7 +36,7 @@ class ProfilePopupViewModel:
 
     MAX_LENGTH: int = 32
 
-    PARTY_ERROR_MESSAGE: dict[PartyError, InviteMessages] = {
+    PARTY_ERROR_MESSAGE: ClassVar[dict[PartyError, InviteMessages]] = {
         PartyError.OTHER: InviteMessages.UNKNOW_ERROR,
         PartyError.NONE: InviteMessages.ENTER_PSEUDO,
         PartyError.INVITE_DECLINED: InviteMessages.INVITE_DECLINED,
@@ -77,8 +79,7 @@ class ProfilePopupViewModel:
 
         sender = self.session.player or "GUEST"
         if not self.party_service.invite(sender, receiver):
-            error_code = self.party_service.last_error
-            self.message = self.PARTY_ERROR_MESSAGE.get(error_code, InviteMessages.UNKNOW_ERROR)
+            self.message = self._message_for_error(self.party_service.last_error)
             return False
 
         self.message = InviteMessages.NONE
@@ -86,5 +87,11 @@ class ProfilePopupViewModel:
         return True
 
     def get_error(self) -> InviteMessages:
-        error_code = self.party_service.last_error
-        return self.PARTY_ERROR_MESSAGE.get(error_code, InviteMessages.UNKNOW_ERROR)
+        return self._message_for_error(self.party_service.last_error)
+
+    @classmethod
+    def _message_for_error(cls, error_code: PartyError | str) -> InviteMessages:
+        """Map API enum values and wire-format error names to popup messages."""
+        if isinstance(error_code, str):
+            error_code = PartyError.__members__.get(error_code, PartyError.OTHER)
+        return cls.PARTY_ERROR_MESSAGE.get(error_code, InviteMessages.UNKNOW_ERROR)

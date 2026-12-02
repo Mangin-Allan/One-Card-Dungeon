@@ -12,7 +12,7 @@ class StatRewardOption:
 
     index: int
     key: str
-    label: str
+    value: int
     icon_name: str
     delta: tuple[int, int, int, int]
     available: bool = True  # False when the stat is already at its maximum
@@ -30,12 +30,6 @@ class EndLvlViewModel:
         max_hp (int): The maximum hp of the player.
 
     Methods:
-        title (property) -> str:
-            The title of the popup.
-        subtitle (property) -> str:
-            The text under the title.
-        heal_label (property) -> str:
-            The text of the heal button, with the hp.
         can_heal (property) -> bool:
             Whether the player has lost hp.
         can_choose_stat (property) -> bool:
@@ -73,21 +67,6 @@ class EndLvlViewModel:
         self._on_upgrade_stat = on_upgrade_stat
 
     @property
-    def title(self) -> str:
-        return "LEVEL CLEARED"
-
-    @property
-    def subtitle(self) -> str:
-        if not self.can_choose_stat:
-            return "You died: heal to come back on the next floor"
-        return "Choose a reward before the next floor"
-
-    @property
-    def heal_label(self) -> str:
-        """The text of the heal button, with the current and maximum hp."""
-        return f"Heal (PV: {self.current_hp}/{self.max_hp})"
-
-    @property
     def can_heal(self) -> bool:
         """Whether the heal is useful: the player has lost hp."""
         return self.current_hp < self.max_hp
@@ -113,7 +92,7 @@ class EndLvlViewModel:
                 StatRewardOption(
                     index=index,
                     key=stat_key,
-                    label=f"{stat_key.capitalize()} : {value} {'(+1)' if available else '(max)'}",
+                    value=value,
                     icon_name=icon_name,
                     delta=delta,
                     available=available,

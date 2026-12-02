@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from ocd_app.components.Button import Button
 from ocd_app.components.PlayerPanel import PlayerPanel
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -48,7 +49,10 @@ class RerollPlayerPanel(PlayerPanel):
             on_skill (Callable[[], None]): Called by a click on the Skill button.
         """
         super().__init__(rect, theme, stat_icons, render_die, card_size, die_size)
-        self.skill_button = Button(skill_button_rect, theme, "Skill", on_skill)
+        self.i18n = InternationalisationService.getInstance()
+        self.skill_button = Button(
+            skill_button_rect, theme, self.i18n.getValue("game_skill"), on_skill
+        )
 
     @property
     def buttons(self) -> list[Button]:

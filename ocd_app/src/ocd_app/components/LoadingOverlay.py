@@ -1,4 +1,5 @@
 import pygame
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -7,8 +8,11 @@ from pygame.surface import Surface
 class LoadingOverlay:
     """Voile de chargement non-bloquant affiché pendant les requêtes réseau."""
 
-    def __init__(self, theme: Theme, message: str = "LOADING") -> None:
+    def __init__(self, theme: Theme, message: str | None = None) -> None:
         self.theme = theme
+        if message is None:
+            self.i18n = InternationalisationService.getInstance()
+            message = self.i18n.getValue("loading_default")
         self.message = message
         self._elapsed_ms = 0
 

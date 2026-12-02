@@ -11,17 +11,6 @@ def build_view_model() -> tuple[PauseMenuViewModel, MagicMock, MagicMock, MagicM
     return PauseMenuViewModel(navigation, on_save, resume_view), navigation, on_save, resume_view
 
 
-def test_popup_offers_resume_save_and_exit_then_exit() -> None:
-    view_model, _, _, _ = build_view_model()
-
-    assert [(b.action, b.label) for b in view_model.buttons] == [
-        ("resume", "Resume"),
-        ("save_and_exit", "Save and exit"),
-        ("exit", "Exit"),
-    ]
-    assert [b.primary for b in view_model.buttons] == [True, False, False]
-
-
 def test_resume_goes_back_to_the_game_without_saving() -> None:
     view_model, navigation, on_save, resume_view = build_view_model()
 

@@ -65,7 +65,7 @@ class NewGameViewModel:
             Go back to the main menu.
     """
 
-    CHARACTERS = ("player_base", "barbarian", "paladin", "ranger", "witch")
+    CHARACTERS = ("PlayerBase", "Barbarian", "Paladin", "Ranger", "Witch")
     MAX_PLAYERS = 2
 
     def __init__(self, player_count: int = 1, navigation_manager: NavigationManager | None = None) -> None:

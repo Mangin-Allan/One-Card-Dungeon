@@ -6,7 +6,7 @@ from fakes.FakeLobbyService import FakeLobbyService
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
-from ocd_app.view_models.HomeViewModel import HomeAction, HomeMenuItem, HomeViewModel
+from ocd_app.view_models.HomeViewModel import HomeAction, HomeViewModel
 from ocd_app.views.LeaderboardView import LeaderboardView
 from ocd_app.views.SettingsView import SettingsView
 
@@ -17,7 +17,6 @@ def test_default_state() -> None:
     assert view_model.hovered_button == -1
     assert not view_model.profile_hovered
     assert view_model.message == ""
-    assert view_model.menu_items == tuple(HomeMenuItem)
 
 
 def test_update_hover_stores_button_and_profile_state() -> None:

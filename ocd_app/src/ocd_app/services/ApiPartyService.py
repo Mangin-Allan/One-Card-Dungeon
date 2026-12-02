@@ -103,6 +103,12 @@ class ApiPartyService(IPartyService):
                     self.last_error_message = (
                         "" if isinstance(reason, str) and reason in PartyError.__members__ else str(reason or "")
                     )
+                    if reason == "CANNOT_INVITE_SELF":
+                        self.last_error = PartyError.CANNOT_INVITE_SELF
+                    elif reason == "PLAYER_OFFLINE":
+                        self.last_error = PartyError.PLAYER_OFFLINE
+                    elif reason == "PARTY_FULL":
+                        self.last_error = PartyError.PARTY_FULL
                     self.invite_status = PartyStatus.ERROR
 
             case _:

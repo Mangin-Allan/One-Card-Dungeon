@@ -53,7 +53,8 @@ class InternationalisationService:
             cls._instance._load()
         elif (
             assets_directory is not None
-            and cls._instance._assets_directory != Path(assets_directory)
+            and cls._instance._assets_directory
+            != Path(assets_directory) / cls.I18N_FOLDER
         ):
             raise ValueError(
                 "InternationalisationService is already configured with another directory."

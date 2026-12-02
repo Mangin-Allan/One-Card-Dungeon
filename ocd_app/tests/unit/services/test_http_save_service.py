@@ -195,7 +195,8 @@ def test_the_list_shows_the_players_of_each_save(client: ApiClient) -> None:
     (save,) = service.list_saves()
 
     assert save.players == ("alice", "bob")
-    assert (save.title, save.partner) == ("alice", "WITH bob")
+    assert save.title == "alice"
+    assert save.is_multiplayer
 
 
 def test_an_unknown_partner_fails_the_save(client: ApiClient) -> None:

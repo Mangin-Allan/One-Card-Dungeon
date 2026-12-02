@@ -11,6 +11,7 @@ import warnings
 from collections.abc import Callable, Sequence
 
 import pygame
+from pygame.display import get_surface
 from pygame.event import Event
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -20,6 +21,10 @@ UpdateArgument = Rect | Sequence[Rect] | None
 Size = tuple[int, int]
 
 _MOUSE_EVENTS = (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+
+
+def _display_surface() -> Surface | None:
+    return get_surface()
 
 
 class ResponsiveDisplay:
@@ -134,7 +139,7 @@ class ResponsiveDisplay:
     @staticmethod
     def _window() -> Surface:
         """The surface of the window, opened before install."""
-        window = pygame.display.get_surface()
+        window = _display_surface()
         if window is None:
             raise RuntimeError("ResponsiveDisplay needs a window: call pygame.display.set_mode first.")
         return window

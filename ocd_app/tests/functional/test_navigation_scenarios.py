@@ -108,7 +108,11 @@ def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(
     app.click(game.settings_button.rect.center)
     assert isinstance(app.view, PauseMenuView)
 
-    save_and_exit = next(button for button in app.view.buttons if button.label == "Save and exit")
+    save_and_exit = next(
+        button
+        for button in app.view.buttons
+        if button.label == app.view.i18n.getValue("pause_save_and_exit")
+    )
     app.click(save_and_exit.rect.center)
 
     assert len(save_service.saves) == 1

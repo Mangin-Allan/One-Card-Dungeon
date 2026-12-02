@@ -1,10 +1,14 @@
 """The popup shown when a level is cleared, to choose a reward."""
 
 import pygame
+from pygame.rect import Rect
+from pygame.surface import Surface
+
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.views.AbcView import AbcView
@@ -55,6 +59,7 @@ class EndLevelView(AbcView):
             return_view (ViewFactory): The screen opened once a reward is chosen.
         """
         self.theme: Theme = navigation_manager.theme
+        self.i18n = InternationalisationService.getInstance()
         self.view_model: EndLvlViewModel = view_model
         self._return_view: ViewFactory = return_view
         self.backdrop: Surface = screen.copy()
@@ -78,7 +83,10 @@ class EndLevelView(AbcView):
         heal_button = Button(
             heal_rect,
             self.theme,
-            self.view_model.heal_label,
+            self.i18n.getValue("end_level_heal_button").format(
+                current_hp=self.view_model.current_hp,
+                max_hp=self.view_model.max_hp,
+            ),
             self._handle_heal,
             primary=True,
         )
@@ -109,7 +117,11 @@ class EndLevelView(AbcView):
             stat_button = Button(
                 rect,
                 self.theme,
-                option.label,
+                self.i18n.getValue(
+                    f"end_level_stat_{option.key}_{'upgrade' if option.available else 'max'}"
+                ).format(
+                    value=option.value,
+                ),
                 lambda idx=option.index: self._handle_stat(idx),
             )
             # a dead player only heals, and a stat at its maximum can't go higher
@@ -118,10 +130,14 @@ class EndLevelView(AbcView):
 
         title_font = self.theme.get_font(28)
         subtitle_font = self.theme.get_font(16)
-        self._title = title_font.render(self.view_model.title, False, self.theme.OS_CLAIR)
+        self._title = title_font.render(self.i18n.getValue("end_level_title"), False, self.theme.OS_CLAIR)
         self._title_rect = self._title.get_rect(midtop=(self.panel.centerx, self.panel.top + 20))
         self._subtitle = subtitle_font.render(
-            self.view_model.subtitle, False, self.theme.CUIVRE_TEXTE
+            self.i18n.getValue(
+                "end_level_dead_subtitle" if not self.view_model.can_choose_stat else "end_level_subtitle"
+            ),
+            False,
+            self.theme.CUIVRE_TEXTE,
         )
         self._subtitle_rect = self._subtitle.get_rect(
             midtop=(self.panel.centerx, self.panel.top + 56)

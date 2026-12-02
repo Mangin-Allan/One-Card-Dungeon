@@ -20,14 +20,8 @@ class SaveSummary:
     Methods:
         title (property) -> str:
             The first player of the game, or the name of the save without players.
-        partner (property) -> str:
-            "WITH" the second player for a coop game, else "SOLO".
-        kind (property) -> str:
-            The partner, followed by "CRASH" for a crash copy.
         save_id, crash_id (property) -> int | None:
             Where a game loaded from this save is saved, and its crash copy.
-        date (property) -> str:
-            The day and the hour of the save, in local time ("20/11/26 14:10").
     """
 
     id: int
@@ -55,4 +49,3 @@ class SaveSummary:
     def crash_id(self) -> int | None:
         """The crash copy a game loaded from this one goes on writing: itself if it is one."""
         return self.id if self.is_crash else None
-
