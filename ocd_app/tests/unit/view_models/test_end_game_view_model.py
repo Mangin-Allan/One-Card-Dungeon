@@ -1,45 +1,28 @@
 from unittest.mock import MagicMock
 
-from ocd_app.view_models.ButtonModel import ButtonModel
-from ocd_app.view_models.EndGameViewModel import EndGameViewModel
+from ocd_app.view_models.EndGameViewModel import EndGameViewModel, EndGameWaitingStatus
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.NewGameView import NewGameView
 from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateRollDice import StateRollDice
 
 
-def test_victory_content() -> None:
+def test_victory_state() -> None:
     view_model: EndGameViewModel = EndGameViewModel(won=True, level=2)
-    buttons: list[ButtonModel] = view_model.buttons
-    assert view_model.title == "Victory"
-    assert view_model.subtitle == "Dungeon cleared · 3 levels completed"
-    assert len(buttons) == 2
-    assert buttons[0].label == "Play again"
-    assert buttons[0].primary
-    assert not buttons[1].primary
+    assert view_model.won
+    assert view_model.level == 2
 
 
 def test_victory_on_first_level_is_singular() -> None:
     view_model: EndGameViewModel = EndGameViewModel(won=True, level=0)
-    assert view_model.subtitle == "Dungeon cleared · 1 level completed"
+    assert view_model.won
+    assert view_model.level == 0
 
 
-def test_defeat_content() -> None:
+def test_defeat_state() -> None:
     view_model: EndGameViewModel = EndGameViewModel(won=False, level=0)
-    buttons: list[ButtonModel] = view_model.buttons
-    assert view_model.title == "Defeat"
-    assert view_model.subtitle == "Died on level 1"
-    assert buttons[0].label == "Try again"
-
-
-def test_only_one_primary_button() -> None:
-    view_model: EndGameViewModel = EndGameViewModel(won=False, level=0)
-    primary_count: int = 0
-    button: ButtonModel
-    for button in view_model.buttons:
-        if button.primary:
-            primary_count = primary_count + 1
-    assert primary_count == 1
+    assert not view_model.won
+    assert view_model.level == 0
 
 
 # --- navigation ---------------------------------------------------------------
@@ -89,7 +72,7 @@ def test_player_1_restarts_the_same_game_for_both() -> None:
 
     game_manager.restart.assert_called_once_with()
     navigation.goto.assert_not_called()  # the new game comes from the server
-    assert view_model.waiting_text == "Restarting..."
+    assert view_model.waiting_status is EndGameWaitingStatus.RESTARTING
 
 
 def test_player_1_going_to_the_menu_leaves_the_game_for_both() -> None:
@@ -107,8 +90,7 @@ def test_player_2_waits_for_the_choice_of_player_1() -> None:
     game_manager = _multiplayer_game(1)
     view_model = EndGameViewModel(won=False, level=0, navigation_manager=navigation, game_manager=game_manager)
 
-    assert view_model.buttons == []
-    assert view_model.waiting_text is not None
+    assert view_model.waiting_status is EndGameWaitingStatus.WAITING_FOR_PLAYER_ONE
     view_model.replay()
     view_model.menu()
 

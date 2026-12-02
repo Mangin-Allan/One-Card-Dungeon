@@ -12,6 +12,7 @@ from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.view_models.LoadGameViewModel import (
     LoadGameAction,
+    LoadGameMessage,
     LoadGameViewModel,
 )
 from ocd_lib.factory.PlayerFactory import PlayerFactory
@@ -348,7 +349,7 @@ def test_an_unreadable_game_of_the_game_server_is_told(
     lobby.game_ready_event = ready_event(None)
 
     assert view_model.update() is True
-    assert view_model.message == "THIS SAVE CAN'T BE READ"
+    assert view_model.message is LoadGameMessage.SAVE_UNREADABLE
 
 
 def test_a_save_of_another_party_is_refused(save_service: FakeSaveService, lobby: FakeLobbyService) -> None:
@@ -357,7 +358,7 @@ def test_a_save_of_another_party_is_refused(save_service: FakeSaveService, lobby
     view_model = make_view_model(save_service)
 
     assert view_model.load_party(save) is LoadGameAction.REFUSED
-    assert view_model.message == "NOT A SAVE WITH BOB"
+    assert view_model.message is LoadGameMessage.SAVE_WITH_DIFFERENT_PLAYERS
     assert lobby.launch_modes == []
 
 
@@ -369,4 +370,4 @@ def test_a_refused_launch_is_told_to_the_party(save_service: FakeSaveService, lo
     lobby.party.update(save_id=str(save.id), can_start=True)
 
     assert view_model.update() is True
-    assert view_model.message == "THE GAME SERVER REFUSED THE SAVE"
+    assert view_model.message is LoadGameMessage.SERVER_REFUSED_SAVE

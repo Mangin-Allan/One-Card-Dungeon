@@ -30,9 +30,9 @@ def main(start_view: ViewFactory = LoginView) -> None:
     pygame.display.set_mode(Config.MIN_WINDOW_SIZE, pygame.RESIZABLE)
     pygame.display.set_caption("One Card Dungeon")
     clock = pygame.time.Clock()
-    assets_dir = Path(str(files("ocd_app") / "assets"))
-    if not assets_dir.exists():
-        assets_dir = Path(__file__).resolve().parents[2] / "assets"
+    assets_dir = Path(__file__).resolve().parents[2] / "assets"
+    if not assets_dir.is_dir():
+        assets_dir = Path(str(files("ocd_app") / "assets"))
     AssetManager.instance(str(assets_dir))
     InternationalisationService.getInstance(assets_dir)
 

@@ -9,7 +9,7 @@ from ocd_app.services.InternationalisationService import InternationalisationSer
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
-from ocd_app.view_models.LoginViewModel import LoginViewModel
+from ocd_app.view_models.LoginViewModel import LoginMessage, LoginViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame.event import Event
 from pygame.rect import Rect
@@ -18,6 +18,14 @@ from pygame.surface import Surface
 _TOGGLE_LABELS: dict[AuthMode, str] = {
     AuthMode.LOGIN: "login_tab",
     AuthMode.REGISTER: "register_tab",
+}
+_MESSAGE_KEYS: dict[LoginMessage, str] = {
+    LoginMessage.SESSION_EXPIRED: "auth_session_expired",
+    LoginMessage.CREDENTIALS_REQUIRED: "auth_credentials_required",
+    LoginMessage.WRONG_CREDENTIALS: "auth_wrong_credentials",
+    LoginMessage.PSEUDO_TAKEN: "auth_pseudo_taken",
+    LoginMessage.INVALID_PSEUDO: "auth_invalid_pseudo",
+    LoginMessage.SERVER_UNREACHABLE: "auth_server_unreachable",
 }
 
 
@@ -177,7 +185,7 @@ class LoginView(AbcView):
 
     def _sync_buttons(self) -> None:
         """Copy the mode into the labels of the buttons."""
-        self.submit_button.label = self.view_model.mode.value
+        self.submit_button.label = self.i18n.getValue(f"auth_{self.view_model.mode.value}")
         self.toggle_button.label = self.i18n.getValue("auth_"+_TOGGLE_LABELS[self.view_model.mode]) 
 
     # --- drawing -------------------------------------------------------------------
@@ -195,8 +203,9 @@ class LoginView(AbcView):
         for field, rect in self.field_rects.items():
             self._draw_field(rect, self._labels[field], texts[field], field is self.view_model.focused)
 
-        if self.view_model.message:
-            message = self._render(self.view_model.message, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
+        if self.view_model.message is not LoginMessage.NONE:
+            message_text = self.i18n.getValue(_MESSAGE_KEYS[self.view_model.message])
+            message = self._render(message_text, theme.GRID * 2, theme.ROUGE_HORREUR_CLAIR)
             self.screen.blit(message, message.get_rect(center=self._message_area.center))
 
         for button in self.buttons:

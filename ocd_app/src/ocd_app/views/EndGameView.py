@@ -3,9 +3,6 @@
 from collections.abc import Callable
 
 import pygame
-from pygame.rect import Rect
-from pygame.surface import Surface
-
 from ocd_app.components.Button import Button
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
@@ -14,6 +11,8 @@ from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel, EndGameWaitingStatus
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import NETWORK_STATE_UPDATED
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class EndGameView(AbcView):

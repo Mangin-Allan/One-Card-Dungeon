@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 import pygame
 from ocd_app.components.Button import Button
@@ -10,7 +11,11 @@ from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.SaveSummary import SaveSummary
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.view_models.LoadGameViewModel import LoadGameAction, LoadGameViewModel
+from ocd_app.view_models.LoadGameViewModel import (
+    LoadGameAction,
+    LoadGameMessage,
+    LoadGameViewModel,
+)
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.HomeView import HomeView
 from pygame.event import Event
@@ -55,6 +60,11 @@ class LoadGameView(AbcView):
     SCROLLBAR_GAP = 12
     DELETE_BUTTON_SIZE = 36
     POPUP_SIZE = (420, 200)
+    MESSAGE_KEYS: ClassVar[dict[LoadGameMessage, str]] = {
+        LoadGameMessage.SAVE_UNREADABLE: "load_save_unreadable",
+        LoadGameMessage.LOADING_GAME: "load_loading_game",
+        LoadGameMessage.SERVER_REFUSED_SAVE: "load_server_refused_save",
+    }
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         """
@@ -162,8 +172,14 @@ class LoadGameView(AbcView):
         if not self.view_model.saved_files:
             self.screen.blit(self._empty_message, self._empty_message.get_rect(center=self.table_rect.center))
         self._draw_scrollbar()
-        if self.view_model.message:
-            message = self._render(self.view_model.message, self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
+        if self.view_model.message is not LoadGameMessage.NONE:
+            if self.view_model.message is LoadGameMessage.SAVE_WITH_DIFFERENT_PLAYERS:
+                message_text = self.i18n.getValue("load_save_with_different_players").format(
+                    partner=self.view_model.session.partner
+                )
+            else:
+                message_text = self.i18n.getValue(self.MESSAGE_KEYS[self.view_model.message])
+            message = self._render(message_text, self.theme.GRID * 2, self.theme.CUIVRE_TEXTE)
             bottom = self.screen.get_height() - 16
             self.screen.blit(message, message.get_rect(midbottom=(self.screen.get_width() // 2, bottom)))
         if self.view_model.pending_delete is not None:

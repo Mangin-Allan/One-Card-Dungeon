@@ -1,5 +1,7 @@
 """The main menu of the game."""
 
+from typing import ClassVar
+
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.InvitePopup import InvitePopup
@@ -13,7 +15,7 @@ from ocd_app.services.InternationalisationService import InternationalisationSer
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
-from ocd_app.view_models.HomeViewModel import HomeAction, HomeViewModel
+from ocd_app.view_models.HomeViewModel import HomeAction, HomeMessage, HomeViewModel
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame.event import Event
@@ -49,6 +51,10 @@ class HomeView(AbcView):
     LEADER_RING_GAP: int = 4
     LEADER_RING_WIDTH: int = 3
     LOGOUT_BUTTON_RECT: Rect = Rect(16, 16, 112, 40)
+    MESSAGE_KEYS: ClassVar[dict[HomeMessage, str]] = {
+        HomeMessage.PARTY_LEADER_START_ONLY: "home_party_leader_start_only",
+        HomeMessage.PARTY_LEADER_LOAD_ONLY: "home_party_leader_load_only",
+    }
 
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         self.view_model = HomeViewModel(navigation_manager)
@@ -218,8 +224,9 @@ class HomeView(AbcView):
                 self._draw_blood_splatter(rect)
 
         self._draw_text(self.i18n.getValue("home_copyright"), self._body_font, self.theme.GRIS_TEXTE, (margin + 30, footer_y))
-        if self.view_model.message:
-            message = self._small_font.render(self.view_model.message, False, self.theme.CUIVRE_TEXTE)
+        if self.view_model.message is not HomeMessage.NONE:
+            message_text = self.i18n.getValue(self.MESSAGE_KEYS[self.view_model.message])
+            message = self._small_font.render(message_text, False, self.theme.CUIVRE_TEXTE)
             self.screen.blit(message, message.get_rect(midright=(width - margin - 30, footer_y + 6)))
 
         if self._logout_button.enabled:

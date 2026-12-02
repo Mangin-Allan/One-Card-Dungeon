@@ -19,7 +19,6 @@ def test_a_dead_player_can_only_heal_to_come_back() -> None:
 
     assert vm.can_heal is True
     assert vm.can_choose_stat is False
-    assert "heal" in vm.subtitle.lower()
 
 
 def test_a_base_stat_at_6_can_not_be_chosen() -> None:
@@ -27,4 +26,4 @@ def test_a_base_stat_at_6_can_not_be_chosen() -> None:
     vm = EndLvlViewModel(3, 6, stats, Mock(), Mock())
 
     assert [option.available for option in vm.stat_options] == [True, False, True, True]
-    assert "max" in vm.stat_options[1].label.lower()
+    assert vm.stat_options[1].key == "attack"

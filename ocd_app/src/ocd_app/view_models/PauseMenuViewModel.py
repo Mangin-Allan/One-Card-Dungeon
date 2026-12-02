@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from enum import Enum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+
+
+class PauseMenuMessage(Enum):
+    """Semantic messages shown by the pause menu."""
+
+    NONE = "none"
+    SAVE_FAILED = "save_failed"
 
 
 class PauseMenuViewModel:
@@ -20,7 +28,7 @@ class PauseMenuViewModel:
         on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
         has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
         on_ended (Callable[[], object]): Leaves the game cut by the other player (its crash copy is kept).
-        message (str): Why the game was not saved, empty if nothing went wrong.
+        message (PauseMenuMessage): Why the game was not saved.
 
     Methods:
         buttons(self) -> list[ButtonModel]:
@@ -57,7 +65,7 @@ class PauseMenuViewModel:
         """
         self.navigation_manager = navigation_manager
         self.on_save = on_save
-        self.message = ""
+        self.message = PauseMenuMessage.NONE
         self.resume_view = resume_view
         self.on_exit = on_exit
         self.has_ended = has_ended
@@ -89,9 +97,9 @@ class PauseMenuViewModel:
         with a message: leaving would lose the game, and end it for the partner in multiplayer.
         """
         if not self.on_save():
-            self.message = "SAVE FAILED, TRY AGAIN"
+            self.message = PauseMenuMessage.SAVE_FAILED
             return
-        self.message = ""
+        self.message = PauseMenuMessage.NONE
         self.exit()
 
     def exit(self) -> None:

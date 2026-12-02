@@ -53,6 +53,11 @@ def click(tray: DiceTray, position: tuple[int, int]) -> None:
     tray.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=position, button=1))
 
 
+@pytest.fixture(autouse=True)
+def translations(i18n_service: object) -> None:
+    """Provide in-memory labels for the component's buttons."""
+
+
 def fill_slots(tray: DiceTray) -> None:
     drag(tray, tray.homes[2], tray.slot_rects[DiceSlot.MOVE].center)
     drag(tray, tray.homes[0], tray.slot_rects[DiceSlot.ATTACK].center)

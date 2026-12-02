@@ -7,7 +7,7 @@ from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
-from ocd_app.view_models.LoginViewModel import LoginViewModel
+from ocd_app.view_models.LoginViewModel import LoginMessage, LoginViewModel
 
 
 @pytest.fixture(autouse=True)
@@ -116,7 +116,7 @@ def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
 
     assert view_model.submit()
     assert view_model.finish() is False
-    assert view_model.message == "WRONG PSEUDO OR PASSWORD"
+    assert view_model.message is LoginMessage.WRONG_CREDENTIALS
     assert view_model.password == ""
     assert session.player is None
 
@@ -125,7 +125,7 @@ def test_empty_fields_are_refused_before_asking_the_server() -> None:
     view_model, _ = make()
 
     assert not view_model.submit()
-    assert view_model.message == "PSEUDO AND PASSWORD REQUIRED"
+    assert view_model.message is LoginMessage.CREDENTIALS_REQUIRED
 
 
 def test_register_creates_the_account_and_opens_the_session() -> None:
@@ -146,7 +146,7 @@ def test_register_with_a_taken_pseudo_shows_a_message() -> None:
 
     assert view_model.submit()
     assert view_model.finish() is False
-    assert view_model.message == "PSEUDO ALREADY TAKEN"
+    assert view_model.message is LoginMessage.PSEUDO_TAKEN
 
 
 def test_switching_mode_clears_the_message() -> None:
@@ -155,7 +155,7 @@ def test_switching_mode_clears_the_message() -> None:
 
     view_model.toggle_mode()
 
-    assert view_model.message == ""
+    assert view_model.message is LoginMessage.NONE
 
 
 def test_without_service_the_shared_one_is_used() -> None:
@@ -166,9 +166,9 @@ def test_an_expired_session_is_told_once_on_the_login_screen() -> None:
     auth = FakeAuthService()
     auth.expire()
 
-    assert LoginViewModel(auth).message == "SESSION EXPIRED, LOG IN AGAIN"
+    assert LoginViewModel(auth).message is LoginMessage.SESSION_EXPIRED
     assert auth.session.expired is False
-    assert LoginViewModel(auth).message == ""
+    assert LoginViewModel(auth).message is LoginMessage.NONE
 
 
 def test_the_request_is_sent_in_the_background_without_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -207,4 +207,4 @@ def test_an_unreachable_server_shows_a_message(monkeypatch: pytest.MonkeyPatch) 
     view_model.submit()
 
     assert view_model.finish() is False
-    assert view_model.message == "SERVER UNREACHABLE"
+    assert view_model.message is LoginMessage.SERVER_UNREACHABLE

@@ -10,7 +10,6 @@ from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
 from ocd_app.views.GameView import GameView
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.board.Board import Board
-from pygame.surface import Surface
 
 
 class RemoteGameLauncher:

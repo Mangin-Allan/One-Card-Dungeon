@@ -20,6 +20,14 @@ class HomeAction(Enum):
     QUIT = "quit"
 
 
+class HomeMessage(Enum):
+    """Semantic messages shown in the home menu."""
+
+    NONE = "none"
+    PARTY_LEADER_START_ONLY = "party_leader_start_only"
+    PARTY_LEADER_LOAD_ONLY = "party_leader_load_only"
+
+
 # class HomeMenuItem(Enum):
 #     """The items of the home menu."""
 
@@ -39,7 +47,7 @@ class HomeViewModel:
         session (Session): Who is logged in, and their partner in a party.
         hovered_button (int): The index of the menu button under the mouse, -1 if none.
         profile_hovered (bool): Whether the mouse is on the profile icon.
-        message (str): The text shown in the footer.
+        message (HomeMessage): The message shown in the footer.
 
     Methods:
         menu_items (property) -> tuple[HomeMenuItem, ...]:
@@ -72,7 +80,7 @@ class HomeViewModel:
         self.session = IAuthService.instance().session if session is None else session
         self.hovered_button = -1
         self.profile_hovered = False
-        self.message = ""
+        self.message = HomeMessage.NONE
 
 
     def update_hover(self, button_index: int, profile_hovered: bool) -> None:
@@ -118,7 +126,7 @@ class HomeViewModel:
     def new_game(self) -> HomeAction:
         """Navigate to the New Game screen (solo or 2-player co-op)."""
         if self.is_guest_in_party:
-            self.message = "ONLY PARTY LEADER CAN START A GAME"
+            self.message = HomeMessage.PARTY_LEADER_START_ONLY
             return HomeAction.NONE
 
         if self.session.player and self.session.partner:
@@ -136,7 +144,7 @@ class HomeViewModel:
     def load_game(self) -> HomeAction:
         """Request the Load Game screen: the leader only, the guest waits in the main menu."""
         if self.is_guest_in_party:
-            self.message = "ONLY PARTY LEADER CAN LOAD A GAME"
+            self.message = HomeMessage.PARTY_LEADER_LOAD_ONLY
             return HomeAction.NONE
 
         if self.navigation_manager is not None:

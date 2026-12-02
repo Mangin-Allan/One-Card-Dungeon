@@ -26,7 +26,11 @@ ASSETS = Path(__file__).resolve().parents[2] / "assets"
 
 
 @pytest.fixture
-def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[AppDriver]:
+def app(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    i18n_service: object,
+) -> Iterator[AppDriver]:
     """The app on the home screen, its preferences in a temporary folder (the saves are in memory)."""
     monkeypatch.setattr(Config, "PREFERENCES_FILE", str(tmp_path / "preferences.json"))
     pygame.init()

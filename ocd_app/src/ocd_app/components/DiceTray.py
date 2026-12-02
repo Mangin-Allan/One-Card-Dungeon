@@ -7,6 +7,7 @@ import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.Die import Die
 from ocd_app.managers.AssetManager import AssetManager
+from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
@@ -79,6 +80,7 @@ class DiceTray:
                 die indices when the player validates, ready for AssignDiceAction.
         """
         self.theme: Theme = theme
+        self.i18n = InternationalisationService.getInstance()
         self.phase: TrayPhase = TrayPhase.WAITING
         self.view_model: DiceAssignmentViewModel = DiceAssignmentViewModel((Die.BLANK, Die.BLANK, Die.BLANK))
         self.animation: DiceRollAnimation | None = None
@@ -99,9 +101,15 @@ class DiceTray:
 
         button_rect: Rect = Rect(0, 0, area.width // 2, theme.BUTTON_HEIGHT)
         button_rect.midbottom = area.midbottom
-        self.roll_button: Button = Button(button_rect, theme, "Roll dice", self._roll, primary=True)
+        self.roll_button: Button = Button(
+            button_rect, theme, self.i18n.getValue("game_roll_dice"), self._roll, primary=True
+        )
         self.validate_button: Button = Button(
-            button_rect.copy(), theme, "Validate", lambda: on_validate(self.view_model.to_indices()), primary=True
+            button_rect.copy(),
+            theme,
+            self.i18n.getValue("game_validate_dice"),
+            lambda: on_validate(self.view_model.to_indices()),
+            primary=True,
         )
         self.validate_button.enabled = False
 

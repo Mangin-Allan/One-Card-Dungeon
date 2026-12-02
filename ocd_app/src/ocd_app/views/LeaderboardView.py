@@ -63,7 +63,7 @@ class LeaderboardView(AbcView):
         self._title: Surface = self._render(self.i18n.getValue("leader_board_title"), self.theme.GRID * 5, self.theme.OS_CLAIR)
         self._title_rect: Rect = self._title.get_rect(center=(width // 2, self.MARGIN + 34))
         self._empty_message: Surface = self._render(
-            self.view_model.empty_message, self.theme.GRID * 3, self.theme.GRIS_TEXTE
+            self.i18n.getValue("leader_board_no_score"), self.theme.GRID * 3, self.theme.GRIS_TEXTE
         )
         super().__init__(screen, navigation_manager)
 

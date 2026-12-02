@@ -28,6 +28,16 @@ class LoadGameAction(Enum):
     WAITING = "waiting"
 
 
+class LoadGameMessage(Enum):
+    """Semantic messages shown by the load-game screen."""
+
+    NONE = "none"
+    SAVE_WITH_DIFFERENT_PLAYERS = "save_with_different_players"
+    SAVE_UNREADABLE = "save_unreadable"
+    LOADING_GAME = "loading_game"
+    SERVER_REFUSED_SAVE = "server_refused_save"
+
+
 class LoadGameViewModel:
     """
     State and interactions of the load-game screen, independent from Pygame.
@@ -40,7 +50,7 @@ class LoadGameViewModel:
         scroll_offset (int): The index of the first visible save.
         hovered_row (int): The visible row under the mouse, -1 if none.
         pending_delete (SaveSummary | None): The save waiting for a confirmation of its deletion.
-        message (str): What the screen tells the party (waiting for the leader, wrong save...).
+        message (LoadGameMessage): The message shown to the player.
 
     Methods:
         max_scroll (property) -> int:
@@ -86,7 +96,7 @@ class LoadGameViewModel:
         self.session = IAuthService.instance().session
         self._launching: SaveSummary | None = None
         self._loaded_save: SaveSummary | None = None
-        self.message = ""
+        self.message = LoadGameMessage.NONE
 
     @property
     def max_scroll(self) -> int:
@@ -187,10 +197,12 @@ class LoadGameViewModel:
             return self._load_with_party(save)
         save_json = self.save_service.load(save.id)
         if save_json is None:
+            self.message = LoadGameMessage.SAVE_UNREADABLE
             return LoadGameAction.INVALID_SAVE
         try:
             game_manager = LibGameManagerService.from_save(save_json, save.name, save.save_id, save.crash_id)
         except (ValueError, TypeError, KeyError, ArgumentError):
+            self.message = LoadGameMessage.SAVE_UNREADABLE
             return LoadGameAction.INVALID_SAVE
         self.navigation_manager.goto(
             lambda screen, manager: GameView(screen, manager, game_manager)
@@ -200,7 +212,7 @@ class LoadGameViewModel:
     def _load_with_party(self, save: SaveSummary) -> LoadGameAction:
         # The leader was player 1 of the save: each player gets back their own character.
         if save.players != (self.session.player, self.session.partner):
-            self.message = f"NOT A SAVE WITH {self.session.partner}".upper()
+            self.message = LoadGameMessage.SAVE_WITH_DIFFERENT_PLAYERS
             return LoadGameAction.REFUSED
         save_json = self.save_service.load(save.id)
         try:
@@ -208,11 +220,11 @@ class LoadGameViewModel:
         except ValueError:
             data = None
         if not isinstance(data, dict):
-            self.message = "THIS SAVE CAN'T BE READ"
+            self.message = LoadGameMessage.SAVE_UNREADABLE
             return LoadGameAction.INVALID_SAVE
         IPartyService.instance().set_launch_mode("load", str(save.id), cast(dict[str, Any], data))
         self._launching = save
-        self.message = "LOADING THE GAME..."
+        self.message = LoadGameMessage.LOADING_GAME
         return LoadGameAction.WAITING
 
     def update(self) -> bool:
@@ -233,7 +245,7 @@ class LoadGameViewModel:
             try:
                 service.launch_game()
             except (httpx.HTTPError, OSError):
-                self.message = "THE GAME SERVER REFUSED THE SAVE"
+                self.message = LoadGameMessage.SERVER_REFUSED_SAVE
                 return True
 
         ready = service.game_ready_event
@@ -248,7 +260,7 @@ class LoadGameViewModel:
             None if loaded is None else loaded.crash_id,
         )
         if not opened:
-            self.message = "THIS SAVE CAN'T BE READ"
+            self.message = LoadGameMessage.SAVE_UNREADABLE
         return True
 
     def ask_delete(self, save: SaveSummary) -> None:

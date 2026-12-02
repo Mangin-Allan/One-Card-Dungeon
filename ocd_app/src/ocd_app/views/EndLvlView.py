@@ -1,9 +1,6 @@
 """The popup shown when a level is cleared, to choose a reward."""
 
 import pygame
-from pygame.rect import Rect
-from pygame.surface import Surface
-
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.AssetManager import AssetManager

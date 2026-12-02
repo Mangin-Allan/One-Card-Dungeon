@@ -21,8 +21,6 @@ class LeaderboardViewModel:
         entries (list[str]): The rows of the leaderboard, best score first. Empty for now.
 
     Methods:
-        empty_message(self) -> str:
-            The text shown when there is no score.
         back(self) -> LeaderboardAction:
             Ask to leave the screen.
     """
@@ -30,14 +28,6 @@ class LeaderboardViewModel:
     def __init__(self) -> None:
         """Create the state of the screen, with no score."""
         self.entries: list[str] = []
-
-    @property
-    def empty_message(self) -> str:
-        """
-        Returns:
-            str: The text shown when there is no score.
-        """
-        return "NO SCORE YET"
 
     def back(self) -> LeaderboardAction:
         """

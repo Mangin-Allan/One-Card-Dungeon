@@ -30,7 +30,7 @@ import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TypeAlias, cast
+from typing import TypeAlias, TypeGuard, cast
 
 import pygame
 from pygame.display import get_surface
@@ -207,7 +207,7 @@ class RedrawDebugger:
         if rectangle is None:
             return [screen.get_rect()]
         if RedrawDebugger._is_rect_value(rectangle):
-            candidates: list[RectValue | None] = [cast(RectValue, rectangle)]
+            candidates: list[RectValue | None] = [rectangle]
         else:
             candidates = list(cast(Sequence[RectValue | None], rectangle))
         screen_rect = screen.get_rect()
@@ -221,23 +221,29 @@ class RedrawDebugger:
         return rects
 
     @staticmethod
-    def _is_rect_value(value: object) -> bool:
+    def _is_rect_value(value: object) -> TypeGuard[RectValue]:
         """Distinguish a single rect tuple from a sequence of rects."""
         if isinstance(value, Rect):
             return True
         if not isinstance(value, tuple):
             return False
-        if len(value) == 4:
-            return all(isinstance(coordinate, int) for coordinate in value)
+        values = cast(tuple[object, ...], value)
+        if len(values) == 4:
+            return all(isinstance(coordinate, int) for coordinate in values)
         return (
-            len(value) == 2
+            len(values) == 2
             and all(
-                isinstance(pair, tuple)
-                and len(pair) == 2
-                and all(isinstance(coordinate, int) for coordinate in pair)
-                for pair in value
+                RedrawDebugger._is_position_or_size(pair)
+                for pair in values
             )
         )
+
+    @staticmethod
+    def _is_position_or_size(value: object) -> bool:
+        if not isinstance(value, tuple):
+            return False
+        pair = cast(tuple[object, ...], value)
+        return len(pair) == 2 and all(isinstance(coordinate, int) for coordinate in pair)
 
     @staticmethod
     def _rect_from_value(value: RectValue) -> Rect:
