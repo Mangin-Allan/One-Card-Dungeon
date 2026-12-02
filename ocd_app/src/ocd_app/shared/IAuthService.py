@@ -28,7 +28,7 @@ class IAuthService(ABC):
         expire(self) -> None:
             End the session whose tokens are no longer accepted: the game goes back to the login screen.
         logout(self) -> None:
-            End the session on purpose (the game is closed).
+            End the session on purpose.
     """
 
     _instance: ClassVar["IAuthService | None"] = None
@@ -108,6 +108,9 @@ class IAuthService(ABC):
         self.session.expired = True
 
     def logout(self) -> None:
-        """End the session on purpose (the game is closed): its tokens are forgotten."""
+        """End the session on purpose: its credentials and player identity are forgotten."""
         self.session.token = None
         self.session.refresh_token = None
+        self.session.player = None
+        self.session.partner = None
+        self.session.expired = False

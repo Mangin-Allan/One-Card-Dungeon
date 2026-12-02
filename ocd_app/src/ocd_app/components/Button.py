@@ -4,7 +4,8 @@ from collections.abc import Callable
 
 import pygame
 from ocd_app.services.Themes import Theme
-from pygame import Rect, Surface
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class Button:

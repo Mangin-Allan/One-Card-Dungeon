@@ -18,7 +18,7 @@ class Theme:
 
     Attributes:
         CHARBON, FER_NOIR, CUIVRE, OS_CLAIR, VERT_DE_GRIS, ROUILLE (Color): The palette of the charter.
-        CUIVRE_CLAIR, CUIVRE_TEXTE, ROUGE_HORREUR, ROUGE_HORREUR_CLAIR, BOIS_SOMBRE,
+        CUIVRE_CLAIR, CUIVRE_TEXTE, OR, ROUGE_HORREUR, ROUGE_HORREUR_CLAIR, BOIS_SOMBRE,
         BOIS_BORD, GRIS_TEXTE, GRIS_BORD (Color):
             The variants used by the panels and the buttons.
         VERT_ZONE (Color): The veil over the tiles the player can move to.
@@ -39,6 +39,7 @@ class Theme:
     OS_CLAIR: Color = (0xE8, 0xE9, 0xE1)
     VERT_DE_GRIS: Color = (0x54, 0x77, 0x6B)
     ROUILLE: Color = (0x9C, 0x65, 0x47)
+    OR: Color = (0xD4, 0xAF, 0x37)
     ROUGE_HORREUR: Color = (0x68, 0x19, 0x1D)
     ROUGE_HORREUR_CLAIR: Color = (0xBE, 0x30, 0x30)
     CUIVRE_CLAIR: Color = (0xB1, 0x7B, 0x4D)

@@ -155,6 +155,29 @@ def test_lobby_connect_and_disconnect_lifecycle(
     assert "Alice" not in lobby_manager.online_players
 
 
+def test_lobby_client_can_leave_and_both_members_receive_solo_parties(
+    sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
+) -> None:
+    fake_sio, lobby_manager, _ = sio_env
+
+    async def scenario() -> None:
+        connect = fake_sio.handlers["connect"]
+        await connect("sid-alice", {}, {"channel": "lobby", "pseudo": "Alice", "token": _make_token("Alice")})
+        await connect("sid-bob", {}, {"channel": "lobby", "pseudo": "Bob", "token": _make_token("Bob")})
+        invite = await lobby_manager.send_invite("Alice", "Bob")
+        await lobby_manager.accept_invite(invite.invite_id, "Bob")
+        fake_sio.clear_emitted()
+
+        await fake_sio.handlers["client_message"]("sid-bob", {"type": "LEAVE_PARTY"})
+
+    _run(scenario())
+
+    assert lobby_manager.get_party_by_player("Alice").members == ["Alice"]
+    assert lobby_manager.get_party_by_player("Bob").members == ["Bob"]
+    assert fake_sio.messages_for("sid-alice")[0]["party"]["members"] == ["Alice"]
+    assert fake_sio.messages_for("sid-bob")[0]["party"]["members"] == ["Bob"]
+
+
 def test_game_connect_invalid_player_index_and_valid_lifecycle(
     sio_env: tuple[FakeSocketIOServer, LobbyManager, RoomManager],
 ) -> None:

@@ -41,6 +41,13 @@ def test_a_die_on_the_range_hides_the_move_slot() -> None:
     assert DiceSlot.MOVE not in vm.available_slots
 
 
+def test_first_empty_slot_skips_move_when_a_die_is_on_the_range() -> None:
+    vm = DiceAssignmentRangerViewModel((1, 2, 3))
+    vm.assign(0, DiceSlot.RANGE)
+
+    assert vm.first_empty_slot(1) is DiceSlot.ATTACK
+
+
 def test_the_move_slot_comes_back_when_the_range_die_leaves() -> None:
     vm = DiceAssignmentRangerViewModel((1, 2, 3))
     vm.assign(0, DiceSlot.RANGE)

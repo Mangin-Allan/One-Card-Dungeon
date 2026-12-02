@@ -367,6 +367,9 @@ async def _handle_lobby_message(
                     receiver=pseudo,
                 )
 
+            case "LEAVE_PARTY":
+                await lobby_manager.leave_party(pseudo)
+
             case "SET_LAUNCH_MODE":
                 await lobby_manager.set_launch_mode(
                     pseudo=pseudo,

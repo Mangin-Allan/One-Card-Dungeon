@@ -4,7 +4,7 @@ import math
 
 import pygame
 from ocd_app.components.Button import Button
-from pygame import Surface
+from pygame.surface import Surface
 
 
 class SettingsButton(Button):

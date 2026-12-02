@@ -48,6 +48,18 @@ def test_a_party_shows_player_one_and_player_two() -> None:
     assert HomeViewModel(session=Session(player="alice", partner="bob")).profiles == ("alice", "bob")
 
 
+def test_party_leader_is_exposed_for_the_group_profiles(lobby: FakeLobbyService) -> None:
+    view_model = HomeViewModel(session=Session(player="bob", partner="testplayer"))
+
+    assert view_model.party_leader == "testplayer"
+
+
+def test_party_leader_is_not_shown_without_a_partner() -> None:
+    view_model = HomeViewModel(session=Session(player="testplayer"))
+
+    assert view_model.party_leader is None
+
+
 def test_new_game_returns_navigation_action() -> None:
     assert HomeViewModel().new_game() is HomeAction.NEW_GAME
 

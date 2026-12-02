@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 
 import pygame
 from ocd_app.components.PixelFrame import PixelFrame
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager
@@ -83,7 +84,9 @@ class AbcView(ABC):
         if not dirty:
             return
         self.draw()
-        pygame.display.update(dirty)
+        pygame.display.update(
+            [(rect.x, rect.y, rect.width, rect.height) for rect in dirty]
+        )
 
     def _merge_rects(self, rects: Iterable[RectLike]) -> list[Rect]:
         """Clip the regions to the screen, drop the empty ones and merge the overlapping ones."""

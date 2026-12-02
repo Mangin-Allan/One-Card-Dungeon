@@ -50,6 +50,7 @@ def test_query_is_limited_to_max_length() -> None:
 
     assert view_model.type_text(long_pseudo) is True
     assert len(view_model.query) == ProfilePopupViewModel.MAX_LENGTH
+    assert ProfilePopupViewModel.MAX_LENGTH == 32
     assert view_model.type_text("b") is False
 
 

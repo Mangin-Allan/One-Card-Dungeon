@@ -10,8 +10,9 @@ from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 from ocd_app.view_models.LoginViewModel import LoginViewModel
 from ocd_app.views.AbcView import AbcView
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 _TOGGLE_LABELS: dict[AuthMode, str] = {
     AuthMode.LOGIN: "NO ACCOUNT? REGISTER",
@@ -210,7 +211,16 @@ class LoginView(AbcView):
         PixelFrame(rect, theme, theme.FER_NOIR, border, decorative_corners=False).draw(self.screen)
         shown = text + ("_" if focused else "")
         rendered = self._render(shown, theme.GRID * 2 + 4, theme.OS_CLAIR)
-        self.screen.blit(rendered, rendered.get_rect(midleft=(rect.left + theme.GRID * 2, rect.centery)))
+        padding = theme.GRID * 2
+        text_clip = rect.inflate(-2 * padding, 0)
+        old_clip = self.screen.get_clip()
+        self.screen.set_clip(text_clip)
+        text_left = text_clip.left + min(0, text_clip.width - rendered.get_width())
+        self.screen.blit(
+            rendered,
+            (text_left, rect.centery - rendered.get_height() // 2),
+        )
+        self.screen.set_clip(old_clip)
 
     def _render(self, text: str, size: int, color: Color) -> Surface:
         """Render a text with the pixel font of the theme."""

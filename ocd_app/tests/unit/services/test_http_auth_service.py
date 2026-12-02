@@ -182,11 +182,13 @@ def test_an_api_that_does_not_answer_keeps_the_session() -> None:
 
 def test_a_logout_ends_the_session_in_the_api(api_url: str) -> None:
     auth = logged(api_url)
+    auth.session.partner = "bob"
 
     auth.logout()
 
     assert FakeApiHandler.logouts == ["refresh-alice-1"]
     assert (auth.session.token, auth.session.refresh_token) == (None, None)
+    assert (auth.session.player, auth.session.partner) == (None, None)
     assert auth.session.expired is False
 
 

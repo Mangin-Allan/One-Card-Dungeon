@@ -1,17 +1,19 @@
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.components.TextLayout import wrap_text
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.IPartyService import IPartyService
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class InvitePopup:
     """Popup affichée chez le joueur invité lorsqu'une demande de groupe arrive."""
 
     WIDTH: int = 380
-    HEIGHT: int = 190
+    HEIGHT: int = 220
 
     def __init__(self, center: tuple[int, int], theme: Theme, invite_data: dict[str, str]) -> None:
         self.theme = theme
@@ -71,8 +73,17 @@ class InvitePopup:
         title = self._render("PARTY INVITE", theme.GRID * 3, theme.CUIVRE_TEXTE)
         surface.blit(title, title.get_rect(midtop=(self.rect.centerx, self.rect.top + 2 * theme.GRID)))
 
-        msg = self._render(f"{self.sender.upper()} INVITES YOU", theme.GRID * 2, theme.OS_CLAIR)
-        surface.blit(msg, msg.get_rect(center=(self.rect.centerx, self.rect.centery - theme.GRID)))
+        font = theme.get_font(theme.GRID * 2)
+        lines = wrap_text(
+            f"{self.sender.upper()} INVITES YOU",
+            font,
+            self.rect.width - 8 * theme.GRID,
+        )
+        line_height = font.get_linesize()
+        top = self.rect.centery - len(lines) * line_height // 2 - theme.GRID
+        for index, line in enumerate(lines):
+            msg = font.render(line, False, theme.OS_CLAIR)
+            surface.blit(msg, msg.get_rect(midtop=(self.rect.centerx, top + index * line_height)))
 
         self.accept_button.draw(surface)
         self.decline_button.draw(surface)

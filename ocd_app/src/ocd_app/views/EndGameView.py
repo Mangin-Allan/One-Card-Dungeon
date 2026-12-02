@@ -11,6 +11,8 @@ from ocd_app.view_models.ButtonModel import ButtonModel
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import NETWORK_STATE_UPDATED
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class EndGameView(AbcView):
@@ -23,12 +25,12 @@ class EndGameView(AbcView):
         BUTTON_GAP (int): The space between two buttons.
         theme (Theme): The colors and the fonts to draw with, shared through the navigation manager.
         view_model (EndGameViewModel): The content of the popup.
-        backdrop (pygame.Surface): A copy of the screen when the popup is created: the view behind.
-        panel (pygame.Rect): The position and the size of the popup.
+        backdrop (Surface): A copy of the screen when the popup is created: the view behind.
+        panel (Rect): The position and the size of the popup.
         buttons (list[Button]): The buttons of the popup, the first one is the primary action.
         actions (dict[str, Callable[[], None]]): What to do for each action of the view model.
-        veil (pygame.Surface): The translucent layer that darkens the view behind the popup.
-        texts (list[tuple[pygame.Surface, pygame.Rect]]): The texts already rendered, with their position.
+        veil (Surface): The translucent layer that darkens the view behind the popup.
+        texts (list[tuple[Surface, Rect]]): The texts already rendered, with their position.
 
     Methods:
         handle_event(self, event: pygame.event.Event) -> None:
@@ -43,7 +45,7 @@ class EndGameView(AbcView):
 
     def __init__(
         self,
-        screen: pygame.Surface,
+        screen: Surface,
         navigation_manager: NavigationManager,
         won: bool,
         level: int,
@@ -53,7 +55,7 @@ class EndGameView(AbcView):
         Create the popup and draw it.
 
         Args:
-            screen (pygame.Surface): The surface on which the view is displayed.
+            screen (Surface): The surface on which the view is displayed.
                 What it shows now becomes the darkened background of the popup.
             navigation_manager (NavigationManager): The manager used to change view.
             won (bool): If the game is won.
@@ -64,24 +66,24 @@ class EndGameView(AbcView):
         screen_size: tuple[int, int] = screen.get_size()
         self.theme: Theme = navigation_manager.theme
         self.view_model: EndGameViewModel = EndGameViewModel(won, level, navigation_manager, game_manager)
-        self.backdrop: pygame.Surface = screen.copy()
+        self.backdrop: Surface = screen.copy()
         self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self.view_model.menu}
-        self.panel: pygame.Rect = pygame.Rect((0, 0), self.PANEL_SIZE)
+        self.panel: Rect = Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
         self.buttons: list[Button] = []
         self._build_buttons()
 
-        self.veil: pygame.Surface = pygame.Surface(screen_size, pygame.SRCALPHA)
+        self.veil: Surface = Surface(screen_size, pygame.SRCALPHA)
         self.veil.fill((*self.theme.CHARBON, 200))
 
         # The view model never changes, so the texts are rendered only once.
         title_color: Color = self.theme.ROUILLE
         if won:
             title_color = self.theme.OS_CLAIR
-        header: pygame.Surface = self.theme.get_font(14).render(self.view_model.header, False, self.theme.GRIS_TEXTE)
-        title: pygame.Surface = self.theme.get_font(48).render(self.view_model.title, False, title_color)
-        subtitle: pygame.Surface = self.theme.get_font(18).render(self.view_model.subtitle, False, self.theme.CUIVRE_TEXTE)
-        self.texts: list[tuple[pygame.Surface, pygame.Rect]] = [
+        header: Surface = self.theme.get_font(14).render(self.view_model.header, False, self.theme.GRIS_TEXTE)
+        title: Surface = self.theme.get_font(48).render(self.view_model.title, False, title_color)
+        subtitle: Surface = self.theme.get_font(18).render(self.view_model.subtitle, False, self.theme.CUIVRE_TEXTE)
+        self.texts: list[tuple[Surface, Rect]] = [
             (header, header.get_rect(topleft=(self.panel.left + 32, self.panel.top + 24))),
             (title, title.get_rect(center=(self.panel.centerx, self.panel.top + 100))),
             (subtitle, subtitle.get_rect(center=(self.panel.centerx, self.panel.top + 150))),
@@ -97,7 +99,7 @@ class EndGameView(AbcView):
         button_index: int
         model: ButtonModel
         for button_index, model in enumerate(models):
-            rect: pygame.Rect = pygame.Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
+            rect: Rect = Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
             rect.centerx = self.panel.centerx
             rect.top = first_top + button_index * step
             self.buttons.append(Button(rect, self.theme, model.label, self.actions[model.action], primary=model.primary))
@@ -147,8 +149,8 @@ class EndGameView(AbcView):
             accent = self.theme.VERT_DE_GRIS
         pygame.draw.rect(self.screen, accent, (self.panel.left + 32, self.panel.top, self.panel.width - 64, 2))
 
-        text: pygame.Surface
-        rect: pygame.Rect
+        text: Surface
+        rect: Rect
         for text, rect in self.texts:
             self.screen.blit(text, rect)
 
@@ -157,6 +159,5 @@ class EndGameView(AbcView):
             button.draw(self.screen)
         waiting_text: str | None = self.view_model.waiting_text
         if waiting_text is not None:
-            waiting: pygame.Surface = self.theme.get_font(18).render(waiting_text, False, self.theme.GRIS_TEXTE)
+            waiting: Surface = self.theme.get_font(18).render(waiting_text, False, self.theme.GRIS_TEXTE)
             self.screen.blit(waiting, waiting.get_rect(center=(self.panel.centerx, self.panel.bottom - 70)))
-

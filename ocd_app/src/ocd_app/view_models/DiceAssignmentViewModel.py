@@ -60,6 +60,13 @@ class DiceAssignmentViewModel:
         """
         return (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
 
+    def first_empty_slot(self, die: int) -> DiceSlot | None:
+        """Return the first available empty slot for a die, or None if there is none."""
+        return next(
+            (slot for slot in self._available_slots_for(die) if self.die_in(slot) is None),
+            None,
+        )
+
     def assign(self, die: int, slot: DiceSlot) -> None:
         """
         Put a die in a slot. If the slot holds another die, that die takes the

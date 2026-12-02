@@ -79,6 +79,42 @@ class TestLobbyManager:
 
         asyncio.run(run())
 
+    def test_leaving_a_party_puts_both_members_in_separate_solo_parties(self) -> None:
+        async def run() -> None:
+            lobby = LobbyManager()
+            emit_mock = AsyncMock()
+            lobby.set_emitter(emit_mock)
+            await lobby.connect("Alice", "sid-alice")
+            await lobby.connect("Bob", "sid-bob")
+            invite = await lobby.send_invite("Alice", "Bob")
+            party = await lobby.accept_invite(invite.invite_id, "Bob")
+
+            await lobby.leave_party("Bob")
+
+            alice_party = lobby.get_party_by_player("Alice")
+            bob_party = lobby.get_party_by_player("Bob")
+            assert alice_party is not None and alice_party.members == ["Alice"]
+            assert bob_party is not None and bob_party.members == ["Bob"]
+            assert alice_party is not bob_party
+            assert party.party_id not in lobby.parties
+            assert emit_mock.await_count == 5
+            assert emit_mock.await_args_list[-2].args[0] == "sid-alice"
+            assert emit_mock.await_args_list[-2].args[1]["party"]["members"] == ["Alice"]
+            assert emit_mock.await_args_list[-1].args[0] == "sid-bob"
+            assert emit_mock.await_args_list[-1].args[1]["party"]["members"] == ["Bob"]
+
+        asyncio.run(run())
+
+    def test_a_solo_player_cannot_leave_a_party(self) -> None:
+        async def run() -> None:
+            lobby = LobbyManager()
+            await lobby.connect("Alice", "sid-alice")
+
+            with pytest.raises(ValueError, match="NOT_IN_PARTY"):
+                await lobby.leave_party("Alice")
+
+        asyncio.run(run())
+
     def test_a_player_coming_back_on_a_new_socket_keeps_the_party(self) -> None:
         async def run() -> None:
             lobby = LobbyManager()

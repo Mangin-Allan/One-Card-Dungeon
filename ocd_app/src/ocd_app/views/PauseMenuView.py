@@ -8,6 +8,8 @@ from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.AbcView import AbcView
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class PauseMenuView(AbcView):
@@ -20,9 +22,9 @@ class PauseMenuView(AbcView):
         BUTTON_GAP (int): The space between two buttons.
         theme (Theme): The colors and the fonts to draw with.
         view_model (PauseMenuViewModel): The content and the actions of the popup.
-        backdrop (pygame.Surface): A copy of the screen when the popup is created: the game behind.
-        veil (pygame.Surface): The translucent layer that darkens the game behind the popup.
-        panel (pygame.Rect): The position and the size of the popup.
+        backdrop (Surface): A copy of the screen when the popup is created: the game behind.
+        veil (Surface): The translucent layer that darkens the game behind the popup.
+        panel (Rect): The position and the size of the popup.
         buttons (list[Button]): The buttons of the popup, the first one is the primary action.
 
     Methods:
@@ -38,7 +40,7 @@ class PauseMenuView(AbcView):
 
     def __init__(
         self,
-        screen: pygame.Surface,
+        screen: Surface,
         navigation_manager: NavigationManager,
         view_model: PauseMenuViewModel,
     ) -> None:
@@ -46,7 +48,7 @@ class PauseMenuView(AbcView):
         Create the popup and draw it.
 
         Args:
-            screen (pygame.Surface): The surface on which the view is displayed.
+            screen (Surface): The surface on which the view is displayed.
                 What it shows now becomes the darkened background of the popup.
             navigation_manager (NavigationManager): The manager used to change view.
             view_model (PauseMenuViewModel): The content and the actions of the popup.
@@ -54,10 +56,10 @@ class PauseMenuView(AbcView):
         screen_size = screen.get_size()
         self.theme: Theme = navigation_manager.theme
         self.view_model = view_model
-        self.backdrop: pygame.Surface = screen.copy()
-        self.veil = pygame.Surface(screen_size, pygame.SRCALPHA)
+        self.backdrop: Surface = screen.copy()
+        self.veil = Surface(screen_size, pygame.SRCALPHA)
         self.veil.fill((*self.theme.CHARBON, 200))
-        self.panel = pygame.Rect((0, 0), self.PANEL_SIZE)
+        self.panel = Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
 
         actions: dict[str, Callable[[], None]] = {
@@ -70,7 +72,7 @@ class PauseMenuView(AbcView):
         first_top = self.panel.bottom - 32 - len(models) * step + self.BUTTON_GAP
         self.buttons: list[Button] = []
         for index, model in enumerate(models):
-            rect = pygame.Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
+            rect = Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
             rect.centerx = self.panel.centerx
             rect.top = first_top + index * step
             self.buttons.append(Button(rect, self.theme, model.label, actions[model.action], primary=model.primary))

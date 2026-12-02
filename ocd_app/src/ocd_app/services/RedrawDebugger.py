@@ -33,8 +33,9 @@ from dataclasses import dataclass
 from typing import TypeAlias, cast
 
 import pygame
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 # One rect, as pygame accepts it: Rect, (x, y, w, h) or ((x, y), (w, h)).
 RectValue: TypeAlias = Rect | tuple[int, int, int, int] | tuple[tuple[int, int], tuple[int, int]]
@@ -202,7 +203,7 @@ class RedrawDebugger:
             return [screen.get_rect()]
         candidates: list[RectValue | None]
         try:  # a single rect: Rect, (x, y, w, h), ((x, y), (w, h))...
-            candidates = [Rect(cast(RectValue, rectangle))]
+            candidates = [RedrawDebugger._rect_from_value(cast(RectValue, rectangle))]
         except TypeError:  # several rects
             candidates = list(cast(Sequence[RectValue | None], rectangle))
         screen_rect = screen.get_rect()
@@ -210,10 +211,21 @@ class RedrawDebugger:
         for candidate in candidates:
             if candidate is None:
                 continue
-            rect = Rect(candidate).clip(screen_rect)
+            rect = RedrawDebugger._rect_from_value(candidate).clip(screen_rect)
             if rect.width and rect.height:
                 rects.append(rect)
         return rects
+
+    @staticmethod
+    def _rect_from_value(value: RectValue) -> Rect:
+        """Convert each supported pygame rect representation without relying on broad stubs."""
+        if isinstance(value, Rect):
+            return value.copy()
+        if len(value) == 2:
+            position, size = value
+            return Rect(position[0], position[1], size[0], size[1])
+        left, top, width, height = value
+        return Rect(left, top, width, height)
 
     def _record(self, rects: list[Rect], screen: Surface) -> None:
         """

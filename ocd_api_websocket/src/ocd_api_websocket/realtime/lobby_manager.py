@@ -216,6 +216,21 @@ class LobbyManager:
                 })
         self.player_party.pop(pseudo, None)
 
+    async def leave_party(self, pseudo: str) -> None:
+        """Disband the player's party and put every member in a fresh solo party."""
+        party = self.get_party_by_player(pseudo)
+        if party is None or len(party.members) < 2:
+            raise ValueError("NOT_IN_PARTY")
+
+        self.parties.pop(party.party_id, None)
+        for member in party.members:
+            solo_party = self._ensure_solo_party(member)
+            await self.notify_player(member, {
+                "type": "PARTY_UPDATED",
+                "party": solo_party.to_dict(),
+                "info": f"{pseudo} a quitté le groupe.",
+            })
+
     async def restore_party(self, members: list[str], classes: list[str]) -> Party:
         """
         Put the players of a game back in one party, and tell them.

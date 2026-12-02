@@ -11,8 +11,9 @@ import warnings
 from collections.abc import Callable, Sequence
 
 import pygame
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 # What pygame.display.update accepts: one rect, several rects, or None (whole screen).
 UpdateArgument = Rect | Sequence[Rect] | None

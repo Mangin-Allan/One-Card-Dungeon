@@ -4,6 +4,7 @@ import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.Themes import Color
 from ocd_lib.models.entities.AbcEntity import AbcEntity
+from pygame.rect import Rect
 from pygame.surface import Surface
 
 
@@ -13,7 +14,7 @@ class EntitySurface(Surface):
     by its side (see MapSurface). It redraws itself when the entity changes.
 
     Attributes:
-        liste (list[pygame.Rect]): Where the surface adds its rect each time it is redrawn.
+        liste (list[Rect]): Where the surface adds its rect each time it is redrawn.
 
     Methods:
         entity (property) -> AbcEntity:
@@ -24,13 +25,13 @@ class EntitySurface(Surface):
             The die of an entity, also drawn alone (the panel of the other player).
     """
 
-    def __init__(self, entity: AbcEntity, liste: list[pygame.Rect], color: Color) -> None:
+    def __init__(self, entity: AbcEntity, liste: list[Rect], color: Color) -> None:
         """
         Create the surface of an entity and listen to its changes.
 
         Args:
             entity (AbcEntity): The entity shown.
-            liste (list[pygame.Rect]): Where the rect of the surface is added after each redraw.
+            liste (list[Rect]): Where the rect of the surface is added after each redraw.
             color (Color): The tint of the die (added to the black die).
         """
         self._color = color

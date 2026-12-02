@@ -17,14 +17,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from types import TracebackType
-from typing import final
+from typing import cast, final
 
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Themes import Theme
 from ocd_app.views.AbcView import AbcView
-from pygame import Rect, Surface
 from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 # What the views give to pygame.display.update: one Rect, several, or nothing (whole screen).
 UpdateArgument = Rect | Sequence[Rect] | None
@@ -134,8 +135,11 @@ def changed_pixels_outside(before: Surface, after: Surface, rects: Sequence[Rect
         int: The number of changed pixels that were not pushed.
     """
     width, height = after.get_size()
-    before_bytes: bytes = pygame.image.tobytes(before, "RGB")
-    after_bytes: bytes = pygame.image.tobytes(after, "RGB")
+    image_tobytes = cast(
+        Callable[[Surface, str], bytes], getattr(pygame.image, "tobytes")  # noqa: B009
+    )
+    before_bytes = image_tobytes(before, "RGB")
+    after_bytes = image_tobytes(after, "RGB")
     row_size = width * 3
     outside = 0
     for y in range(height):

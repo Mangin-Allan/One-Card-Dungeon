@@ -7,6 +7,7 @@ update the display.
 """
 
 import os
+from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
@@ -14,6 +15,7 @@ from collections.abc import Iterator
 
 import pygame
 import pytest
+from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.RedrawCheck import (
     UpdateSpy,
     click,
@@ -28,12 +30,14 @@ from ocd_app.views.NewGameView import NewGameView
 from pygame import Rect, Surface
 
 SCREEN_SIZE: tuple[int, int] = (640, 480)
+ASSETS_DIRECTORY = Path(__file__).resolve().parents[3] / "assets"
 
 
 @pytest.fixture
 def screen() -> Iterator[Surface]:
     """A display surface of the app size, on the dummy video driver."""
     pygame.init()
+    AssetManager.instance(str(ASSETS_DIRECTORY))
     surface = pygame.display.set_mode(SCREEN_SIZE)
     yield surface
     pygame.quit()
@@ -52,6 +56,7 @@ def test_home_view_pushes_only_what_changes(screen: Surface) -> None:
             motion(centers[1]),
             motion(centers[4]),  # quit: blood splatter
             motion((5, 5)),
+            motion(view._logout_button.rect.center),
             motion(view.profile_center),
             click(view.profile_center),  # footer message
             motion(centers[3]),  # every menu button opens a screen now: only the profile shows a message

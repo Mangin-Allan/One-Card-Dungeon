@@ -5,7 +5,8 @@ from collections.abc import Callable
 from ocd_app.components.Button import Button
 from ocd_app.components.PlayerPanel import PlayerPanel
 from ocd_app.services.Themes import Theme
-from pygame import Rect, Surface
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class RerollPlayerPanel(PlayerPanel):

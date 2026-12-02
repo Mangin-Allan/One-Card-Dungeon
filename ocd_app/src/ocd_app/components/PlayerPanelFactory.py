@@ -6,7 +6,8 @@ from ocd_app.components.PlayerPanel import PlayerPanel
 from ocd_app.components.RerollPlayerPanel import RerollPlayerPanel
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
-from pygame import Rect, Surface
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class PlayerPanelFactory:

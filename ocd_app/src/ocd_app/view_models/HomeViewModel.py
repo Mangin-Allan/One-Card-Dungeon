@@ -96,6 +96,16 @@ class HomeViewModel:
         return tuple(pseudo for pseudo in (self.session.player, self.session.partner) if pseudo is not None)
 
     @property
+    def party_leader(self) -> str | None:
+        """The leader's pseudo when the current two-player party is known."""
+        if not self.session.player or not self.session.partner:
+            return None
+        from ocd_app.shared.IPartyService import IPartyService
+
+        leader = getattr(IPartyService.instance(), "party", {}).get("leader")
+        return leader if isinstance(leader, str) and leader in self.profiles else None
+
+    @property
     def is_guest_in_party(self) -> bool:
         """True si le joueur est dans un groupe mais n'en est pas le chef."""
         if not self.session.player or not self.session.partner:
