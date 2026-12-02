@@ -1,9 +1,8 @@
 from unittest.mock import MagicMock
 
-from pytest import MonkeyPatch
-
 from ocd_app.services.ApiPartyService import ApiPartyService
 from ocd_app.shared.IAuthService import IAuthService
+from pytest import MonkeyPatch
 
 
 class FakeBridge:

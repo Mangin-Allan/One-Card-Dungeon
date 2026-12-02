@@ -12,7 +12,8 @@ from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.services.Config import Config
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.Preferences import Language, PreferencesStore
-from ocd_app.services.RedrawCheck import UpdateSpy, click as click_event, play
+from ocd_app.services.RedrawCheck import UpdateSpy, play
+from ocd_app.services.RedrawCheck import click as click_event
 from ocd_app.views.EndGameView import EndGameView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
