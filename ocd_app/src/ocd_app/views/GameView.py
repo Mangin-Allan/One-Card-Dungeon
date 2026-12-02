@@ -984,7 +984,8 @@ class GameView(AbcView):
                     self._drag_pos = event.pos
                     self._drag_start_pos = event.pos
                     self._drag_moved = False
-                    self.refresh_rects([self._die_rect_at(self._drag_pos)])
+                    old_rect = self._get_tray_die_rects()[die_index]
+                    self.refresh_rects([old_rect.union(self._die_rect_at(self._drag_pos))])
                     return
 
             for button in (
