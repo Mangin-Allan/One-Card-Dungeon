@@ -27,7 +27,7 @@ def test_choosing_a_language_keeps_it_for_the_next_launch(tmp_path: Path) -> Non
 
     assert changed
     assert view_model.language is Language.ENGLISH
-    assert store.load().language is Language.ENGLISH
+    assert store._load().language is Language.ENGLISH
 
 
 def test_choosing_the_current_language_changes_nothing(tmp_path: Path) -> None:
@@ -43,7 +43,7 @@ def test_the_music_volume_goes_by_steps_of_ten_and_is_kept(tmp_path: Path) -> No
 
     assert changed
     assert view_model.music_label == "40%"
-    assert store.load().music_volume == 40
+    assert store._load().music_volume == 40
 
 
 def test_the_effects_volume_is_set_apart_from_the_music(tmp_path: Path) -> None:
@@ -51,7 +51,7 @@ def test_the_effects_volume_is_set_apart_from_the_music(tmp_path: Path) -> None:
 
     view_model.change_effects_volume(1)
 
-    assert store.load() == Preferences(Language.FRENCH, 50, 60)
+    assert store._load() == Preferences(Language.FRENCH, 50, 60)
 
 
 def test_a_volume_can_not_go_above_one_hundred(tmp_path: Path) -> None:

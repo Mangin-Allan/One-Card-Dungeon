@@ -6,7 +6,7 @@ from ocd_app.services.Preferences import Language, Preferences, PreferencesStore
 
 
 def test_without_a_file_the_default_preferences_are_used(tmp_path: Path) -> None:
-    preferences = PreferencesStore(tmp_path / "preferences.json").load()
+    preferences = PreferencesStore(tmp_path / "preferences.json")._load()
 
     assert preferences == Preferences(language=Language.FRENCH, music_volume=100, effects_volume=100)
 
@@ -17,7 +17,7 @@ def test_saved_preferences_are_read_back(tmp_path: Path) -> None:
 
     store.save(saved)
 
-    assert store.load() == saved
+    assert store._load() == saved
 
 
 def test_the_file_stores_the_language_by_its_code(tmp_path: Path) -> None:
@@ -35,14 +35,14 @@ def test_an_unreadable_file_falls_back_to_the_defaults(tmp_path: Path, content: 
     path = tmp_path / "preferences.json"
     path.write_text(content, encoding="utf-8")
 
-    assert PreferencesStore(path).load() == Preferences()
+    assert PreferencesStore(path)._load() == Preferences()
 
 
 def test_a_wrong_value_falls_back_to_its_default_only(tmp_path: Path) -> None:
     path = tmp_path / "preferences.json"
     path.write_text(json.dumps({"language": "de", "music_volume": 250, "effects_volume": 40}), encoding="utf-8")
 
-    preferences = PreferencesStore(path).load()
+    preferences = PreferencesStore(path)._load()
 
     assert preferences == Preferences(language=Language.FRENCH, music_volume=100, effects_volume=40)
 
@@ -60,7 +60,7 @@ def test_instance_returns_the_shared_store_and_keeps_saved_preferences_in_memory
     shared_store = PreferencesStore.instance()
 
     assert shared_store is store
-    assert shared_store.load() == saved
+    assert shared_store._load() == saved
 
 
 def test_instance_rejects_a_different_file_path(
