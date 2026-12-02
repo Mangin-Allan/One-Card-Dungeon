@@ -20,15 +20,6 @@ class InviteMessages(Enum):
     ENTER_PSEUDO = 6,
 
 
-# INVITE_MESSAGES: dict[str, str] = {
-#     "PLAYER_OFFLINE": "PLAYER IS OFFLINE",
-#     "INVITE_DECLINED": "INVITE DECLINED",
-#     "INVITE_TIMEOUT": "NO RESPONSE FROM PLAYER",
-#     "CANNOT_INVITE_SELF": "YOU CANNOT INVITE YOURSELF",
-#     "PARTY_FULL": "PARTY IS ALREADY FULL",
-# }
-
-
 class ProfilePopupViewModel:
     """
     The pseudo input field and the status message when inviting a player.

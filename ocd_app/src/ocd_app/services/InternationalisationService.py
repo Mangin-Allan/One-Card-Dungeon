@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Any, ClassVar, TypeGuard
+from typing import ClassVar, TypeGuard, cast
 
 from ocd_app.services.Preferences import Language, Preferences, PreferencesStore
 
@@ -22,10 +22,10 @@ class InternationalisationService:
         """The current preferences, read from the shared store."""
         return self.store.preferences
 
-    def _is_dict_str_str(self, val: Any) -> TypeGuard[dict[str, str]]:
-        return (
-            isinstance(val, dict)
-            and all(isinstance(k, str) and isinstance(v, str) for k, v in val.items()) # pyright: ignore[reportUnknownVariableType] <- ok car on le vérifie justement ici
+    def _is_dict_str_str(self, val: object) -> TypeGuard [dict[str, str]]:        
+        return isinstance(val, dict) and all(
+            isinstance(k, str) and isinstance(v, str)
+            for k, v in cast(dict[object, object], val).items()
         )
 
     def _load(self):
