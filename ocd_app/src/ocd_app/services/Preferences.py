@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 
 
 class Language(Enum):
@@ -45,11 +45,15 @@ class PreferencesStore:
         path (Path): The JSON file of the preferences.
 
     Methods:
+        instance(cls, path: Path | None = None) -> PreferencesStore:
+            Get the shared store, configuring it on the first call.
         load(self) -> Preferences:
             Read the preferences from the file.
         save(self, preferences: Preferences) -> None:
             Write the preferences in the file.
     """
+
+    _instance: ClassVar["PreferencesStore | None"] = None
 
     def __init__(self, path: Path) -> None:
         """
@@ -59,27 +63,58 @@ class PreferencesStore:
             path (Path): The JSON file of the preferences.
         """
         self.path = path
+        self._preferences: Preferences | None = None
 
-    def load(self) -> Preferences:
+    @classmethod
+    def instance(cls, path: Path | None = None) -> "PreferencesStore":
+        """
+        Get the shared store. The first call must provide the preferences file path.
+
+        Args:
+            path (Path | None): The JSON file path, provided once at startup.
+
+        Returns:
+            PreferencesStore: The shared store.
+        """
+        if cls._instance is None:
+            if path is None:
+                raise ValueError("PreferencesStore must be initialized with a file path.")
+            cls._instance = cls(path)
+        elif path is not None and cls._instance.path != path:
+            raise ValueError("PreferencesStore is already configured with another file path.")
+        return cls._instance
+
+    @property
+    def preferences(self) -> Preferences:
+        if self._preferences is None:
+            return self._load()
+        return self._preferences
+
+    def _load(self) -> Preferences:
         """
         Read the preferences from the file.
 
         Returns:
             Preferences: The saved preferences, or the defaults for what can't be read.
         """
+        if self._preferences is not None:
+            return self._preferences
         try:
             raw_data: object = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return Preferences()
+            self._preferences = Preferences()
+            return self._preferences
         if not isinstance(raw_data, dict):
-            return Preferences()
+            self._preferences = Preferences()
+            return self._preferences
         data = cast(dict[str, object], raw_data)
 
         defaults = Preferences()
         language = self._load_language(data.get("language"), defaults.language)
         music_volume = self._load_volume(data.get("music_volume"), defaults.music_volume)
         effects_volume = self._load_volume(data.get("effects_volume"), defaults.effects_volume)
-        return Preferences(language=language, music_volume=music_volume, effects_volume=effects_volume)
+        self._preferences = Preferences(language=language, music_volume=music_volume, effects_volume=effects_volume)
+        return self._preferences
 
     def save(self, preferences: Preferences) -> None:
         """
@@ -94,6 +129,7 @@ class PreferencesStore:
             "effects_volume": preferences.effects_volume,
         }
         self.path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self._preferences = preferences
 
     @staticmethod
     def _load_language(value: object, default: Language) -> Language:

@@ -45,3 +45,29 @@ def test_a_wrong_value_falls_back_to_its_default_only(tmp_path: Path) -> None:
     preferences = PreferencesStore(path).load()
 
     assert preferences == Preferences(language=Language.FRENCH, music_volume=100, effects_volume=40)
+
+
+def test_instance_returns_the_shared_store_and_keeps_saved_preferences_in_memory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(PreferencesStore, "_instance", None)
+    path = tmp_path / "preferences.json"
+    store = PreferencesStore.instance(path)
+    saved = Preferences(Language.ENGLISH, 30, 70)
+    store.save(saved)
+    path.write_text("{}", encoding="utf-8")
+
+    shared_store = PreferencesStore.instance()
+
+    assert shared_store is store
+    assert shared_store.load() == saved
+
+
+def test_instance_rejects_a_different_file_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(PreferencesStore, "_instance", None)
+    PreferencesStore.instance(tmp_path / "first.json")
+
+    with pytest.raises(ValueError, match="another file path"):
+        PreferencesStore.instance(tmp_path / "second.json")

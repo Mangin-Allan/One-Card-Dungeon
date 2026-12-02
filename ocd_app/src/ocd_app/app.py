@@ -33,6 +33,7 @@ def main(start_view: ViewFactory = LoginView) -> None:
     assets_dir = Path(__file__).resolve().parents[2] / "assets"
     if not assets_dir.is_dir():
         assets_dir = Path(str(files("ocd_app") / "assets"))
+    preferences = PreferencesStore.instance(Path(Config.PREFERENCES_FILE)).preferences
     AssetManager.instance(str(assets_dir))
     InternationalisationService.getInstance(assets_dir)
 
@@ -48,9 +49,7 @@ def main(start_view: ViewFactory = LoginView) -> None:
     display = ResponsiveDisplay(Config.MIN_WINDOW_SIZE)
     display.install()
     screen = display.canvas
-
     theme = Theme()  # created after pygame.init(): its fonts need pygame
-    preferences = PreferencesStore(Path(Config.PREFERENCES_FILE)).load()
     AudioManager.instance(Path(Config.SOUNDS_FOLDER), preferences).start_music()
     navigator = NavigationManager(start_view, screen, theme)
 

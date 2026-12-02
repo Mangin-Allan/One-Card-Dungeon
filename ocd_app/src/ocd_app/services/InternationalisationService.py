@@ -2,22 +2,25 @@ import json
 from pathlib import Path
 from typing import Any, ClassVar, TypeGuard
 
-from ocd_app.services.Config import Config
-from ocd_app.services.Preferences import Language, PreferencesStore
+from ocd_app.services.Preferences import Language, Preferences, PreferencesStore
 
 
 class InternationalisationService:
 
 
     I18N_FOLDER = "i18n"
-    store: ClassVar = PreferencesStore(Path(Config.PREFERENCES_FILE))
     _instance: ClassVar["InternationalisationService | None"] = None
 
     def __init__(self, assets_directory: str | Path) -> None:
         self._assets_directory = Path(assets_directory)
         self._assets_directory = self._assets_directory / self.I18N_FOLDER
         self._i18n: dict[Language, dict[str, str]] = {}
-        self.pref = self.store.load()
+        self.store = PreferencesStore.instance()
+
+    @property
+    def _pref(self) -> Preferences:
+        """The current preferences, read from the shared store."""
+        return self.store.preferences
 
     def _is_dict_str_str(self, val: Any) -> TypeGuard[dict[str, str]]:
         return (
@@ -62,6 +65,7 @@ class InternationalisationService:
         return  cls._instance
 
     def getValue(self, key: str) -> str:
-        if not key in self._i18n[self.pref.language]:
-            raise ValueError(f"key {key} not defined for language {self.pref.language}")
-        return self._i18n[self.pref.language][key]
+        language = self._pref.language
+        if key not in self._i18n[language]:
+            raise ValueError(f"key {key} not defined for language {language}")
+        return self._i18n[language][key]
