@@ -10,7 +10,7 @@ Ce document garde la trace des choix faits sur l'IA, de leurs raisons, et des id
 - **Un génome par classe**, avec le même vecteur pour toutes. La classe est choisie au lancement de l'entraînement. Le Paladin, sans skill, joue comme PlayerBase.
 - **La fitness est le score brut** d'une partie : étages franchis, bonus de victoire, dégâts, durée.
 - **On entraîne sur Medium uniquement.** Easy et Hard servent à vérifier que l'IA a appris le jeu et pas la carte.
-- **Meilleur résultat :** Barbarian de la sim 020, **72 % de victoires en Medium** sur 400 parties, contre 41 % pour la sim 013 (PlayerBase, sans skill).
+- **Génomes du jeu, en Medium :** Barbarian sim 020 (**72 %**), Witch sim 022 (**70 %**), Ranger sim 028 (46,5 %), PlayerBase et Paladin sim 013 (41 %).
 
 ---
 
@@ -147,6 +147,9 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 | 023, gén. 38 | Barbarian | oui | 48,5 % | 3 | 30 % |
 | 024, gén. 92 | PlayerBase | oui | 41 % | 7 | 18 % |
 | 025, gén. 91 | Ranger | oui | 43,5 % | 12 (étage 3) | 21 % |
+| 026, gén. 86 | PlayerBase | oui, + dégâts des étages restants | 38,5 % | 8 | 30 % |
+| 027, gén. 89 | Ranger | idem 026 | 40,5 % | 1 | 28 % |
+| **028, gén. 92** | **Ranger** | idem 026, + skill du Ranger | **46,5 %** | 12 | – |
 
 - **La réinjection est gardée.** La 023 fait 10 points de plus que la 021, avec les mêmes features (la 022 a démarré avant la réinjection : ses 70 % sont obtenus sans). Leur écart avec la 020 vient du changement de feature, pas de la réinjection.
 - **PlayerBase n'a pas progressé** (41 %, comme la 013), et le **Ranger ne prend jamais de portée**. Les deux sont relancés avec les dégâts des étages restants.
@@ -159,5 +162,5 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 ## 7. Le bot dans le jeu
 
 - Le bot (`ocd_lib/ai`) prend **exactement** les mêmes décisions que l'entraînement. Vérifié en jouant les mêmes seeds avec le trainer et avec le bot du jeu : parties identiques, relances comprises, en Barbarian, Ranger et Witch.
-- `Genome.for_player` choisit le génome de la classe du joueur : la sim 020 pour le Barbarian, la sim 013 pour les autres (qui n'utilise pas de skill). Pour ajouter une classe : copier son `best_genome.json` dans `ocd_lib/src/ocd_lib/ai/genomes/` et l'ajouter à `Genome.PLAYER_FILES`.
+- `Genome.for_player` choisit le génome de la classe du joueur : sim 020 pour le Barbarian, 022 pour la Witch, 028 pour le Ranger, 013 pour PlayerBase et le Paladin (sans skill). Chaque génome garde son propre vecteur (`features` du fichier) : le bot reconstruit le bon, il n'y a pas besoin d'aligner les vecteurs. Vérifié pour la 022 et la 028 : 20 parties identiques entre le bot du jeu et l'entraînement (code du commit de la sim). Pour ajouter une classe : copier son `best_genome.json` dans `ocd_lib/src/ocd_lib/ai/genomes/` et l'ajouter à `Genome.PLAYER_FILES`.
 - Le mode spectateur accepte tous les personnages et toutes les difficultés. La variable `OCD_BOT_GENOME` force un génome précis.

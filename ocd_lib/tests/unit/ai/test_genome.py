@@ -71,13 +71,14 @@ def test_the_features_added_later_are_absent_from_an_older_genome_file():
     assert not features.remaining_damage and not features.range_skill
 
 
-@pytest.mark.parametrize("player_type", ["PlayerBase", "Paladin", "Witch", "Ranger"])
+@pytest.mark.parametrize("player_type", ["PlayerBase", "Paladin"])
 def test_a_class_without_its_own_genome_plays_with_the_default_one(player_type: str):
     assert Genome.for_player(player_type) == Genome.default()
 
 
-def test_the_barbarian_plays_with_the_genome_trained_with_its_skill():
-    genome = Genome.for_player("Barbarian")
+@pytest.mark.parametrize("player_type", ["Barbarian", "Witch", "Ranger"])
+def test_a_class_with_a_skill_plays_with_the_genome_trained_with_it(player_type: str):
+    genome = Genome.for_player(player_type)
 
     assert genome.features.skill
     assert len(genome.action_weights) == genome.features.action_size

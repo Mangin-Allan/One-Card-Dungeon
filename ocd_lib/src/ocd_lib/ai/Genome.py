@@ -35,7 +35,11 @@ class Genome:
     DEFAULT_FILE = "simulation_013.json"
     # Un génome par classe, entraîné avec son skill ; les autres jouent avec le génome par défaut
     # (sans skill, comme PlayerBase : le Paladin n'a pas de skill)
-    PLAYER_FILES: ClassVar[dict[str, str]] = {"Barbarian": "simulation_020.json"}
+    PLAYER_FILES: ClassVar[dict[str, str]] = {
+        "Barbarian": "simulation_020.json",
+        "Witch": "simulation_022.json",
+        "Ranger": "simulation_028.json",
+    }
 
     @classmethod
     def from_file(cls, path: Path) -> "Genome":
