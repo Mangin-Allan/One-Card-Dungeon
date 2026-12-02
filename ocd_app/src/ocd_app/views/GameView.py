@@ -89,6 +89,7 @@ class GameView(AbcView):
             )
             for value in range(1, 7)
         }
+        self._undo_asset = pygame.transform.scale(self._get_asset("undo"), (24, 24))
         self._dice_animation: DiceRollAnimation | None = None
         self._dice_assignment: DiceAssignmentViewModel | None = None
         self._dragged_die: int | None = None
@@ -144,7 +145,7 @@ class GameView(AbcView):
             rollback_height,
         )
         self.rollback_button = Button(
-            rollback_rect, self.theme, self.i18n.getValue("game_undo"), self._on_rollback_last_action
+            rollback_rect, self.theme, "", self._on_rollback_last_action
         )
         self._waiting_button = Button(
             shared_rect,
@@ -236,6 +237,10 @@ class GameView(AbcView):
                 button.draw(self.screen)
         if self.rollback_button.enabled:
             self.rollback_button.draw(self.screen)
+            self.screen.blit(
+                self._undo_asset,
+                self._undo_asset.get_rect(center=self.rollback_button.rect.center),
+            )
         if self.view_model.is_state_active(StateAssignDice):
             self.player_panel.draw_buttons(self.screen)
         if self._waiting_button.enabled:

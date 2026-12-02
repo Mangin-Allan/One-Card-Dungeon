@@ -50,7 +50,7 @@ class HomeView(AbcView):
     PROFILE_GAP: int = 80  # between the centers of the two profile icons
     LEADER_RING_GAP: int = 4
     LEADER_RING_WIDTH: int = 3
-    LOGOUT_BUTTON_RECT: Rect = Rect(16, 16, 112, 40)
+    LOGOUT_BUTTON_RECT: Rect = Rect(16, 16, 50, 50)
     MESSAGE_KEYS: ClassVar[dict[HomeMessage, str]] = {
         HomeMessage.PARTY_LEADER_START_ONLY: "home_party_leader_start_only",
         HomeMessage.PARTY_LEADER_LOAD_ONLY: "home_party_leader_load_only",
@@ -73,7 +73,7 @@ class HomeView(AbcView):
         self._logout_button = Button(
             self.LOGOUT_BUTTON_RECT.copy(),
             self.theme,
-            self.i18n.getValue("home_logout"),
+            "",
             self._logout,
         )
         self._logout_button.enabled = bool(self.view_model.session.player)
@@ -87,6 +87,10 @@ class HomeView(AbcView):
             raise FileNotFoundError("L'asset 'attack' est introuvable dans l'AssetManager.")
         self._sword_asset = pygame.transform.scale(raw_sword.convert_alpha(), (32, 32))
         self._mirrored_sword_asset = pygame.transform.flip(self._sword_asset, True, False)
+        raw_logout = AssetManager.instance().get("logout")
+        if raw_logout is None:
+            raise FileNotFoundError("L'asset 'logout' est introuvable dans l'AssetManager.")
+        self._logout_asset = pygame.transform.scale(raw_logout.convert_alpha(), (24, 24))
         self._loading: LoadingOverlay | None = None
 
         self.menu_items = [
@@ -231,6 +235,10 @@ class HomeView(AbcView):
 
         if self._logout_button.enabled:
             self._logout_button.draw(self.screen)
+            self.screen.blit(
+                self._logout_asset,
+                self._logout_asset.get_rect(center=self._logout_button.rect.center),
+            )
         if self._popup is not None:
             self._popup.draw(self.screen)
         if self._invite_popup is not None:
