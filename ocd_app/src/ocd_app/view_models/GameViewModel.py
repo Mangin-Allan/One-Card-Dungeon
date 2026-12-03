@@ -12,13 +12,17 @@ from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.shared.ISaveService import ISaveService
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
 from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.AttackAction import AttackAction
 from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
+from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.VerifManager import VerifManager
@@ -309,6 +313,7 @@ class GameViewModel:
             base_stats=self.player_base_stats,
             on_heal=self.heal_player,
             on_upgrade_stat=self.upgrade_player_stat,
+            bot_driver=self.game_manager.bot_driver,
         )
         self.navigation_manager.goto(
             lambda screen, manager: EndLevelView(
@@ -414,7 +419,7 @@ class GameViewModel:
     @property
     def can_roll_dice(self) -> bool:
         """Whether the player can currently roll the dice."""
-        if self.is_spectating or self.game_manager.is_reconnecting:
+        if self.is_spectating or self.is_bot_game or self.game_manager.is_reconnecting:
             return False
         phase = self.my_dice_phase
         if phase is not None:
@@ -432,7 +437,12 @@ class GameViewModel:
     @property
     def can_end_turn(self) -> bool:
         """Whether the player can currently end their turn."""
-        return self.is_state_active(StatePlayer) and self.is_my_action_turn() and not self.game_manager.is_reconnecting
+        return (
+            self.is_state_active(StatePlayer)
+            and self.is_my_action_turn()
+            and not self.is_bot_game
+            and not self.game_manager.is_reconnecting
+        )
 
     @property
     def waiting_button_state(self) -> tuple[bool, WaitingButtonStatus | None]:
@@ -542,10 +552,53 @@ class GameViewModel:
         """
         return isinstance(self.game_manager.state(), state_type)
 
+    def dice_assignment_of(self, action: AssignDiceAction, skill: IAction | None = None) -> DiceAssignmentViewModel:
+        """
+        The dice placed like the assignment chosen by the bot, to show them and play them.
+
+        Args:
+            action (AssignDiceAction): The assignment chosen by the bot.
+            skill (IAction | None): The skill used with it: the ranger's die goes on the range. Default: None
+
+        Returns:
+            DiceAssignmentViewModel: The three dice in their slots.
+        """
+        assignment = self.new_dice_assignment()
+        if isinstance(skill, RangerAction):
+            assignment.assign(skill.energy_dice_index, DiceSlot.RANGE)
+        placed = (
+            (action.move_dice_index, DiceSlot.MOVE),
+            (action.attack_dice_index, DiceSlot.ATTACK),
+            (action.defense_dice_index, DiceSlot.DEFENSE),
+        )
+        for die, slot in placed:
+            if die is not None:  # pas de dé : la stat a été prise par une compétence (ranger)
+                assignment.assign(die, slot)
+        return assignment
+
+    def leave_bot_game(self) -> None:
+        """Stop watching the bot: back to the main menu (the game is not saved)."""
+        if self.navigation_manager is None:
+            return
+        if self.game_manager.bot_driver is not None:
+            self.game_manager.bot_driver.cancel()
+        import pygame
+        from ocd_app.view_models.BotEvents import BOT_STEP_READY
+        pygame.time.set_timer(BOT_STEP_READY, 0)
+        from ocd_app.views.HomeView import HomeView
+
+        self.navigation_manager.goto(HomeView)
+
+    @property
+    def is_bot_game(self) -> bool:
+        """Whether a bot plays this game while the player watches it."""
+        return self.game_manager.bot_driver is not None
+
     @property
     def shows_settings(self) -> bool:
-        """Only player 1 (who launched the game) pauses and saves it: a game has a single save."""
-        return self.player_index == 0
+        """Only player 1 (who launched the game) pauses and saves it: a game has a single save.
+        A game played by the bot is never saved."""
+        return self.player_index == 0 and not self.is_bot_game
 
     @property
     def can_save(self) -> bool:
@@ -848,7 +901,7 @@ class GameViewModel:
         Returns:
             bool: True if something changed (zones shown or hidden, attack or move).
         """
-        if not self.is_state_active(StatePlayer):
+        if not self.is_state_active(StatePlayer) or self.is_bot_game:
             return False
         if (x, y) == (self.player.posx, self.player.posy):
             self.zones_hidden = not self.zones_hidden

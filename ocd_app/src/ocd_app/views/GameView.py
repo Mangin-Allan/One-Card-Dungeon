@@ -14,11 +14,17 @@ from ocd_app.services.Themes import Theme
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.MapSurface import MapSurface
+from ocd_app.view_models.BotEvents import BOT_STEP_READY
+from ocd_app.view_models.BotStep import BotStep
+from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
 from ocd_app.views.AbcView import AbcView
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.AttackAction import AttackAction
+from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateMonster import StateMonster
@@ -58,6 +64,7 @@ class GameView(AbcView):
     VEIL_BORDER_ALPHA = 200
     VEIL_THICK_BORDER = 4  # frame of the monsters in range, which are red like their veil
     PARTNER_PANEL_HEIGHT = 124
+    SPECTATOR_BUTTON_GAP = 8
 
     def __init__(
         self,
@@ -118,6 +125,8 @@ class GameView(AbcView):
         game_manager.set_on_state_updated(self._post_network_update)
 
         self._waiting_elapsed_ms: int = 0
+        if game_manager.bot_driver is not None:
+            pygame.time.set_timer(BOT_STEP_READY, game_manager.bot_driver.speed.delay_ms)
         super().__init__(screen, navigation_manager)
 
     @staticmethod
@@ -156,6 +165,7 @@ class GameView(AbcView):
         )
         self._waiting_button_base_label = self._waiting_button.label
         self._waiting_button.enabled = False
+        self.spectator_buttons = self._create_spectator_buttons(shared_rect)
         self.settings_button = self._create_settings_button()
         self.player_panel = PlayerPanelFactory.create(
             self.view_model.player_view_model,
@@ -215,6 +225,45 @@ class GameView(AbcView):
         elif changed_dice:
             self.refresh_rects([tray_rects[i] for i in changed_dice])
 
+    def _on_bot_step_ready(self) -> None:
+        """Consume a timer event: bot actions are executed on Pygame's main thread."""
+        driver = self.view_model.game_manager.bot_driver
+        if driver is None:
+            return
+        step = driver.update(driver.speed.delay_ms, ready=self._dice_animation is None)
+        if step is not None:
+            self._play_bot_step(step)
+
+    def _play_bot_step(self, step: BotStep) -> None:
+        """Play a step of the bot like a click of the player: same sounds, animations and popups."""
+        action = step.action
+        if step.kind is BotStepKind.ROLL:
+            self._on_roll_dice()
+        elif step.kind is BotStepKind.SKILL:
+            self._on_skill()
+        elif step.kind is BotStepKind.ASSIGN and isinstance(action, AssignDiceAction):
+            self._dice_assignment = self.view_model.dice_assignment_of(action, step.skill)
+            self._on_assign_dice()
+        elif step.kind is BotStepKind.MOVE and isinstance(action, MoveAction):
+            self._after_bot_action(self.view_model.move_player(action.new_x, action.new_y))
+        elif step.kind is BotStepKind.ATTACK and isinstance(action, AttackAction):
+            self._after_bot_action(self.view_model.attack_monster(action.monster))
+        elif step.kind is BotStepKind.END_TURN:
+            self._on_end_turn()
+
+    def _after_bot_action(self, done: bool) -> None:
+        """Redraw after a move or an attack of the bot; a refused action ends its turn."""
+        driver = self.view_model.game_manager.bot_driver
+        if not done:
+            if driver is not None:
+                driver.abandon_turn()
+            return
+        self.changed.extend(self.map.draw_changed())
+        self._cached_display_map = None
+        self._cached_map_rect = None
+        _, map_rect = self._get_display_map()
+        self.refresh_rects([map_rect, self._get_monster_panel_rect(), self._get_player_panel_rect()])
+
     def draw(self) -> None:
         """Draw the whole screen from the state: background, map, panels, dice and buttons."""
         self.screen.blit(self._background, (0, 0))
@@ -245,6 +294,8 @@ class GameView(AbcView):
             self.player_panel.draw_buttons(self.screen)
         if self._waiting_button.enabled:
             self._waiting_button.draw(self.screen)
+        for button in self.spectator_buttons:
+            button.draw(self.screen)
         if self.view_model.shows_settings:
             self.settings_button.draw(self.screen)
         self._draw_dragged_die()
@@ -482,6 +533,42 @@ class GameView(AbcView):
             StateMonster: roll_dice_btn,
         }
 
+    def _create_spectator_buttons(self, area: pygame.Rect) -> list[Button]:
+        """The controls of a game played by the bot, in place of the action button: pause, speed, quit."""
+        driver = self.view_model.game_manager.bot_driver
+        if driver is None:
+            return []
+        gap = self.SPECTATOR_BUTTON_GAP
+        width = (area.width - 2 * gap) // 3
+        rects = [pygame.Rect(area.x + i * (width + gap), area.y, width, area.height) for i in range(3)]
+        pause = Button(rects[0], self.theme, self._pause_label(), self._on_bot_pause, primary=True)
+        speed = Button(rects[1], self.theme, driver.speed.label, self._on_bot_speed, primary=False)
+        leave = Button(rects[2], self.theme, "Exit", self.view_model.leave_bot_game, primary=False)
+        return [pause, speed, leave]
+
+    def _pause_label(self) -> str:
+        driver = self.view_model.game_manager.bot_driver
+        return "Play" if driver is not None and driver.paused else "Pause"
+
+    def _on_bot_pause(self) -> None:
+        """Pause or resume the bot."""
+        driver = self.view_model.game_manager.bot_driver
+        if driver is None:
+            return
+        driver.toggle_pause()
+        self.spectator_buttons[0].label = self._pause_label()
+        self.refresh_rects([self.spectator_buttons[0].rect])
+
+    def _on_bot_speed(self) -> None:
+        """Switch the bot between its normal and fast speed."""
+        driver = self.view_model.game_manager.bot_driver
+        if driver is None:
+            return
+        driver.toggle_speed()
+        pygame.time.set_timer(BOT_STEP_READY, driver.speed.delay_ms)
+        self.spectator_buttons[1].label = driver.speed.label
+        self.refresh_rects([self.spectator_buttons[1].rect])
+
     def _create_settings_button(self) -> SettingsButton:
         """The gear in the top-right corner of the monster panel, which opens the pause popup."""
         size = self.SETTINGS_BUTTON_SIZE
@@ -516,6 +603,9 @@ class GameView(AbcView):
         )
         self.action_buttons[StatePlayer].enabled = self.view_model.can_end_turn
         self.rollback_button.enabled = self.view_model.can_rollback_last_action()
+        if self.view_model.is_bot_game:
+            # Le bot joue : les dés qu'il a placés ne se valident pas à la main
+            self.action_buttons[StateAssignDice].enabled = False
 
         for button in (*set(self.action_buttons.values()), self.rollback_button):
             if button.enabled:
@@ -855,6 +945,14 @@ class GameView(AbcView):
             self._on_network_state_updated()
             return
 
+        if event.type == BOT_STEP_READY:
+            self._on_bot_step_ready()
+            return
+
+        if self.spectator_buttons:
+            self._handle_spectator_event(event)
+            return
+
         if event.type == pygame.MOUSEMOTION:
             self._mouse_pos = event.pos
             if self._dragged_die is not None:
@@ -933,6 +1031,16 @@ class GameView(AbcView):
                 self.action_buttons[StateAssignDice].rect,
                 self.rollback_button.rect,
             ])
+
+    def _handle_spectator_event(self, event: Event) -> None:
+        """In a game played by the bot, only the pause, speed and quit buttons answer."""
+        if event.type == pygame.MOUSEMOTION:
+            self._mouse_pos = event.pos
+            self.refresh_rects([b.rect for b in self.spectator_buttons if b.update_hover(event.pos)])
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for button in self.spectator_buttons:
+                if button.click(event.pos):
+                    return
 
     def _on_network_state_updated(self) -> None:
         """React to a state snapshot/delta pushed by the multiplayer server."""

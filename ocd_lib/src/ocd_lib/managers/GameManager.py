@@ -96,6 +96,22 @@ class GameManager:
         """
         return cls(BoardLoader().load_json(save_json))
 
+    def copy_for_simulation(self) -> "GameManager":
+        """
+        Copy the game to play moves in advance (the bot): copied board and state, shared
+        managers. Nothing done on the copy changes this game, nor redraws the screen.
+
+        Returns:
+            GameManager: The copy of the game.
+        """
+        clone = GameManager.__new__(GameManager)
+        clone.board = self.board.copy_for_simulation()
+        clone.saver = self.saver
+        clone.player_manager = self.player_manager
+        clone.monster_manager = self.monster_manager
+        clone.state = self.state.copy_for_simulation()
+        return clone
+
     def serialise(self) -> str:
         """
         Turn the game into JSON, to be resumed later with from_save.

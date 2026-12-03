@@ -19,6 +19,12 @@ class StateRollDice(AbcState):
             player.endTurn()
             player.dices = (0,0,0)
     
+    def copy_for_simulation(self) -> "StateRollDice":
+        """Copy the state, with its own list of the players who rolled their dice."""
+        clone = super().copy_for_simulation()
+        clone.players_rolled_dice = list(self.players_rolled_dice)
+        return clone
+
     def isValidAction(self, action: IAction) -> bool:
         """Return whether this player can still roll their dice."""
         if not isinstance(action, IRollDiceAction):

@@ -21,6 +21,12 @@ class StateEndLvl(AbcState):
             player.endLvl()
         board.createMap(board.current_map_index + 1)
 
+    def copy_for_simulation(self) -> "StateEndLvl":
+        """Copy the state, with its own list of the rewarded players."""
+        clone = super().copy_for_simulation()
+        clone.rewarded_player = list(self.rewarded_player)
+        return clone
+
     def isValidAction(self, action: IAction) -> bool:
         """Return whether this player can still perform the level-end action."""
         if not isinstance(action,IEndLVLAction):

@@ -56,6 +56,23 @@ class Map(BaseModel):
             raise ArgumentError("not enough player spawn tile")
 
 
+    def copy_for_simulation(self, players: list[AbcPlayer]) -> "Map":
+        """
+        Copy the map to play a move in advance (the bot): same grid, copied monsters (the dead
+        ones included, so that their indexes stay the same) and the given players.
+
+        Args:
+            players (list[AbcPlayer]): The copied players to put on the map.
+
+        Returns:
+            Map: The copy of the map.
+        """
+        clone = Map.model_construct()
+        clone._grid = self._grid
+        clone._players = list(players)
+        clone._monsters = [monster.copy_for_simulation() for monster in self._monsters]
+        return clone
+
     @computed_field
     @property
     def grid(self) -> Grid:

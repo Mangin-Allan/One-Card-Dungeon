@@ -2,8 +2,12 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from ocd_app.view_models.BotDriver import BotDriver
 from ocd_app.view_models.NewGameViewModel import Difficulty, NewGameViewModel
 from ocd_app.views.HomeView import HomeView
+from ocd_lib.ai.Genome import Genome
+from ocd_lib.factory.PlayerFactory import PlayerFactory
+from ocd_lib.managers.GameManager import GameManager
 
 
 def test_default_is_valid_solo_easy() -> None:
@@ -52,3 +56,62 @@ def test_back_goes_to_the_main_menu() -> None:
 
 def test_back_without_navigation_does_nothing() -> None:
     NewGameViewModel().back()  # no error
+
+
+def test_the_bot_plays_with_the_chosen_character_and_difficulty() -> None:
+    vm = NewGameViewModel()
+    vm.cycle_character(0, 1)
+    vm.select_difficulty(Difficulty.HARD)
+
+    vm.toggle_bot()
+
+    config = vm.build_config()
+    assert config.bot is True
+    assert config.characters == ("Barbarian",)
+    assert config.difficulty is Difficulty.HARD
+    assert vm.player_label == "Player : AI"
+
+
+def test_the_choices_can_still_be_changed_once_the_bot_plays() -> None:
+    vm = NewGameViewModel()
+    vm.toggle_bot()
+
+    vm.cycle_character(0, 4)
+    vm.select_difficulty(Difficulty.EASY)
+
+    assert vm.characters == ("Witch",)
+    assert vm.difficulty is Difficulty.EASY
+
+
+def test_the_bot_can_not_play_a_coop_game() -> None:
+    vm = NewGameViewModel(player_count=2)
+
+    vm.toggle_bot()
+
+    assert vm.can_choose_bot is False
+    assert vm.bot is False
+
+
+def test_the_player_plays_again_once_the_bot_is_unselected() -> None:
+    vm = NewGameViewModel()
+    vm.toggle_bot()
+    vm.toggle_bot()
+
+    assert vm.build_config().bot is False
+    assert vm.player_label == "Player : Human"
+
+
+def test_a_bot_drives_only_the_games_it_plays() -> None:
+    game = MagicMock(spec=GameManager)
+    game.board = MagicMock(players=[PlayerFactory.create_default("Barbarian")])
+    vm = NewGameViewModel()
+    assert vm.build_bot_driver(game) is None
+
+    vm.toggle_bot()
+    driver = vm.build_bot_driver(game)
+
+    assert isinstance(driver, BotDriver)
+    assert driver.game is game
+    # Le bot joue avec le génome entraîné pour la classe du joueur
+    assert driver.bot.planner.genome == Genome.for_player("Barbarian")
+

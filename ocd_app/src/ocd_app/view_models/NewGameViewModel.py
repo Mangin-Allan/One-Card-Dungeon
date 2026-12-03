@@ -7,7 +7,11 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ocd_app.view_models.BotDriver import BotDriver
+from ocd_lib.ai.BotPlayer import BotPlayer
+from ocd_lib.ai.Genome import Genome
 from ocd_lib.factory.PlayerFactory import PlayerFactory
+from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 
 if TYPE_CHECKING:
@@ -32,11 +36,13 @@ class NewGameConfig:
         characters (tuple[str, ...]): The character of each player, in player order.
         difficulty (Difficulty): The chosen difficulty.
         custom_file (Path | None): The map file, only for the personalized difficulty.
+        bot (bool): Whether the bot plays the game while the player watches it.
     """
 
     characters: tuple[str, ...]
     difficulty: Difficulty
     custom_file: Path | None
+    bot: bool = False
 
 
 class NewGameViewModel:
@@ -61,6 +67,10 @@ class NewGameViewModel:
             Remember the map file of the personalized difficulty.
         build_config(self) -> NewGameConfig:
             Get the validated choices.
+        toggle_bot(self) -> None:
+            Let the bot play the game, or the player again.
+        build_bot_driver(self, game: GameManager) -> BotDriver | None:
+            The bot that plays the new game.
         back(self) -> None:
             Go back to the main menu.
     """
@@ -86,11 +96,29 @@ class NewGameViewModel:
         self.difficulty = Difficulty.EASY
         self.custom_file: Path | None = None
         self.navigation_manager = navigation_manager
+        self.bot = False
 
     @property
     def characters(self) -> tuple[str, ...]:
         """The name of the character chosen by each player, in player order."""
         return tuple(self.CHARACTERS[index] for index in self.character_indices)
+
+    @property
+    def can_choose_bot(self) -> bool:
+        """Whether the bot can play the game: in solo only (any character and difficulty: it plays
+        with the genome of the character, and reads the monsters of the map)."""
+        return self.player_count == 1
+
+    @property
+    def player_label(self) -> str:
+        """The text of the button that chooses who plays."""
+        return "Player : AI" if self.bot else "Player : Human"
+
+    def toggle_bot(self) -> None:
+        """Let the bot play the game, or the player again."""
+        if not self.can_choose_bot:
+            return
+        self.bot = not self.bot
 
     @property
     def needs_custom_file(self) -> bool:
@@ -154,7 +182,23 @@ class NewGameViewModel:
         if not self.can_start:
             raise ValueError("A personalized game needs a map file.")
         file = self.custom_file if self.needs_custom_file else None
-        return NewGameConfig(self.characters, self.difficulty, file)
+        return NewGameConfig(self.characters, self.difficulty, file, self.bot)
+
+    def build_bot_driver(self, game: GameManager) -> BotDriver | None:
+        """
+        The bot that plays the new game, with the genome shipped with the game for the class of
+        the player (trained with its skill).
+
+        Args:
+            game (GameManager): The new game of the library.
+
+        Returns:
+            BotDriver | None: The bot, None if the player plays.
+        """
+        if not self.bot:
+            return None
+        genome = Genome.for_player(game.board.players[0].name)
+        return BotDriver(BotPlayer(genome), game)
 
     def build_players(self) -> list[AbcPlayer]:
         """Create the selected players with the default starting statistics."""

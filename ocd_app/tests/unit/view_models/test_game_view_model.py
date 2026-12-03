@@ -8,6 +8,7 @@ from fakes.FakeGameManagerService import FakeGameManagerService
 from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
+from ocd_app.view_models.BotDriver import BotDriver
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
@@ -1082,3 +1083,54 @@ def test_the_panel_of_a_solo_player_shows_the_pseudo_of_the_account() -> None:
     vm = GameViewModel(build_game_manager())
 
     assert vm.player_name == "testplayer"
+
+
+def bot_game(state_type: type[AbcState] = StateRollDice) -> FakeGameManagerService:
+    gm = build_game_manager()
+    gm.set_state(state_type)
+    gm.bot_driver = Mock(spec=BotDriver)
+    return gm
+
+
+def test_a_game_played_by_the_bot_is_never_saved() -> None:
+    gm = bot_game()
+    vm = GameViewModel(gm, save_service=FakeSaveService())
+
+    assert vm.is_bot_game is True
+    assert vm.shows_settings is False
+    assert vm.can_save is False
+    assert gm.auto_save is None
+
+
+def test_the_player_can_not_play_a_game_played_by_the_bot() -> None:
+    vm = GameViewModel(bot_game(), save_service=FakeSaveService())
+
+    assert vm.can_roll_dice is False
+
+
+def test_the_player_can_not_move_nor_end_the_turn_of_the_bot() -> None:
+    gm = bot_game(StatePlayer)
+    vm = GameViewModel(gm, save_service=FakeSaveService())
+
+    assert vm.can_end_turn is False
+    assert vm.on_grid_click(1, 0) is False
+    assert gm.executed == []
+
+
+def test_the_dice_of_the_bot_are_put_in_their_slots() -> None:
+    vm = GameViewModel(build_game_manager(), save_service=FakeSaveService())
+
+    assignment = vm.dice_assignment_of(AssignDiceAction(0, 2, 0, 1))
+
+    assert assignment.slots == {DiceSlot.MOVE: 2, DiceSlot.ATTACK: 0, DiceSlot.DEFENSE: 1}
+    assert assignment.is_complete
+
+
+def test_the_die_put_on_the_range_by_the_bot_ranger_goes_to_the_range_slot() -> None:
+    _, vm, _ = build_skill_scene("Ranger")
+
+    assignment = vm.dice_assignment_of(AssignDiceAction(0, None, 1, 2), RangerAction(0, 0))
+
+    assert assignment.slots == {DiceSlot.RANGE: 0, DiceSlot.ATTACK: 1, DiceSlot.DEFENSE: 2}
+    assert assignment.is_complete
+

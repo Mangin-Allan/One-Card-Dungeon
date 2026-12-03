@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ocd_app.view_models.BotDriver import BotDriver
+from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 
 
@@ -40,6 +42,10 @@ class EndLvlViewModel:
             Apply the heal reward.
         choose_stat(self, stat_index: int) -> None:
             Apply a stat reward.
+        is_bot_choice (property) -> bool:
+            Whether the bot chooses the reward.
+        update_bot(self, dt_ms: int) -> bool:
+            Let the bot choose the reward once its delay is over.
     """
 
     def __init__(
@@ -49,6 +55,7 @@ class EndLvlViewModel:
         base_stats: tuple[tuple[str, int, str], ...],
         on_heal: Callable[[], None],
         on_upgrade_stat: Callable[[tuple[int, int, int, int]], None],
+        bot_driver: BotDriver | None = None,
     ) -> None:
         """
         Create the popup state.
@@ -59,12 +66,14 @@ class EndLvlViewModel:
             base_stats (tuple[tuple[str, int, str], ...]): For each base stat, its name, value and icon.
             on_heal (Callable[[], None]): Called when the heal is chosen.
             on_upgrade_stat (Callable[[tuple[int, int, int, int]], None]): Called with the +1 delta of the chosen stat.
+            bot_driver (BotDriver | None): The bot that chooses the reward, None if the player chooses it.
         """
         self.current_hp = current_hp
         self.max_hp = max_hp
         self._base_stats = base_stats
         self._on_heal = on_heal
         self._on_upgrade_stat = on_upgrade_stat
+        self._bot_driver = bot_driver
 
     @property
     def can_heal(self) -> bool:
@@ -113,3 +122,40 @@ class EndLvlViewModel:
         """
         option = self.stat_options[stat_index]
         self._on_upgrade_stat(option.delta)
+
+    @property
+    def is_bot_choice(self) -> bool:
+        """Whether the bot chooses the reward: the buttons are not for the player."""
+        return self._bot_driver is not None
+
+    @property
+    def bot_delay_ms(self) -> int:
+        """Delay represented by the next bot timer event."""
+        return 0 if self._bot_driver is None else self._bot_driver.speed.delay_ms
+
+    def update_bot(self, dt_ms: int) -> bool:
+        """
+        Let the bot choose the reward once its delay is over: the heal, or the stat it chose.
+
+        Args:
+            dt_ms (int): The time since the last update, in milliseconds.
+
+        Returns:
+            bool: True if the reward is chosen (the popup can close).
+        """
+        if self._bot_driver is None:
+            return False
+        step = self._bot_driver.update(dt_ms)
+        if step is None or step.kind is not BotStepKind.REWARD:
+            return False
+        action = step.action
+        if isinstance(action, RewardStatAction):
+            delta = (action.move, action.attack, action.defense, action.range)
+            option = next((option for option in self.stat_options if option.delta == delta), None)
+            if option is not None and option.available:
+                self.choose_stat(option.index)
+                return True
+        if self.can_heal or not self.can_choose_stat:
+            self.choose_heal()
+            return True
+        return False
