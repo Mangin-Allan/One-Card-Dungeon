@@ -35,8 +35,11 @@ from ocd_lib.models.board.Tile import Tile
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 
-# Au-delà, le cache est vidé (protection mémoire sur les très longs entraînements).
-TAILLE_MAX_CACHE = 500_000
+# Au-delà, le cache est vidé. Les chemins avec cases bloquées (positions des autres entités) varient
+# sans fin et pèsent environ 4,5 Ko chacun : avec 500 000, un processus montait vers 2 Go, soit plus
+# que la RAM d'un PC pour ses 24 processus (gel puis plantage). 20 000 garde la même vitesse
+# (~140 Mo par processus).
+TAILLE_MAX_CACHE = 20_000
 
 # id(grid) -> (grid, murs) : la grille est gardée pour que son id ne soit jamais réutilisé.
 _murs_par_grille: dict[int, tuple[Grid, tuple[tuple[bool, ...], ...]]] = {}
