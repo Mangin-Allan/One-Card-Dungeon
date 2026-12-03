@@ -9,6 +9,7 @@ import pytest
 from ocd_app.services.HttpAdminService import AdminPlayer
 from ocd_app.services.RedrawCheck import make_view
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.view_models.AdminUsersViewModel import AdminUsersViewModel
 from ocd_app.views.AdminUsersView import AdminUsersView
 from pygame.surface import Surface
 
@@ -55,27 +56,28 @@ def test_admin_view_fits_minimum_window_and_confirms_shared_save_deletion(
             role_changed.set()
 
     monkeypatch.setattr(
-        "ocd_app.views.AdminUsersView.HttpAdminService", StubAdminService
+        "ocd_app.view_models.AdminUsersViewModel.HttpAdminService", StubAdminService
     )
+    IAuthService.instance().session.player = "testplayer"
     IAuthService.instance().session.is_admin = True
     view = make_view(screen, AdminUsersView)
     assert isinstance(view, AdminUsersView)
     assert loaded.wait(timeout=2)
-    _wait_for_result(view)
+    _wait_for_result(view.view_model)
     view.update(0)
 
     assert view._delete_button.rect.right <= screen.get_width()
     assert view._role_button.rect.right <= screen.get_width()
-    view._players = [
+    view.view_model.players = [
         AdminPlayer(1, "testplayer", True),
         AdminPlayer(2, "alice", False),
     ]
-    view._selected_id = 1
-    view._password = "new-password"
+    view.view_model.selected_id = 1
+    view.view_model.password = "new-password"
     view.draw()
     assert view._delete_button.enabled is False
 
-    view._selected_id = 2
+    view.view_model.selected_id = 2
     view.draw()
     assert view._delete_button.enabled is True
     assert view._role_button.label == view.i18n.getValue("admin_promote")
@@ -85,9 +87,9 @@ def test_admin_view_fits_minimum_window_and_confirms_shared_save_deletion(
         )
     )
     assert role_changed.wait(timeout=2)
-    _wait_for_result(view)
+    _wait_for_result(view.view_model)
     view.update(0)
-    assert next(player for player in view._players if player.id == 2).is_admin
+    assert next(player for player in view.view_model.players if player.id == 2).is_admin
 
     view.draw()
     view.handle_event(
@@ -96,25 +98,25 @@ def test_admin_view_fits_minimum_window_and_confirms_shared_save_deletion(
         )
     )
     assert role_changed.wait(timeout=2)
-    _wait_for_result(view)
+    _wait_for_result(view.view_model)
     view.update(0)
-    assert not next(player for player in view._players if player.id == 2).is_admin
+    assert not next(player for player in view.view_model.players if player.id == 2).is_admin
 
     view._ask_delete()
-    assert view._confirming_delete is True
-    assert view._status_key == "admin_demoted"
+    assert view.view_model.confirming_delete is True
+    assert view.view_model.status_key == "admin_demoted"
 
     view._delete_selected()
     assert deleted.wait(timeout=2)
-    _wait_for_result(view)
+    _wait_for_result(view.view_model)
     view.update(0)
 
-    assert view._selected_id is None
-    assert view._status_key == "admin_player_deleted"
+    assert view.view_model.selected_id is None
+    assert view.view_model.status_key == "admin_player_deleted"
 
 
-def _wait_for_result(view: AdminUsersView) -> None:
+def _wait_for_result(view_model: AdminUsersViewModel) -> None:
     deadline = time.monotonic() + 2
-    while view._result is None and time.monotonic() < deadline:
+    while view_model._result is None and time.monotonic() < deadline:
         time.sleep(0.01)
-    assert view._result is not None
+    assert view_model._result is not None

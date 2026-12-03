@@ -1,20 +1,13 @@
 """Administrator screen for listing, deleting and resetting player accounts."""
 
-import threading
-from collections.abc import Callable
-
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.HttpAdminService import (
-    AdminPlayer,
-    AdminRequestError,
-    HttpAdminService,
-)
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.view_models.AdminUsersViewModel import AdminUsersViewModel
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.HomeView import HomeView
 from pygame.event import Event
@@ -27,13 +20,10 @@ class AdminUsersView(AbcView):
 
     MARGIN: int = 32
     ROW_HEIGHT: int = 42
-    MAX_PASSWORD_LENGTH: int = 16
-
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
         self.theme: Theme = navigation_manager.theme
         self.i18n = InternationalisationService.getInstance()
-        self.auth = IAuthService.instance()
-        self.service = HttpAdminService(self.auth)
+        self.view_model = AdminUsersViewModel(IAuthService.instance())
         width, height = screen.get_size()
         self.list_rect = Rect(
             self.MARGIN,
@@ -42,18 +32,7 @@ class AdminUsersView(AbcView):
             max(self.ROW_HEIGHT * 3, height - 272),
         )
         self._visible_rows = max(1, (self.list_rect.height - 4) // self.ROW_HEIGHT)
-        self._scroll = 0
-        self._players: list[AdminPlayer] = []
-        self._selected_id: int | None = None
-        self._password = ""
         self._password_focused = False
-        self._confirming_delete = False
-        self._busy = False
-        self._result: tuple[list[AdminPlayer] | None, int | None] | None = None
-        self._success_message = "admin_loaded"
-        self._clear_password = False
-        self._status_key = "admin_loading"
-        self._status_status: int | None = None
         self._back_button = Button(
             Rect(self.MARGIN, 32, 64, 56), self.theme, "<", self._back
         )
@@ -100,17 +79,9 @@ class AdminUsersView(AbcView):
         self._body_font = self.theme.get_font(self.theme.GRID * 2)
         self._small_font = self.theme.get_font(self.theme.GRID)
         super().__init__(screen, navigation_manager)
-        self._start_request(self.service.list_players)
-
     def handle_event(self, event: Event) -> None:
         if event.type == pygame.MOUSEWHEEL and self.list_rect.collidepoint(pygame.mouse.get_pos()):
-            self._scroll = max(
-                0,
-                min(
-                    max(0, len(self._players) - self._visible_rows),
-                    self._scroll - event.y,
-                ),
-            )
+            self.view_model.scroll_by(-event.y, self._visible_rows)
             self.refresh()
         elif event.type == pygame.MOUSEMOTION:
             changed = False
@@ -122,7 +93,7 @@ class AdminUsersView(AbcView):
             if self._back_button.click(event.pos):
                 return
             self._password_focused = self._input_rect.collidepoint(event.pos)
-            if self._confirming_delete:
+            if self.view_model.confirming_delete:
                 for button in (self._confirm_button, self._cancel_button):
                     if button.click(event.pos):
                         return
@@ -136,76 +107,38 @@ class AdminUsersView(AbcView):
                 if self.list_rect.collidepoint(event.pos):
                     row = int(
                         (event.pos[1] - self.list_rect.top) // self.ROW_HEIGHT
-                        + self._scroll
+                        + self.view_model.scroll
                     )
-                    if 0 <= row < len(self._players):
-                        self._selected_id = self._players[row].id
+                    self.view_model.select_row(row)
                 self.refresh()
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
-                if self._confirming_delete:
+                if self.view_model.confirming_delete:
                     self._cancel_delete()
                 else:
                     self._back()
-            elif self._password_focused and not self._busy:
+            elif self._password_focused and not self.view_model.busy:
                 if event.key == pygame.K_BACKSPACE:
-                    self._password = self._password[:-1]
+                    self.view_model.erase_password()
                 elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                     self._set_password()
-                elif event.unicode.isprintable() and len(self._password) < self.MAX_PASSWORD_LENGTH:
-                    self._password += event.unicode
+                elif event.unicode.isprintable():
+                    self.view_model.type_password(event.unicode)
                 self.refresh()
 
     def update(self, dt_ms: int) -> None:
         del dt_ms
-        if self._result is None:
-            return
-        players, status = self._result
-        self._result = None
-        self._busy = False
-        self._confirming_delete = False
-        if status is not None:
-            self._status_key = "admin_request_failed"
-            self._status_status = status
-        else:
-            self._players = players or []
-            if self._selected_id is not None and not any(
-                player.id == self._selected_id for player in self._players
-            ):
-                self._selected_id = None
-            self._status_key = self._success_message
-            self._status_status = None
-            if self._clear_password:
-                self._password = ""
-                self._clear_password = False
-        self._scroll = min(self._scroll, max(0, len(self._players) - self._visible_rows))
-        self.refresh()
+        if self.view_model.update(self._visible_rows):
+            self.refresh()
 
     def draw(self) -> None:
-        selected_player = next(
-            (player for player in self._players if player.id == self._selected_id),
-            None,
-        )
-        self._set_button.enabled = (
-            selected_player is not None and bool(self._password) and not self._busy
-        )
-        self._delete_button.enabled = (
-            selected_player is not None
-            and selected_player.username != self.auth.session.player
-            and not self._busy
-        )
-        admin_count = sum(player.is_admin for player in self._players)
-        self._role_button.label = self.i18n.getValue(
-            "admin_demote" if selected_player is not None and selected_player.is_admin else "admin_promote"
-        )
-        self._role_button.enabled = (
-            selected_player is not None
-            and selected_player.username != self.auth.session.player
-            and not self._busy
-            and (not selected_player.is_admin or admin_count > 1)
-        )
-        self._confirm_button.enabled = not self._busy
-        self._cancel_button.enabled = not self._busy
+        model = self.view_model
+        self._set_button.enabled = model.can_set_password
+        self._delete_button.enabled = model.can_delete
+        self._role_button.label = self.i18n.getValue(model.role_button_key)
+        self._role_button.enabled = model.can_toggle_admin_role
+        self._confirm_button.enabled = not model.busy
+        self._cancel_button.enabled = not model.busy
         self.screen.fill(self.theme.CHARBON)
         PixelFrame(self.screen.get_rect(), self.theme).draw(self.screen)
         title = self._title_font.render(
@@ -224,7 +157,7 @@ class AdminUsersView(AbcView):
         clip = self.screen.get_clip()
         self.screen.set_clip(self.list_rect.inflate(-4, -4))
         for visible_index, player in enumerate(
-            self._players[self._scroll : self._scroll + self._visible_rows]
+            model.players[model.scroll : model.scroll + self._visible_rows]
         ):
             row = Rect(
                 self.list_rect.left + 4,
@@ -232,7 +165,7 @@ class AdminUsersView(AbcView):
                 self.list_rect.width - 8,
                 self.ROW_HEIGHT,
             )
-            if player.id == self._selected_id:
+            if player.id == model.selected_id:
                 pygame.draw.rect(self.screen, self.theme.FER_NOIR, row)
             label = player.username
             if player.is_admin:
@@ -248,14 +181,14 @@ class AdminUsersView(AbcView):
             border=self.theme.CUIVRE_CLAIR if self._password_focused else self.theme.CUIVRE,
             decorative_corners=False,
         ).draw(self.screen)
-        password_text = "*" * len(self._password) or self.i18n.getValue("admin_password_hint")
-        password_color = self.theme.OS_CLAIR if self._password else self.theme.GRIS_TEXTE
+        password_text = "*" * len(model.password) or self.i18n.getValue("admin_password_hint")
+        password_color = self.theme.OS_CLAIR if model.password else self.theme.GRIS_TEXTE
         rendered_password = self._body_font.render(password_text, False, password_color)
         self.screen.blit(
             rendered_password,
             rendered_password.get_rect(midleft=(self._input_rect.left + 12, self._input_rect.centery)),
         )
-        if self._confirming_delete:
+        if model.confirming_delete:
             self._confirm_button.draw(self.screen)
             self._cancel_button.draw(self.screen)
         else:
@@ -263,12 +196,12 @@ class AdminUsersView(AbcView):
             self._role_button.draw(self.screen)
             self._delete_button.draw(self.screen)
 
-        status = self.i18n.getValue(self._status_key)
-        if self._status_status is not None:
-            status = status.format(status=self._status_status)
-        elif self._confirming_delete:
+        status = self.i18n.getValue(model.status_key)
+        if model.status_status is not None:
+            status = status.format(status=model.status_status)
+        elif model.confirming_delete:
             status = self.i18n.getValue("admin_delete_warning")
-        elif self._busy:
+        elif model.busy:
             status = self.i18n.getValue("admin_loading")
         status_surface = self._small_font.render(status, False, self.theme.CUIVRE_TEXTE)
         self.screen.blit(
@@ -277,7 +210,7 @@ class AdminUsersView(AbcView):
         )
 
     def _active_buttons(self) -> tuple[Button, ...]:
-        if self._confirming_delete:
+        if self.view_model.confirming_delete:
             return self._back_button, self._confirm_button, self._cancel_button
         return (
             self._back_button,
@@ -286,86 +219,25 @@ class AdminUsersView(AbcView):
             self._delete_button,
         )
 
-    def _start_request(
-        self,
-        operation: Callable[[], list[AdminPlayer]],
-        success_message: str = "admin_loaded",
-        clear_password: bool = False,
-    ) -> None:
-        if self._busy:
-            return
-        self._busy = True
-        self._status_key = "admin_loading"
-        self._status_status = None
-        self._success_message = success_message
-        self._clear_password = clear_password
-
-        def request() -> None:
-            try:
-                players = operation()
-            except AdminRequestError as error:
-                self._result = (None, error.status_code)
-            else:
-                self._result = (players, None)
-
-        threading.Thread(target=request, daemon=True).start()
-        self.refresh()
-
     def _set_password(self) -> None:
-        player_id = self._selected_id
-        if player_id is None or not self._password or self._busy or self._confirming_delete:
-            return
-        password = self._password
-
-        def operation() -> list[AdminPlayer]:
-            self.service.set_password(player_id, password)
-            return self.service.list_players()
-
-        self._start_request(operation, "admin_password_changed", clear_password=True)
+        if self.view_model.set_password():
+            self.refresh()
 
     def _toggle_admin_role(self) -> None:
-        selected_player = next(
-            (player for player in self._players if player.id == self._selected_id),
-            None,
-        )
-        if (
-            selected_player is None
-            or selected_player.username == self.auth.session.player
-            or self._busy
-        ):
-            return
-        new_role = not selected_player.is_admin
-        player_id = selected_player.id
-
-        def operation() -> list[AdminPlayer]:
-            self.service.set_admin_role(player_id, new_role)
-            return self.service.list_players()
-
-        self._start_request(
-            operation,
-            "admin_promoted" if new_role else "admin_demoted",
-        )
+        if self.view_model.toggle_admin_role():
+            self.refresh()
 
     def _ask_delete(self) -> None:
-        if self._selected_id is None or self._busy:
-            return
-        self._confirming_delete = True
-        self.refresh()
+        if self.view_model.ask_delete():
+            self.refresh()
 
     def _delete_selected(self) -> None:
-        player_id = self._selected_id
-        if player_id is None or self._busy:
-            return
-
-        def operation() -> list[AdminPlayer]:
-            self.service.delete_player(player_id)
-            return self.service.list_players()
-
-        self._start_request(operation, "admin_player_deleted")
+        if self.view_model.delete_selected():
+            self.refresh()
 
     def _cancel_delete(self) -> None:
-        self._confirming_delete = False
-        self.refresh()
+        if self.view_model.cancel_delete():
+            self.refresh()
 
     def _back(self) -> None:
         self.navigation_manager.goto(HomeView)
