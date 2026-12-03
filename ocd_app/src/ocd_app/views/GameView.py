@@ -14,9 +14,9 @@ from ocd_app.services.Themes import Theme
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.MapSurface import MapSurface
+from ocd_app.view_models.BotEvents import BOT_STEP_READY
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
-from ocd_app.view_models.BotEvents import BOT_STEP_READY
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
@@ -225,12 +225,12 @@ class GameView(AbcView):
         elif changed_dice:
             self.refresh_rects([tray_rects[i] for i in changed_dice])
 
-    def _on_bot_step_ready(self, delay_ms: int) -> None:
+    def _on_bot_step_ready(self) -> None:
         """Consume a timer event: bot actions are executed on Pygame's main thread."""
         driver = self.view_model.game_manager.bot_driver
         if driver is None:
             return
-        step = driver.update(delay_ms, ready=self._dice_animation is None)
+        step = driver.update(driver.speed.delay_ms, ready=self._dice_animation is None)
         if step is not None:
             self._play_bot_step(step)
 
@@ -946,7 +946,7 @@ class GameView(AbcView):
             return
 
         if event.type == BOT_STEP_READY:
-            self._on_bot_step_ready(self.view_model.game_manager.bot_driver.speed.delay_ms)
+            self._on_bot_step_ready()
             return
 
         if self.spectator_buttons:

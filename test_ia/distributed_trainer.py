@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import queue
@@ -131,6 +132,7 @@ class RemoteWorkerPool:
 
         probe = subprocess.run(
             base_ssh + ["-o", "BatchMode=yes", host, "echo OK"],
+            check=False,
             text=True,
             capture_output=True,
             timeout=6,
@@ -198,7 +200,7 @@ class RemoteWorkerPool:
                     return
                 try:
                     scores = interroger(host, indices)
-                except Exception as exc:
+                except (OSError, RuntimeError, ValueError) as exc:
                     print(f"[{host}] Déconnecté ({exc}) -> son paquet est rendu aux autres")
                     file_paquets.put(indices)
                     proc = self.workers.pop(host, None)
@@ -221,13 +223,11 @@ class RemoteWorkerPool:
 
     def close(self) -> None:
         for proc in self.workers.values():
-            try:
+            with contextlib.suppress(OSError):  # le worker est peut-être déjà tombé
                 if proc.stdin:
                     proc.stdin.write("EXIT\n")
                     proc.stdin.flush()
                 proc.terminate()
-            except Exception:
-                pass
         self.local_pool.shutdown(wait=False)
 
 

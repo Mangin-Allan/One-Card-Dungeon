@@ -2,5 +2,4 @@
 
 import pygame
 
-
 BOT_STEP_READY = pygame.event.custom_type()

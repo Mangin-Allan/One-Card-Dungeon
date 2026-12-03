@@ -163,4 +163,4 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 
 - Le bot (`ocd_lib/ai`) prend **exactement** les mêmes décisions que l'entraînement. Vérifié en jouant les mêmes seeds avec le trainer et avec le bot du jeu : parties identiques, relances comprises, en Barbarian, Ranger et Witch.
 - `Genome.for_player` choisit le génome de la classe du joueur : sim 020 pour le Barbarian, 022 pour la Witch, 028 pour le Ranger, 013 pour PlayerBase et le Paladin (sans skill). Chaque génome garde son propre vecteur (`features` du fichier) : le bot reconstruit le bon, il n'y a pas besoin d'aligner les vecteurs. Vérifié pour la 022 et la 028 : 20 parties identiques entre le bot du jeu et l'entraînement (code du commit de la sim). Pour ajouter une classe : copier son `best_genome.json` dans `ocd_lib/src/ocd_lib/ai/genomes/` et l'ajouter à `Genome.PLAYER_FILES`.
-- Le mode spectateur accepte tous les personnages et toutes les difficultés. La variable `OCD_BOT_GENOME` force un génome précis.
+- Le mode spectateur accepte tous les personnages et toutes les difficultés.

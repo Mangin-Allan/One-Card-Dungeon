@@ -6,19 +6,6 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from ocd_lib.actions.player_actions.BarbarianAction import BarbarianAction
-from ocd_lib.actions.player_actions.WitchAction import WitchAction
-from ocd_lib.loaders.GridLoader import GridLoader
-from ocd_lib.managers.GameManager import GameManager
-from ocd_lib.models.board.Board import Board
-from ocd_lib.state.StateAssignDice import StateAssignDice
-from ocd_lib.state.StateEndLvl import StateEndLvl
-from ocd_lib.state.StateGameOver import StateGameOver
-from ocd_lib.state.StateMonster import StateMonster
-from ocd_lib.state.StatePlayer import StatePlayer
-from ocd_lib.state.StateRollDice import StateRollDice
-from ocd_lib.state.StateWin import StateWin
-
 from convertor import features_differentes
 from genetic_trainer import (
     MAP_PATH,
@@ -33,6 +20,18 @@ from genetic_trainer import (
     planifier_tour_complet,
     semer_partie,
 )
+from ocd_lib.actions.player_actions.BarbarianAction import BarbarianAction
+from ocd_lib.actions.player_actions.WitchAction import WitchAction
+from ocd_lib.loaders.GridLoader import GridLoader
+from ocd_lib.managers.GameManager import GameManager
+from ocd_lib.models.board.Board import Board
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+from ocd_lib.state.StateWin import StateWin
 
 BASE_GRIDS = GridLoader().load(MAP_PATH)
 

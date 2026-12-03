@@ -7,8 +7,8 @@ from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
-from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.BotEvents import BOT_STEP_READY
+from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.views.AbcView import AbcView
 from pygame.rect import Rect
 from pygame.surface import Surface

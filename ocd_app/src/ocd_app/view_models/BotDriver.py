@@ -4,8 +4,8 @@ from ocd_app.shared.AsyncTaskRunner import ProcessTask
 from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
-from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.AttackAction import AttackAction
+from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.ai.BotPlayer import BotPlayer
 from ocd_lib.interfaces.IAction import IAction
@@ -136,7 +136,7 @@ class BotDriver:
             elif isinstance(action, AttackAction):
                 kind = BotStepKind.ATTACK
             else:
-                raise RuntimeError(f"Unsupported bot action: {type(action).__name__}")
+                raise TypeError(f"Unsupported bot action: {type(action).__name__}")
             return BotStep(kind, action)
         if isinstance(state, StateEndLvl):
             return BotStep(BotStepKind.REWARD, self.bot.choose_reward(self.game))
@@ -151,8 +151,6 @@ class BotDriver:
         if task is None or not task.done:
             return None
         self._dice_task = None
-        if task.error is not None:
-            raise task.error
         if task.error is not None:
             raise task.error
         result = task.result

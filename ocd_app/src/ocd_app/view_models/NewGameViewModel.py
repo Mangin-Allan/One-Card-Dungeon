@@ -7,7 +7,6 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ocd_app.services.Config import Config
 from ocd_app.view_models.BotDriver import BotDriver
 from ocd_lib.ai.BotPlayer import BotPlayer
 from ocd_lib.ai.Genome import Genome
@@ -187,8 +186,8 @@ class NewGameViewModel:
 
     def build_bot_driver(self, game: GameManager) -> BotDriver | None:
         """
-        The bot that plays the new game, with the genome of Config.BOT_GENOME_FILE, or if it is
-        empty the one shipped with the game for the class of the player (trained with its skill).
+        The bot that plays the new game, with the genome shipped with the game for the class of
+        the player (trained with its skill).
 
         Args:
             game (GameManager): The new game of the library.
@@ -198,15 +197,7 @@ class NewGameViewModel:
         """
         if not self.bot:
             return None
-        player_name = game.board.players[0].name
-        if Config.BOT_GENOME_FILE:
-            genome = Genome.from_file(Path(Config.BOT_GENOME_FILE))
-            if genome.features.skill and player_name not in {"Barbarian", "Witch", "Ranger"}:
-                raise ValueError(
-                    f"The selected genome uses a class skill and cannot play {player_name}."
-                )
-        else:
-            genome = Genome.for_player(player_name)
+        genome = Genome.for_player(game.board.players[0].name)
         return BotDriver(BotPlayer(genome), game)
 
     def build_players(self) -> list[AbcPlayer]:

@@ -1,6 +1,6 @@
-import threading
 import multiprocessing
 import queue
+import threading
 from collections.abc import Callable
 from typing import Generic, TypeVar
 
