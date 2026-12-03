@@ -57,6 +57,8 @@ class ApiClient:
         request = Request(self.base_url + path, data=data, headers=headers, method=method)
         try:
             with self._opener.open(request, timeout=self.TIMEOUT) as response:
+                if response.status == 204:
+                    return response.status, None
                 return response.status, json.load(response)
         except HTTPError as error:
             return error.code, None

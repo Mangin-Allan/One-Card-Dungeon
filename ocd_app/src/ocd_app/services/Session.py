@@ -15,6 +15,7 @@ class Session:
         refresh_token (str | None): The long token that gives new tokens when the access token has expired.
         expired (bool): True once the session has ended (refresh token refused): the game goes back
             to the login screen.
+        is_admin (bool): Whether the authenticated account has administrator privileges.
     """
 
     player: str | None = None
@@ -22,3 +23,4 @@ class Session:
     token: str | None = None
     refresh_token: str | None = None
     expired: bool = False
+    is_admin: bool = False

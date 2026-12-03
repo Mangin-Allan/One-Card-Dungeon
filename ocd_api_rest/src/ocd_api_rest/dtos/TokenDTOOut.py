@@ -11,10 +11,12 @@ class TokenDTOOut(BaseModel):
         refresh_token (str): Long token, only sent to ``/auth/refresh`` to get new tokens
             when the access token has expired, or to ``/auth/logout``.
         expires_in (int): Seconds before the access token expires.
+        is_admin (bool): Whether this account has administrator privileges.
         token_type (str): Always ``"bearer"``.
     """
 
     access_token: str
     refresh_token: str
     expires_in: int
+    is_admin: bool = False
     token_type: str = "bearer"

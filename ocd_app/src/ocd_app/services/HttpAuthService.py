@@ -58,6 +58,7 @@ class HttpAuthService(IAuthService):
         status, body = self.client.request("POST", "/auth/token", {"username": pseudo, "password": password})
         if status == 200:
             self.session.player = pseudo
+            self.session.is_admin = body.get("is_admin") is True
             self._keep_tokens(body)
             self.session.expired = False
             return AuthResult.OK

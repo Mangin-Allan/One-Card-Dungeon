@@ -13,8 +13,13 @@ from ocd_api_rest.dtos.UserAuthDTOIn import UserAuthDTOIn
 from ocd_api_rest.entitys.PlayerEntity import Player
 from ocd_api_rest.entitys.RefreshTokenEntity import RefreshToken
 from ocd_api_rest.repositorys.RefreshTokenRepository import RefreshTokenRepository
-from ocd_api_rest.services.UserAuthService import UserAuthService
+from ocd_api_rest.services.UserAuthService import (
+    PlayerAdminActionError,
+    PlayerNotFoundError,
+    UserAuthService,
+)
 from ocd_api_rest.shared.AuthManager import AuthManager
+from ocd_api_rest.shared.ResponcePage import ResponcePage
 from pwdlib import PasswordHash
 
 T = TypeVar("T")
@@ -112,6 +117,7 @@ def token_service(repository: MagicMock, refresh_repository: FakeRefreshReposito
     manager = AuthManager("test-secret")
     alice = Player(id=5, username="alice", pwd_hash=manager.hash_password("pw"))
     repository.get_by_username = AsyncMock(return_value=alice)
+    repository.get = AsyncMock(return_value=alice)
     return UserAuthService(
         repository=repository,
         auth_manager=manager,
@@ -216,3 +222,145 @@ def test_a_hash_with_the_current_settings_is_kept_at_login(
     login(token_service)
 
     repository.update.assert_not_awaited()
+
+
+def test_admin_player_list_does_not_expose_password_hashes(
+    service: UserAuthService, repository: MagicMock
+) -> None:
+    admin = Player(id=1, username="admin", pwd_hash="secret", is_admin=True)
+    alice = Player(id=2, username="alice", pwd_hash="secret")
+    repository.getAll = AsyncMock(side_effect=[
+        ResponcePage(data=[admin], page=1, total_page=2),
+        ResponcePage(data=[alice], page=2, total_page=2),
+    ])
+
+    result = run(service.get_admin_players())
+
+    assert [(player.username, player.is_admin) for player in result] == [
+        ("admin", True),
+        ("alice", False),
+    ]
+    assert not hasattr(result[0], "pwd_hash")
+    assert repository.getAll.await_count == 2
+    assert repository.getAll.await_args_list[0].args[0].page == 1
+    assert repository.getAll.await_args_list[1].args[0].page == 2
+
+
+def test_admin_password_change_hashes_password_and_revokes_sessions(
+    service: UserAuthService, repository: MagicMock, auth_manager: MagicMock
+) -> None:
+    player = Player(id=2, username="alice", pwd_hash="old-hash")
+    repository.get = AsyncMock(return_value=player)
+    repository.update = AsyncMock(return_value=player)
+    service._refreshRepository.delete_for_player = AsyncMock()
+
+    run(service.change_password(2, "new-password"))
+
+    assert player.pwd_hash == "hashed"
+    auth_manager.hash_password.assert_called_once_with("new-password")
+    repository.update.assert_awaited_once_with(2, player)
+    service._refreshRepository.delete_for_player.assert_awaited_once_with(2)
+
+
+def test_admin_cannot_delete_own_account(service: UserAuthService) -> None:
+    with pytest.raises(PlayerAdminActionError):
+        run(service.delete_player(4, 4))
+
+
+def test_last_admin_cannot_be_deleted(
+    service: UserAuthService, repository: MagicMock
+) -> None:
+    repository.get = AsyncMock(return_value=Player(
+        id=2, username="admin", pwd_hash="hash", is_admin=True
+    ))
+    repository.getAll = AsyncMock(return_value=ResponcePage(
+        data=[Player(id=2, username="admin", pwd_hash="hash", is_admin=True)],
+        page=1,
+        total_page=1,
+    ))
+
+    with pytest.raises(PlayerAdminActionError):
+        run(service.delete_player(2, 1))
+
+
+def test_deleting_a_player_removes_saves_sessions_and_account(
+    service: UserAuthService, repository: MagicMock
+) -> None:
+    repository.get = AsyncMock(return_value=Player(
+        id=2, username="alice", pwd_hash="hash"
+    ))
+    repository.delete = AsyncMock(return_value=True)
+    service._refreshRepository.delete_for_player = AsyncMock()
+    save_service = MagicMock()
+    save_service.delete_for_player = AsyncMock()
+    service._saveService = save_service
+
+    run(service.delete_player(2, 1))
+
+    save_service.delete_for_player.assert_awaited_once_with(2)
+    service._refreshRepository.delete_for_player.assert_awaited_once_with(2)
+    repository.delete.assert_awaited_once_with(2)
+
+
+def test_admin_delete_of_missing_player_fails(
+    service: UserAuthService, repository: MagicMock
+) -> None:
+    repository.get = AsyncMock(return_value=None)
+
+    with pytest.raises(PlayerNotFoundError):
+        run(service.delete_player(2, 1))
+
+
+def test_admin_can_promote_and_demote_another_player(
+    service: UserAuthService, repository: MagicMock
+) -> None:
+    player = Player(id=2, username="alice", pwd_hash="hash", is_admin=False)
+    repository.get = AsyncMock(return_value=player)
+    repository.getAll = AsyncMock(return_value=ResponcePage(
+        data=[
+            Player(id=1, username="admin", pwd_hash="hash", is_admin=True),
+            player,
+        ],
+        page=1,
+        total_page=1,
+    ))
+    repository.update = AsyncMock(return_value=player)
+
+    run(service.set_admin_role(2, True, 1))
+    assert player.is_admin is True
+    run(service.set_admin_role(2, False, 1))
+    assert player.is_admin is False
+    assert repository.update.await_count == 2
+
+
+def test_admin_cannot_change_own_role(service: UserAuthService) -> None:
+    with pytest.raises(PlayerAdminActionError):
+        run(service.set_admin_role(1, False, 1))
+
+
+def test_last_admin_cannot_be_demoted(
+    service: UserAuthService, repository: MagicMock
+) -> None:
+    repository.get = AsyncMock(return_value=Player(
+        id=2, username="admin", pwd_hash="hash", is_admin=True
+    ))
+    repository.getAll = AsyncMock(return_value=ResponcePage(
+        data=[Player(id=2, username="admin", pwd_hash="hash", is_admin=True)],
+        page=1,
+        total_page=1,
+    ))
+    repository.update = AsyncMock()
+
+    with pytest.raises(PlayerAdminActionError):
+        run(service.set_admin_role(2, False, 1))
+
+    repository.update.assert_not_awaited()
+
+
+def test_admin_role_change_rejects_missing_account(
+    service: UserAuthService, repository: MagicMock
+) -> None:
+    repository.get = AsyncMock(return_value=None)
+
+    with pytest.raises(PlayerNotFoundError):
+        run(service.set_admin_role(2, True, 1))

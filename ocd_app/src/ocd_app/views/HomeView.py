@@ -97,9 +97,13 @@ class HomeView(AbcView):
             self.i18n.getValue("home_new_game_button"),
             self.i18n.getValue("home_load_game_button"),
             self.i18n.getValue("home_leaderboard_button"),
+        ]
+        if self.view_model.session.is_admin:
+            self.menu_items.append(self.i18n.getValue("home_admin_users_button"))
+        self.menu_items.extend((
             self.i18n.getValue("home_setting_button"),
             self.i18n.getValue("home_quit_button"),
-        ]
+        ))
         super().__init__(screen, navigation_manager)
 
     def _create_fonts(self) -> None:
@@ -195,7 +199,10 @@ class HomeView(AbcView):
         available_height = footer_y - first_y - self.theme.GRID * 2
         button_height = min(
             self.theme.BUTTON_HEIGHT,
-            max(self.theme.GRID * 4, (available_height - gap * 4) // len(self.menu_items)),
+            max(
+                self.theme.GRID * 4,
+                (available_height - gap * (len(self.menu_items) - 1)) // len(self.menu_items),
+            ),
         )
         button_x = (width - button_width) // 2
         self._buttons = []
@@ -210,7 +217,7 @@ class HomeView(AbcView):
             )
             self._buttons.append(button)
             hovered = index == self.view_model.hovered_button
-            is_quit = index == 4 # pas très propre mais relativement passable
+            is_quit = index == len(self.menu_items) - 1
             fill = (
                 self.theme.ROUGE_HORREUR if is_quit and hovered else
                 self.theme.CUIVRE if hovered else self.theme.BOIS_SOMBRE

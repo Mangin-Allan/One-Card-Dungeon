@@ -105,6 +105,7 @@ class IAuthService(ABC):
         """End the session whose tokens are no longer accepted: the game goes back to the login screen."""
         self.session.token = None
         self.session.refresh_token = None
+        self.session.is_admin = False
         self.session.expired = True
 
     def logout(self) -> None:
@@ -114,3 +115,4 @@ class IAuthService(ABC):
         self.session.player = None
         self.session.partner = None
         self.session.expired = False
+        self.session.is_admin = False

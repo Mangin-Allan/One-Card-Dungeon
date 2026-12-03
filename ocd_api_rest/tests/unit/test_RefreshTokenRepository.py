@@ -60,6 +60,15 @@ def test_delete_removes_and_commits(
     session.commit.assert_called_once_with()
 
 
+def test_delete_for_player_revokes_all_refresh_tokens(
+    repository: RefreshTokenRepository, session: MagicMock
+) -> None:
+    run(repository.delete_for_player(5))
+
+    assert "refreshtoken.id_player" in str(session.exec.call_args.args[0])
+    session.commit.assert_called_once_with()
+
+
 def test_a_sql_error_rolls_back(
     repository: RefreshTokenRepository, session: MagicMock, token: RefreshToken
 ) -> None:

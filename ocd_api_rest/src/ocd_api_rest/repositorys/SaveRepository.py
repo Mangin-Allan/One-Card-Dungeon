@@ -6,7 +6,7 @@ from typing import ClassVar
 from ocd_api_rest.entitys.SaveEntity import Save
 from ocd_api_rest.repositorys.SqlRepository import SqlRepository
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import col, select
+from sqlmodel import col, or_, select
 
 
 class SaveRepository(SqlRepository[Save]):
@@ -48,6 +48,17 @@ class SaveRepository(SqlRepository[Save]):
             self.session.rollback()
             raise
         return results.first()
+
+    async def get_for_player(self, player_id: int) -> list[Save]:
+        """Returns every save where the player is either participant."""
+        statement = select(Save).where(
+            or_(Save.id_player_1 == player_id, Save.id_player_2 == player_id)
+        )
+        try:
+            return list(self.session.exec(statement).all())
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
 
     async def get_crash_of(self, id_base_save: int) -> Save | None:
         """Searches for the crash save of a save (a game has one crash save at most).

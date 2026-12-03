@@ -16,6 +16,7 @@ class HomeAction(Enum):
     PROFILE = "profile"
     NEW_GAME = "new_game"
     LEADERBOARD = "leaderboard"
+    ADMIN_USERS = "admin_users"
     SETTING = "setting"
     QUIT = "quit"
 
@@ -207,9 +208,20 @@ class HomeViewModel:
             self.new_game,
             self.load_game,
             self.leaderboard,
-            self.setting,
-            self.quit,
         )
+        if self.session.is_admin:
+            actions += (self.admin_users,)
+        actions += (self.setting, self.quit)
         if not 0 <= index < len(actions):
             return HomeAction.NONE
         return actions[index]()
+
+    def admin_users(self) -> HomeAction:
+        """Navigate to administrator account management."""
+        if not self.session.is_admin:
+            return HomeAction.NONE
+        if self.navigation_manager is not None:
+            from ocd_app.views.AdminUsersView import AdminUsersView
+
+            self.navigation_manager.goto(AdminUsersView)
+        return HomeAction.ADMIN_USERS

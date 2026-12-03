@@ -14,6 +14,7 @@ class FakeApiHandler(BaseHTTPRequestHandler):
     """A tiny API: accounts in memory, "_" refused in the pseudos, refresh tokens used once, like the real one."""
 
     accounts: ClassVar[dict[str, str]] = {}
+    admins: ClassVar[set[str]] = set()
     refresh_tokens: ClassVar[set[str]] = set()
     given: ClassVar[int] = 0
     logouts: ClassVar[list[str]] = []
@@ -23,7 +24,12 @@ class FakeApiHandler(BaseHTTPRequestHandler):
         cls.given += 1
         refresh = f"refresh-{pseudo}-{cls.given}"
         cls.refresh_tokens.add(refresh)
-        return {"access_token": f"access-{pseudo}-{cls.given}", "refresh_token": refresh, "expires_in": 900}
+        return {
+            "access_token": f"access-{pseudo}-{cls.given}",
+            "refresh_token": refresh,
+            "expires_in": 900,
+            "is_admin": pseudo in cls.admins,
+        }
 
     def do_POST(self) -> None:
         length = int(self.headers["Content-Length"])
@@ -58,12 +64,13 @@ class FakeApiHandler(BaseHTTPRequestHandler):
             self._answer(404, {})
 
     def _answer(self, status: int, body: dict[str, Any]) -> None:
-        data = json.dumps(body).encode("utf-8")
+        data = b"" if status == 204 else json.dumps(body).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        if data:
+            self.wfile.write(data)
 
     def log_message(self, format: str, *args: Any) -> None:
         """Keep the test output quiet."""
@@ -74,6 +81,7 @@ def api_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     # A proxy that doesn't exist: a local API must be called without it.
     monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
     FakeApiHandler.accounts = {"alice": "secret"}
+    FakeApiHandler.admins = set()
     FakeApiHandler.refresh_tokens = set()
     FakeApiHandler.given = 0
     FakeApiHandler.logouts = []
@@ -92,6 +100,15 @@ def test_a_login_opens_the_session_with_the_token(api_url: str) -> None:
     assert auth.session.player == "alice"
     assert auth.session.token == "access-alice-1"
     assert auth.session.refresh_token == "refresh-alice-1"
+    assert auth.session.is_admin is False
+
+
+def test_an_admin_login_stores_the_admin_role(api_url: str) -> None:
+    FakeApiHandler.admins.add("alice")
+    auth = HttpAuthService(ApiClient(api_url))
+
+    assert auth.login("alice", "secret") is AuthResult.OK
+    assert auth.session.is_admin is True
 
 
 def test_a_wrong_password_is_refused(api_url: str) -> None:
@@ -158,16 +175,19 @@ def test_two_requests_refused_at_once_renew_the_tokens_once(api_url: str) -> Non
 
     assert (auth.session.token, auth.session.refresh_token) == ("access-alice-2", "refresh-alice-2")
     assert auth.session.expired is False
+    assert auth.session.is_admin is False
 
 
 def test_a_refused_refresh_ends_the_session(api_url: str) -> None:
     auth = logged(api_url)
+    auth.session.is_admin = True
     FakeApiHandler.refresh_tokens.clear()
 
     assert auth.refresh() is False
 
     assert auth.session.expired is True
     assert (auth.session.token, auth.session.refresh_token) == (None, None)
+    assert auth.session.is_admin is False
 
 
 def test_an_api_that_does_not_answer_keeps_the_session() -> None:
@@ -182,6 +202,7 @@ def test_an_api_that_does_not_answer_keeps_the_session() -> None:
 
 def test_a_logout_ends_the_session_in_the_api(api_url: str) -> None:
     auth = logged(api_url)
+    auth.session.is_admin = True
     auth.session.partner = "bob"
 
     auth.logout()
