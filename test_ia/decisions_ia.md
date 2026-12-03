@@ -174,7 +174,7 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 **Entraînement IA-IA seulement, sans API.** Les parties sont jouées avec `ocd_lib`, en local ou sur les workers SSH, comme en solo. `CoopTurn` reprend l'ordre des tours du serveur de jeu sans réseau : les deux joueurs lancent, puis assignent, le joueur 1 joue, puis le joueur 2, puis les monstres ; un joueur mort passe ses tours jusqu'au soin du niveau suivant. Les décisions sont celles du bot du jeu (`ocd_lib.ai`), seul à calculer les features duo : le génome entraîné joue exactement comme dans l'application.
 
 ```
-OCD_MODE=duo python test_ia/distributed_trainer.py Barbarian
+python test_ia/distributed_trainer_duo.py Barbarian    # ou Witch, Ranger, PlayerBase
 ```
 
 **Fitness mixte.** La fitness d'une seed est la moyenne de deux parties :

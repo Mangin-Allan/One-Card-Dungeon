@@ -48,7 +48,7 @@ FEATURE_DEGATS_RESTANTS = True
 # prochain monstre (0 pour une classe sans ce skill). Sans elle, le choix des récompenses ne voit que la
 # portée de base : le Ranger (portée 2) ne prenait jamais de portée (sims 025 et 027).
 FEATURE_SKILL_PORTEE = True
-# Mode duo (OCD_MODE=duo, choisi au lancement : python test_ia/distributed_trainer.py <Classe> duo) :
+# Mode duo (OCD_MODE=duo, mis par le lanceur : python test_ia/distributed_trainer_duo.py <Classe>) :
 # deux joueurs sur les cartes twoPlayer. Le vecteur gagne 4 features du partenaire (vivant, PV, distance,
 # monstres à sa portée), la menace ne compte que les monstres qui ciblent le joueur (le plus proche) et
 # les étages à venir partagent leurs monstres entre les joueurs. Les parties duo sont jouées par le bot

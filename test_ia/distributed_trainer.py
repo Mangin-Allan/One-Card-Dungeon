@@ -345,8 +345,12 @@ def lancer_entrainement_distribue(
     return meilleur_global_w
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Lance l'entraînement de la classe en argument (solo ; le duo passe par distributed_trainer_duo.py)."""
     charger_dotenv(os.path.join(PROJECT_DIR, ".env"))
-    # Mode duo : OCD_MODE=duo python test_ia/distributed_trainer.py <Classe> (lu à l'import du convertor)
     print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)} ({'duo' if FEATURES_DUO else 'solo'})")
     lancer_entrainement_distribue()
+
+
+if __name__ == "__main__":
+    main()
