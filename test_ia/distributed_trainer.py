@@ -1,14 +1,14 @@
 import contextlib
 import json
 import os
-import queue
 import random
 import re
 import select
 import shutil
-import threading
+import statistics
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -53,6 +53,10 @@ HOSTS = [f"iutclinfa{n}l" for n in (
 )] + [f"iutclinfc21{n:02d}l" for n in range(1, 19)]
 # Temps laissé à un worker pour démarrer et annoncer ses cœurs (import d'ocd_lib, pool de processus).
 DEMARRAGE_WORKER_SEC = 90
+# Un lot plus long que LOT_FACTEUR_MAX fois la durée médiane d'un lot (et au moins LOT_MIN_SEC) est
+# abandonné : la machine est figée ou prise par un étudiant, son lot est rejoué par une autre.
+LOT_FACTEUR_MAX = 5
+LOT_MIN_SEC = 120
 SSH_KEY = os.path.expanduser("~/.ssh/session")
 PROJECT_DIR = os.getcwd()
 # python3.11 et non python : sur certains PC, "python" pointe vers le Python 3.13 du système,
@@ -131,6 +135,8 @@ class RemoteWorkerPool:
         self.workers: dict[str, subprocess.Popen] = {}
         # Cœurs annoncés par chaque worker : la taille de ses lots
         self.coeurs: dict[str, int] = {}
+        # Durées des derniers lots réussis, pour la limite de temps d'un lot
+        self.durees_lots: list[float] = []
         self.local_pool = ProcessPoolExecutor()
         self._connect_all(hosts)
 
@@ -212,8 +218,11 @@ class RemoteWorkerPool:
         # La fitness d'un génome est la moyenne de ses paires, où qu'elles aient été jouées.
         taches_par_paire = len(CARTES_ENTRAINEMENT if cartes is None else cartes) * len(parties_par_seed())
         file_paires: list[tuple[int, int]] = [(i, j) for i in range(len(population)) for j in range(len(seeds))]
-        verrou = threading.Lock()
+        verrou = threading.Condition()
+        en_cours = 0  # lots partis sur une machine et pas encore revenus
         sommes = [0.0] * len(population)
+        recents = self.durees_lots[-200:]
+        limite = max(LOT_MIN_SEC, LOT_FACTEUR_MAX * statistics.median(recents)) if recents else None
 
         def interroger(host: str, lot: list[tuple[int, int]]) -> list[float]:
             proc = self.workers.get(host)
@@ -227,32 +236,47 @@ class RemoteWorkerPool:
             }) + "\n"
             proc.stdin.write(msg)
             proc.stdin.flush()
+            # Sans limite, une machine figée bloque toute la génération jusqu'à sa déconnexion (38 min vues)
+            pret, _, _ = select.select([proc.stdout], [], [], limite)
+            if not pret:
+                raise TimeoutError(f"lot sans réponse après {limite:.0f}s")
             resp = proc.stdout.readline()
             if not resp:
                 raise RuntimeError("EOF reçu du worker")
             return json.loads(resp)
 
         def travailler(host: str) -> None:
+            nonlocal en_cours
             taille_lot = max(1, self.coeurs.get(host, 1) // taches_par_paire)
             while True:
                 with verrou:
+                    # File vide mais lots encore dehors : on attend, au cas où l'un d'eux soit rendu
+                    while not file_paires and en_cours > 0:
+                        verrou.wait()
                     lot = file_paires[:taille_lot]
                     del file_paires[:taille_lot]
-                if not lot:
-                    return
+                    if not lot:
+                        return
+                    en_cours += 1
+                debut = time.monotonic()
                 try:
                     scores = interroger(host, lot)
                 except (OSError, RuntimeError, ValueError) as exc:
                     print(f"[{host}] Déconnecté ({exc}) -> son lot est rendu aux autres")
-                    with verrou:
-                        file_paires.extend(lot)
                     proc = self.workers.pop(host, None)
                     if proc is not None:
                         proc.kill()
+                    with verrou:
+                        file_paires.extend(lot)
+                        en_cours -= 1
+                        verrou.notify_all()
                     return
                 with verrou:
+                    self.durees_lots.append(time.monotonic() - debut)
                     for (i, _), score in zip(lot, scores):
                         sommes[i] += score
+                    en_cours -= 1
+                    verrou.notify_all()
 
         with ThreadPoolExecutor(max_workers=len(active_hosts)) as pool:
             list(pool.map(travailler, active_hosts))
