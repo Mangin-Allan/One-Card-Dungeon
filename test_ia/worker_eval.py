@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
@@ -6,9 +7,14 @@ import numpy as np
 from genetic_trainer import evaluer_population
 
 
+# Cœurs laissés libres sur chaque machine pour les étudiants qui y travaillent (le worker tourne déjà
+# en priorité basse, nice 19).
+COEURS_LIBRES = 4
+
+
 def main() -> None:
     # Un seul ProcessPoolExecutor réutilisé pour toutes les générations
-    with ProcessPoolExecutor() as executor:
+    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 1) - COEURS_LIBRES)) as executor:
         for line in sys.stdin:
             line = line.strip()
             if not line:

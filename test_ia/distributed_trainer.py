@@ -39,14 +39,13 @@ from genetic_trainer import (
     valider_par_carte,
 )
 
-# PC de la salle A10 qui répondent en SSH (28 cœurs chacun). La salle C21 (16 cœurs, Python 3.13 du
-# scratch, voir PYTHON_BIN_C21) n'est plus utilisée : plus lente, elle retenait la fin de chaque
-# génération. Pour la remettre : + [f"iutclinfc21{n:02d}l" for n in range(1, 19)].
-# Une machine éteinte est ignorée au démarrage ; les workers tournent en priorité basse (nice) pour ne
-# pas gêner les étudiants connectés.
+# PC des salles qui répondent en SSH : salle A10 (28 cœurs chacun) et salle C21 (16 cœurs chacun,
+# Python 3.13 du scratch, voir PYTHON_BIN_C21). Les seeds étant réparties entre les machines, les plus
+# lentes ne retiennent plus la fin d'une génération. Une machine éteinte est ignorée au démarrage.
+# Pour ne pas gêner les étudiants connectés : priorité basse (nice) et cœurs laissés libres (worker_eval).
 HOSTS = [f"iutclinfa{n}l" for n in (
     1001, 1002, 1003, 1005, 1006, 1007, 1009, 1010, 1011, 1012, 1013, 1015, 1016, 1017, 1018,
-)]
+)] + [f"iutclinfc21{n:02d}l" for n in range(1, 19)]
 # Paquets par machine : petits, pour que les machines rapides en prennent plus.
 PAQUETS_PAR_MACHINE = 3
 SSH_KEY = os.path.expanduser("~/.ssh/session")
