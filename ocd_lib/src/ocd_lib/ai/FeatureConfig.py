@@ -27,6 +27,10 @@ class FeatureConfig:
             against the defense of the player ("degats_restants" in the genome file). Default: False
         range_skill (bool): The reward vector has the chance that the range plus the die of the ranger
             skill beats the range of the next monster, 0 for another class ("skill_portee"). Default: False
+        duo (bool): A genome trained with two players. The action vector has the partner features
+            (alive, health, distance, monsters in its range), the threat only counts the monsters
+            that target the player (the closest one), and the levels to come share their monsters
+            between the players. Default: False
 
     Methods:
         action_size(self) -> int:
@@ -50,10 +54,13 @@ class FeatureConfig:
     remaining_levels: bool = False
     remaining_damage: bool = False
     range_skill: bool = False
+    duo: bool = False
 
     # Taille des vecteurs sans les features optionnelles
     BASE_ACTION_SIZE = 18
     BASE_REWARD_SIZE = 14
+    # Features du partenaire : vivant, PV, distance, monstres à sa portée
+    DUO_ACTION_SIZE = 4
 
     @property
     def action_size(self) -> int:
@@ -64,6 +71,7 @@ class FeatureConfig:
             + (3 if self.relatives else 0)
             + (4 if self.next_turn else 0)
             + (1 if self.skill else 0)
+            + (self.DUO_ACTION_SIZE if self.duo else 0)
         )
 
     @property
@@ -132,4 +140,5 @@ class FeatureConfig:
             remaining_levels=bool(data.get("etages_restants", False)),
             remaining_damage=bool(data.get("degats_restants", False)),
             range_skill=bool(data.get("skill_portee", False)),
+            duo=bool(data.get("duo", False)),
         )

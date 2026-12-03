@@ -1,0 +1,98 @@
+from dataclasses import replace
+
+from ocd_lib.actions.MoveAction import MoveAction
+from ocd_lib.actions.RewardHpAction import RewardHpAction
+from ocd_lib.ai.BoardFeatures import BoardFeatures
+from ocd_lib.ai.BotPlayer import BotPlayer
+from ocd_lib.ai.FeatureConfig import FeatureConfig
+from ocd_lib.ai.Genome import Genome
+from ocd_lib.ai.TurnPlanner import TurnPlanner
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from utils.ascii_map import make_monster
+from utils.game_helpers import map_of, new_game, new_player, roll_and_assign
+
+SOLO = replace(FeatureConfig.from_sizes(0, 25, 18), skill=True)
+DUO = replace(SOLO, duo=True)
+# Le monstre est collé au joueur 2 (en bas), loin du joueur 1
+APART = [
+    "P......",
+    ".......",
+    ".......",
+    "......P",
+    "......M",
+]
+
+
+def test_a_duo_genome_has_four_more_action_weights():
+    assert DUO.action_size == SOLO.action_size + 4
+    assert DUO.reward_size == SOLO.reward_size
+
+
+def test_the_partner_features_read_its_health_and_distance():
+    game = new_game([APART], make_monster(), new_player(), new_player(hp=5))
+
+    vector = BoardFeatures(DUO).action_vector(game.board, 0)
+
+    alive, health, distance, in_range = vector[-4:]
+    assert alive == 1.0 and health == 0.5
+    assert 0.0 < distance <= 1.0
+    assert in_range == 0.25  # le monstre est à portée du joueur 2
+
+
+def test_a_dead_partner_gives_neutral_partner_features():
+    game = new_game([APART], make_monster(), new_player(), new_player())
+    game.board.players[1].hp = 0
+
+    assert BoardFeatures(DUO).action_vector(game.board, 0)[-4:] == [0.0, 0.0, 1.0, 0.0]
+
+
+def test_a_monster_that_targets_the_partner_is_no_threat_with_a_duo_genome():
+    game = new_game([APART], make_monster(move=20, range=1), new_player(), new_player())
+
+    solo = BoardFeatures(SOLO).action_vector(game.board, 0)
+    duo = BoardFeatures(DUO).action_vector(game.board, 0)
+
+    assert solo[7] > 0.0  # menacé par le monstre, qui peut l'atteindre
+    assert duo[7] == 0.0  # le monstre va vers le joueur 2, le plus proche
+
+
+def test_the_levels_to_come_share_their_monsters_between_the_players():
+    game = new_game([APART, APART], make_monster(attack=6), new_player(), new_player())
+
+    solo = BoardFeatures(SOLO).reward_vector(game.board, 0)
+    duo = BoardFeatures(DUO).reward_vector(game.board, 0)
+
+    assert duo[11] < solo[11]  # moins de dégâts par tour attendus au prochain étage
+
+
+def test_the_second_player_plans_its_own_moves():
+    game = new_game([APART], make_monster(), new_player(), new_player())
+    roll_and_assign(game, (4, 1, 1))
+    game.board.players[1].move_total = 4
+
+    plan = TurnPlanner(Genome.default()).plan_turn(game, 1)
+
+    assert plan and all(getattr(action, "player", None) == 1 for action in plan)
+
+
+def test_a_dead_player_only_takes_the_heal_at_the_end_of_the_level():
+    game = new_game([APART, APART], make_monster(), new_player(), new_player())
+    map_of(game).monsters[0].hp = 0
+    game.board.players[1].hp = 0
+    game.state = StateEndLvl(game.board)
+
+    actions = TurnPlanner.possible_actions(game, 1)
+
+    assert len(actions) == 1 and isinstance(actions[0], RewardHpAction)
+
+
+def test_the_planned_turn_is_planned_again_once_the_partner_moved():
+    game = new_game([APART], make_monster(), new_player(), new_player())
+    bot = BotPlayer(Genome.default(), player=1)
+    roll_and_assign(game, (4, 1, 1))
+    stale = [MoveAction(1, 6, 0)]
+    bot.remember_plan(stale, game)
+
+    game.execute(MoveAction(0, 1, 0))
+
+    assert bot.turn_plan(game) is not stale

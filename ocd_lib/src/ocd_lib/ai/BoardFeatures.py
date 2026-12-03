@@ -18,9 +18,9 @@ class BoardFeatures:
         config (FeatureConfig): The features to build.
 
     Methods:
-        action_vector(self, board: Board) -> list[float]:
+        action_vector(self, board: Board, player_index: int = 0) -> list[float]:
             The vector of a board during the turn of the player (after the monsters answer).
-        reward_vector(self, board: Board) -> list[float]:
+        reward_vector(self, board: Board, player_index: int = 0) -> list[float]:
             The vector of a board at the end of a level, after a reward (with the levels to come).
     """
 
@@ -47,12 +47,14 @@ class BoardFeatures:
     # Vecteur d'action
     # ------------------------------------------------------------------
 
-    def action_vector(self, board: Board) -> list[float]:
+    def action_vector(self, board: Board, player_index: int = 0) -> list[float]:
         """
         The vector of a board during the turn of the player, or after the monsters answer.
+        With two players (duo genome), the threat only counts the monsters that target this player.
 
         Args:
             board (Board): The board, with a current map.
+            player_index (int): The index of the player seen by the vector. Default: 0
 
         Returns:
             list[float]: The features, in the order of the action weights.
@@ -68,7 +70,7 @@ class BoardFeatures:
         height = len(tiles)
         width = len(tiles[0]) if height > 0 else 1
         total_levels = max(1, len(board.grids) - 1)
-        player = board.players[0]
+        player = board.players[player_index]
         base_monster = current_map.grid.monster
 
         free_neighbors = sum(
@@ -80,10 +82,12 @@ class BoardFeatures:
         )
 
         alive = [m for m in current_map.monsters if m.hp > 0]
-        incoming_attack = sum(m.attack for m in alive if VerifManager.is_in_range(m, player, current_map))
+        targeted = self._targeted(alive, player_index, current_map)
+        can_be_hits_all = [self._hits_me(m, player, player_index, current_map) for m in alive]
+        incoming_attack = sum(m.attack for m, can_be_hit in zip(alive, can_be_hits_all) if can_be_hit)
         defense = max(1, player.defense_total)
         real_damage = incoming_attack // defense
-        threat_attack = self._threat_attack(alive, player, current_map)
+        threat_attack = self._threat_attack(targeted, player, current_map)
         threat_damage = threat_attack // defense
 
         hp_ratio = max(0.0, player.hp) / max(1, player.max_hp)
@@ -110,7 +114,7 @@ class BoardFeatures:
                 vector += [1.0, 0.0, 0.0]
             if self.config.next_turn:
                 vector += [1.0, 1.0, 0.0, 1.0]
-            return vector + self._skill(player)
+            return vector + self._skill(player) + self._partner(board, player_index, current_map, alive)
 
         # 2. Monstres agrégés (invariants par permutation)
         base_hp = max(1, base_monster.hp)
@@ -120,7 +124,7 @@ class BoardFeatures:
         min_path = min(finite_paths) if finite_paths else self.DISTANCE_MAX
         geom_dists = [self._range_distance(player.posx, player.posy, m.posx, m.posy) for m in alive]
         can_hits = [VerifManager.is_in_range(player, m, current_map) for m in alive]
-        can_be_hits = [VerifManager.is_in_range(m, player, current_map) for m in alive]
+        can_be_hits = can_be_hits_all
         in_range_hps = [hp for hp, can_hit in zip(hp_ratios, can_hits) if can_hit]
 
         vector += [
@@ -137,9 +141,11 @@ class BoardFeatures:
 
         # 3. Menace relative aux stats des monstres
         if self.config.relatives:
-            margins = [p - (m.move + m.range) for p, m in zip(path_dists, alive)]
+            # par identité : deux monstres aux mêmes champs restent deux monstres
+            targeted_ids = {id(m) for m in targeted}
+            margins = [p - (m.move + m.range) for p, m in zip(path_dists, alive) if id(m) in targeted_ids]
             safe_kite = any(
-                can_hit and not self._can_threaten(m, player, current_map)
+                can_hit and (id(m) not in targeted_ids or not self._can_threaten(m, player, current_map))
                 for can_hit, m in zip(can_hits, alive)
             )
             if self.config.lethal_mean_defense:
@@ -147,15 +153,60 @@ class BoardFeatures:
             else:
                 lethal = threat_damage >= player.hp
             vector += [
-                self._clip(min(margins) / self.THREAT_MARGIN_MAX),
+                self._clip(min(margins) / self.THREAT_MARGIN_MAX) if margins else 1.0,
                 1.0 if safe_kite else 0.0,
                 1.0 if lethal else 0.0,
             ]
 
         # 4. Ce que le joueur pourra faire au prochain tour
         if self.config.next_turn:
-            vector += self._next_turn(player, alive, current_map, threat_attack)
-        return vector + self._skill(player)
+            vector += self._next_turn(player, alive, targeted, current_map, threat_attack)
+        return vector + self._skill(player) + self._partner(board, player_index, current_map, alive)
+
+    def _duo(self, board: Board) -> bool:
+        """Whether the duo features apply: a duo genome on a board with several players."""
+        return self.config.duo and len(board.players) > 1
+
+    def _targeted(self, alive: list[AbcEntity], player_index: int, current_map: Map) -> list[AbcEntity]:
+        """
+        The monsters that come for this player: all of them alone, the ones whose closest player
+        it is with a duo genome (a monster walks toward the closest player, see MonsterManager).
+        """
+        if not self.config.duo or len(current_map.players) < 2:
+            return alive
+        return [m for m in alive if VerifManager.more_close_player(m, current_map) == player_index]
+
+    def _hits_me(self, monster: AbcEntity, player: AbcPlayer, player_index: int, current_map: Map) -> bool:
+        """The monster hits this player now: in range, and its target (closest player it can hit) in duo."""
+        if not VerifManager.is_in_range(monster, player, current_map):
+            return False
+        if not self.config.duo or len(current_map.players) < 2:
+            return True
+        return VerifManager.more_close_attackable_player(monster, current_map) == player_index
+
+    def _partner(self, board: Board, player_index: int, current_map: Map, alive: list[AbcEntity]) -> list[float]:
+        """
+        6. The partner (duo genome): alive, health, distance (real path) and monsters in its range.
+        They change with the choices of the player: the monsters it takes on itself, the ones it
+        leaves to the partner.
+        """
+        if not self.config.duo:
+            return []
+        others = [i for i in range(len(current_map.players)) if i != player_index]
+        if not others:
+            return [0.0, 0.0, 1.0, 0.0]
+        player = current_map.players[player_index]
+        partner = current_map.players[others[0]]
+        if partner.hp <= 0:
+            return [0.0, 0.0, 1.0, 0.0]
+        distance = VerifManager.optimal_travel(player.posx, player.posy, partner.posx, partner.posy, current_map)
+        in_range = sum(1 for m in alive if VerifManager.is_in_range(partner, m, current_map))
+        return [
+            1.0,
+            partner.hp / max(1, partner.max_hp),
+            min(1.0, distance / self.DISTANCE_MAX),
+            in_range / 4.0,
+        ]
 
     def _skill(self, player: AbcPlayer) -> list[float]:
         """5. Whether the skill can still be used (a player without skill never has one)."""
@@ -164,9 +215,9 @@ class BoardFeatures:
         return [1.0 if player.skill(0) is not None and player.skill_available else 0.0]
 
     def _next_turn(
-        self, player: AbcPlayer, alive: list[AbcEntity], current_map: Map, threat_attack: int
+        self, player: AbcPlayer, alive: list[AbcEntity], targeted: list[AbcEntity], current_map: Map, threat_attack: int
     ) -> list[float]:
-        """Hit, block, kills and escape tiles of the next turn, with a mean die."""
+        """Hit, block, kills and escape tiles of the next turn, with a mean die (escape from the targeting monsters)."""
         next_move = player.move + self.MEAN_DIE
         next_attack = player.attack + self.MEAN_DIE
         costs = VerifManager.paths_from(
@@ -194,7 +245,7 @@ class BoardFeatures:
                     firing_cost = min(firing_cost, cost)
                 if reachable:
                     killable.update(i for i in hits if alive[i].hp * alive[i].defense <= next_attack)
-                    if not any(self._can_threaten(m, player, current_map) for m in alive):
+                    if not any(self._can_threaten(m, player, current_map) for m in targeted):
                         escapes += 1
         finally:
             player.posx, player.posy = start
@@ -213,12 +264,14 @@ class BoardFeatures:
     # Vecteur de récompense
     # ------------------------------------------------------------------
 
-    def reward_vector(self, board: Board) -> list[float]:
+    def reward_vector(self, board: Board, player_index: int = 0) -> list[float]:
         """
         The vector of a board at the end of a level, after a reward: the player against the next level.
+        With a duo genome, the monsters of the levels to come are shared between the players.
 
         Args:
             board (Board): The board, with a current level.
+            player_index (int): The index of the player seen by the vector. Default: 0
 
         Returns:
             list[float]: The features, in the order of the reward weights.
@@ -229,11 +282,12 @@ class BoardFeatures:
         if board.current_map_index is None:
             raise ValueError("The board has no current level.")
 
-        player = board.players[0]
+        player = board.players[player_index]
+        share = len(board.players) if self._duo(board) else 1
         next_index = min(board.current_map_index + 1, len(board.grids) - 1)
         next_grid = board.grids[next_index]
         next_monster = next_grid.monster
-        next_count = max(1, self._monster_count(next_grid))
+        next_count = max(1, self._monster_count(next_grid)) / share
 
         hp_ratio = max(0.0, player.hp) / max(1, player.max_hp)
         damage, turns, survival = self._level_outlook(player, next_count, next_monster)
@@ -269,7 +323,9 @@ class BoardFeatures:
             hits = sum((player.attack + die) // max(1, hardest.defense) for die in range(1, 7)) / 6.0
             turns = hardest.hp / hits if hits > 0 else self.TURNS_WITHOUT_HIT
             vector.append(turns / (turns + self.HALF_TURNS))
-        outlooks = [self._level_outlook(player, max(1, self._monster_count(grid)), grid.monster) for grid in remaining]
+        outlooks = [
+            self._level_outlook(player, max(1, self._monster_count(grid)) / share, grid.monster) for grid in remaining
+        ]
         if self.config.remaining_levels:
             vector.append(sum(outlook[1] for outlook in outlooks) / len(outlooks))
         if self.config.remaining_damage:
@@ -284,8 +340,8 @@ class BoardFeatures:
         """The number of monsters of a level (their spawn tiles)."""
         return sum(1 for row in grid.tiles for tile in row if tile.spawn_monster)
 
-    def _level_outlook(self, player: AbcPlayer, count: int, monster: AbcEntity) -> tuple[float, float, float]:
-        """Estimated damage per turn, length and survival of a level, from the base stats."""
+    def _level_outlook(self, player: AbcPlayer, count: float, monster: AbcEntity) -> tuple[float, float, float]:
+        """Estimated damage per turn, length and survival of a level, from the base stats (count: monsters on the player)."""
         total_attack = count * monster.attack
         damage = sum(total_attack // max(1, player.defense + die) for die in range(1, 7)) / 6.0
         hits = sum((player.attack + die) // max(1, monster.defense) for die in range(1, 7)) / 6.0
