@@ -169,7 +169,7 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 
 **Branche :** `feat/ia/multijoueur` | **Fichiers :** `test_ia/duo.py`, `ocd_lib/managers/CoopTurn.py`, `ocd_app/services/LocalCoopGameManagerService.py`
 
-**Un vecteur et des génomes à part.** Le duo a son propre vecteur (51 poids, réglage `duo` écrit dans le génome) et ses propres génomes, un par classe. Les génomes solo ne changent pas : une partie à deux est plus dure (cartes twoPlayer : monstres plus forts et plus nombreux, Orc en défense 7 dès l'étage 3), deux génomes solo ensemble y bloquent à l'étage 3.
+**Un vecteur et des génomes à part.** Le duo a son propre vecteur (51 poids, réglage `duo` écrit dans le génome) et ses propres génomes, un par classe. Les génomes solo ne changent pas. Les cartes twoPlayer ont des monstres plus forts et plus nombreux (Orc en défense 7 dès l'étage 3 en Medium). Aucun résultat duo pour l'instant : les simulations duo restent à lancer.
 
 **Entraînement IA-IA seulement, sans API.** Les parties sont jouées avec `ocd_lib`, en local ou sur les workers SSH, comme en solo. `CoopTurn` reprend l'ordre des tours du serveur de jeu sans réseau : les deux joueurs lancent, puis assignent, le joueur 1 joue, puis le joueur 2, puis les monstres ; un joueur mort passe ses tours jusqu'au soin du niveau suivant. Les décisions sont celles du bot du jeu (`ocd_lib.ai`), seul à calculer les features duo : le génome entraîné joue exactement comme dans l'application.
 
