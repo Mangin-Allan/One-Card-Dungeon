@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.managers.VerifManager import VerifManager
@@ -46,6 +48,12 @@ FEATURE_DEGATS_RESTANTS = True
 # prochain monstre (0 pour une classe sans ce skill). Sans elle, le choix des récompenses ne voit que la
 # portée de base : le Ranger (portée 2) ne prenait jamais de portée (sims 025 et 027).
 FEATURE_SKILL_PORTEE = True
+# Mode duo (OCD_MODE=duo, choisi au lancement : python test_ia/distributed_trainer.py <Classe> duo) :
+# deux joueurs sur les cartes twoPlayer. Le vecteur gagne 4 features du partenaire (vivant, PV, distance,
+# monstres à sa portée), la menace ne compte que les monstres qui ciblent le joueur (le plus proche) et
+# les étages à venir partagent leurs monstres entre les joueurs. Les parties duo sont jouées par le bot
+# d'ocd_lib (ocd_lib.ai), seul à calculer ces features : voir duo.py.
+FEATURES_DUO = os.environ.get("OCD_MODE") == "duo"
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
 SANS_POIDS_INUTILES = True
@@ -55,13 +63,13 @@ DE_MOYEN = 3.5
 DICE_VEC_SIZE = 0 if SANS_POIDS_INUTILES and PLANIFIER_DES else 6
 ACTION_VEC_SIZE = (
     19 - (1 if SANS_POIDS_INUTILES else 0) + (3 if FEATURES_RELATIVES else 0) + (4 if FEATURES_PROCHAIN_TOUR else 0)
-    + (1 if FEATURE_SKILL else 0)
+    + (1 if FEATURE_SKILL else 0) + (4 if FEATURES_DUO else 0)
 )
 REWARD_VEC_SIZE = (
     14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURE_ETAGES_RESTANTS else 0)
     + (1 if FEATURE_DEGATS_RESTANTS else 0) + (1 if FEATURE_SKILL_PORTEE else 0)
 )
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 47 avec tous les réglages actuels
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 47 avec tous les réglages actuels, 51 en duo
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
 # mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
@@ -75,6 +83,7 @@ FEATURES_GENOME = {
     "etages_restants": FEATURE_ETAGES_RESTANTS,
     "degats_restants": FEATURE_DEGATS_RESTANTS,
     "skill_portee": FEATURE_SKILL_PORTEE,
+    "duo": FEATURES_DUO,
     "dice_weights": DICE_VEC_SIZE,
 }
 
@@ -502,6 +511,34 @@ if FEATURE_SKILL:
         "neg_1": "Dépense le skill sans hésiter",
         "pos_1": "Garde le skill pour un moment où il rapporte plus",
     })
+
+if FEATURES_DUO:
+    SCHEMA_METADATA["weights_action"].extend([
+        {
+            "name": "partner_alive",
+            "description": "1 si le partenaire est vivant après la riposte des monstres",
+            "neg_1": "Laisse mourir le partenaire",
+            "pos_1": "Protège le partenaire (prend les monstres sur lui)",
+        },
+        {
+            "name": "partner_hp_ratio",
+            "description": "PV du partenaire après la riposte / PV max",
+            "neg_1": "Laisse le partenaire encaisser",
+            "pos_1": "Épargne les PV du partenaire",
+        },
+        {
+            "name": "partner_distance",
+            "description": "Trajet réel jusqu'au partenaire (/ 15, plafonné à 1 ; 1 s'il est mort)",
+            "neg_1": "Reste groupé avec le partenaire",
+            "pos_1": "S'écarte du partenaire (divise les monstres)",
+        },
+        {
+            "name": "partner_targets",
+            "description": "Monstres vivants à portée du partenaire (/ 4)",
+            "neg_1": "Laisse peu de cibles au partenaire (tue ce qu'il pourrait frapper)",
+            "pos_1": "Laisse au partenaire les monstres qu'il peut frapper, tue les autres",
+        },
+    ])
 
 if SANS_POIDS_INUTILES:
     SCHEMA_METADATA["weights_action"] = [

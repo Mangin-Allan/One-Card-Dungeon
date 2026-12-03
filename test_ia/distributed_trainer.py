@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 from convertor import (
     DICE_VEC_SIZE,
+    FEATURES_DUO,
     FEATURES_GENOME,
     GENOME_SIZE,
     REWARD_VEC_SIZE,
@@ -95,6 +96,7 @@ def sauvegarder_population(
     payload = {
         "generation": gen,
         "classe": classe_entrainement(),
+        "mode": "duo" if FEATURES_DUO else "solo",
         "features": FEATURES_GENOME,
         "population_size": len(individus),
         "dice_vec_size": DICE_VEC_SIZE,
@@ -119,7 +121,7 @@ class RemoteWorkerPool:
 
     def _start_worker(self, host: str) -> subprocess.Popen | None:
         cmd_distante = (
-            f"cd {PROJECT_DIR} && OCD_CLASSE={classe_entrainement()} "
+            f"cd {PROJECT_DIR} && OCD_CLASSE={classe_entrainement()} OCD_MODE={'duo' if FEATURES_DUO else 'solo'} "
             f"nice -n 19 {python_pour(host)} -u test_ia/worker_eval.py"
         )
         base_ssh = [
@@ -345,5 +347,6 @@ def lancer_entrainement_distribue(
 
 if __name__ == "__main__":
     charger_dotenv(os.path.join(PROJECT_DIR, ".env"))
-    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)}")
+    # Mode duo : OCD_MODE=duo python test_ia/distributed_trainer.py <Classe> (lu à l'import du convertor)
+    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)} ({'duo' if FEATURES_DUO else 'solo'})")
     lancer_entrainement_distribue()

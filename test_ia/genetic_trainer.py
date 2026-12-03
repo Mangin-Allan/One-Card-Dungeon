@@ -14,6 +14,7 @@ import numpy as np
 from acceleration import activer_caches
 from convertor import (
     DICE_VEC_SIZE,
+    FEATURES_DUO,
     FEATURES_GENOME,
     GENOME_SIZE,
     PLANIFIER_DES,
@@ -688,8 +689,15 @@ def jouer_une_partie(w: np.ndarray, seed: int, carte: str = "Medium") -> float:
 
 
 def jouer_partie_tache(args: tuple[np.ndarray, int, str]) -> float:
-    """Une partie d'un génome sur une seed et une carte : unité de travail parallèle optimale."""
+    """
+    Une partie d'un génome sur une seed et une carte : unité de travail parallèle optimale.
+    En mode duo (OCD_MODE=duo), les deux parties à deux bots de la seed (self-play et mixte, voir duo.py).
+    """
     w, seed, carte = args
+    if FEATURES_DUO:
+        from duo import jouer_partie_duo
+
+        return jouer_partie_duo(w, seed, carte, classe_entrainement(), MAX_TOURS_PAR_ETAGE, compute_fitness)
     return jouer_une_partie(w, seed, carte)
 
 
@@ -834,6 +842,7 @@ def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.nda
                 "generation": gen,
                 "fitness": score,
                 "classe": classe_entrainement(),
+                "mode": "duo" if FEATURES_DUO else "solo",
                 "dice_vec_size": DICE_VEC_SIZE,
                 "features": FEATURES_GENOME,
                 "cartes": CARTES_ENTRAINEMENT,
@@ -906,5 +915,5 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
 
 
 if __name__ == "__main__":
-    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)}")
+    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)} ({'duo' if FEATURES_DUO else 'solo'})")
     lancer_entrainement()
