@@ -188,6 +188,8 @@ Les simulations duo sont rangées dans `simulations/duo/` (`simulation_001`, `si
 
 Le score est celui de l'équipe : étages franchis ensemble, monstres tués et dégâts des deux joueurs, PV restants de l'équipe.
 
+**Population de 60 en duo** (90 en solo) : une génération duo joue 2 parties à deux bots par seed. Avec 90 génomes, une génération prenait environ 70 s sur la A10 et la C21, contre environ 20 s en solo.
+
 ### Les features duo
 
 Même règle qu'en solo : une feature ne sert que si elle change entre les options comparées pendant le tour du joueur. Ce qui change vraiment à deux : **chaque monstre cible le joueur le plus proche**, donc la position du joueur décide qui prend les coups. Les stats du partenaire, elles, sont les mêmes pour toutes les options : inutiles telles quelles.

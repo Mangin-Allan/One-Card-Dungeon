@@ -66,7 +66,9 @@ BASE_GRIDS = GridLoader().load(MAP_PATH)
 CARTES_ENTRAINEMENT = {"Medium": 1.0}
 GRILLES = {carte: GridLoader().load(f"{DOSSIER_CARTES}/DifficultyMap{carte}.json") for carte in ("Easy", "Medium", "Hard")}
 
-POPULATION_SIZE = 90
+# Duo : 60 génomes, car une génération y joue 2 parties à deux bots par seed (environ 2,5 fois le
+# travail du solo par génome).
+POPULATION_SIZE = 60 if FEATURES_DUO else 90
 NB_GENERATIONS = 100
 NB_PARTIES_EVAL = 20
 NB_SEEDS_RENOUVELEES = 8
