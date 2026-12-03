@@ -824,6 +824,17 @@ def creer_population_initiale(taille_pop: int, taille_genome: int) -> list[np.nd
     ]
 
 
+def population_de_depart() -> list[np.ndarray]:
+    """La première génération : aléatoire en solo, reprise de la population solo de la classe en duo (duo.py)."""
+    if FEATURES_DUO:
+        from duo import population_depart_duo
+
+        return population_depart_duo(
+            classe_entrainement(), POPULATION_SIZE, lambda n: creer_population_initiale(n, GENOME_SIZE)
+        )
+    return creer_population_initiale(POPULATION_SIZE, GENOME_SIZE)
+
+
 def selection_tournoi(population: list[np.ndarray], fitnesses: list[float], k: int) -> np.ndarray:
     indices = random.sample(range(len(population)), k)
     meilleur_idx = max(indices, key=lambda idx: fitnesses[idx])
@@ -915,7 +926,7 @@ def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.nda
 
 
 def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
-    population = creer_population_initiale(POPULATION_SIZE, GENOME_SIZE)
+    population = population_de_depart()
     meilleur_global_w = population[0].copy()
     meilleur_global_score = -float("inf")
     gens_sans_progres = 0

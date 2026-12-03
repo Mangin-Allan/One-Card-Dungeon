@@ -19,7 +19,6 @@ from convertor import (
     DICE_VEC_SIZE,
     FEATURES_DUO,
     FEATURES_GENOME,
-    GENOME_SIZE,
     REWARD_VEC_SIZE,
     SCHEMA_METADATA,
     split_genome,
@@ -30,17 +29,16 @@ from genetic_trainer import (
     NB_GENERATIONS,
     NB_PARTIES_EVAL,
     NB_SEEDS_RENOUVELEES,
-    POPULATION_SIZE,
     affiner_finalistes,
     choisir_classe_lancement,
     choisir_finalistes,
     classe_entrainement,
-    creer_population_initiale,
     ecrire_meilleur_genome,
     evaluer_paires,
     evaluer_population,
     nouvelle_population,
     parties_par_seed,
+    population_de_depart,
     sigma_mutation,
     texte_cartes,
     valider_genomes,
@@ -378,7 +376,7 @@ def lancer_entrainement_distribue(
     racine_simulations: str = DOSSIER_SIMULATIONS,
     nom_meilleur_fichier: str = "best_genome.json",
 ) -> np.ndarray:
-    population = creer_population_initiale(POPULATION_SIZE, GENOME_SIZE)
+    population = population_de_depart()
     meilleur_global_w = population[0].copy()
     meilleur_global_score = -float("inf")
     gens_sans_progres = 0

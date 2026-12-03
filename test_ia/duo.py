@@ -12,11 +12,13 @@ La fitness d'une seed est la moyenne de deux parties sur les cartes twoPlayer :
   bot ajouté à une partie humaine dans l'application.
 """
 
+import json
 import random
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
-from convertor import FEATURES_GENOME, split_genome
+from convertor import FEATURES_GENOME, normalize_genome, split_genome
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.ai.BotPlayer import BotPlayer
@@ -166,3 +168,122 @@ def jouer_partie_bots(
         max_hp=sum(p.max_hp for p in gm.board.players),
         won=gagne,
     )
+
+
+# Population de départ : celle de la génération 100 de la simulation solo du génome du jeu de la classe.
+# Parti de poids aléatoires, le duo n'apprenait pas les bases (sim duo 007 : 1 % de victoires en self-play
+# sur 100 parties, contre 15 % pour le génome solo 013 joué deux fois). Toute la population est reprise,
+# et pas seulement son meilleur génome : 90 génomes différents, pas de consanguinité au départ.
+POPULATIONS_SOLO = {
+    "PlayerBase": "simulations/simulation_013",
+    "Barbarian": "simulations/simulation_020",
+    "Witch": "simulations/simulation_022",
+    "Ranger": "simulations/simulation_028",
+}
+GENERATION_SOLO = 100
+# Part de la population de départ reprise du solo ; le reste est aléatoire, pour les stratégies que le
+# solo n'a jamais essayées.
+PART_REPRISE_SOLO = 0.75
+
+
+def _blocs_action(config: FeatureConfig) -> list[tuple[str, int]]:
+    """Les blocs du vecteur d'action, dans l'ordre de BoardFeatures.action_vector."""
+    blocs = [
+        ("joueur", 9),
+        ("level_progress", 1 if config.level_progress else 0),
+        ("monstres", 9),
+        ("menace_relative", 3 if config.relatives else 0),
+        ("prochain_tour", 4 if config.next_turn else 0),
+        ("skill", 1 if config.skill else 0),
+        ("partenaire", FeatureConfig.DUO_ACTION_SIZE if config.duo else 0),
+    ]
+    return [(nom, taille) for nom, taille in blocs if taille]
+
+
+def _blocs_recompense(config: FeatureConfig) -> list[tuple[str, int]]:
+    """Les blocs du vecteur de récompense, dans l'ordre de BoardFeatures.reward_vector."""
+    blocs = [
+        ("bilan", 14),
+        ("placement", 4 if config.placement else 0),
+        ("percage", 1 if config.hardest_kill_time else 0),
+        ("etages_restants", 1 if config.remaining_levels else 0),
+        ("degats_restants", 1 if config.remaining_damage else 0),
+        ("skill_portee", 1 if config.range_skill else 0),
+        ("percage_equipe", 1 if config.duo else 0),
+    ]
+    return [(nom, taille) for nom, taille in blocs if taille]
+
+
+def _recopier(poids: list[float], source: list[tuple[str, int]], cible: list[tuple[str, int]]) -> np.ndarray:
+    """
+    Les poids d'un vecteur source, rangés dans les blocs du vecteur cible. Un bloc absent de la source
+    est tiré au hasard, à l'échelle des poids recopiés (sinon il écraserait ce qu'ils ont appris) ;
+    un bloc absent de la cible est retiré (level_progress, sans effet sur les choix).
+    """
+    par_bloc: dict[str, list[float]] = {}
+    debut = 0
+    for nom, taille in source:
+        par_bloc[nom] = poids[debut : debut + taille]
+        debut += taille
+    if debut != len(poids):
+        raise ValueError(f"{len(poids)} poids pour des blocs de {debut} poids.")
+    echelle = float(np.std(poids)) or 1.0
+    resultat: list[float] = []
+    for nom, taille in cible:
+        connus = par_bloc.get(nom)
+        resultat += list(connus) if connus is not None else list(np.random.normal(0.0, echelle, taille))
+    return np.array(resultat, dtype=np.float32)
+
+
+def genome_solo_vers_duo(action: list[float], recompense: list[float], config_solo: FeatureConfig) -> np.ndarray:
+    """
+    Un génome solo dans le vecteur duo : ses poids gardent leur sens (les features solo ne changent pas en
+    duo, voir menace_totale_duo), ceux qui lui manquent sont aléatoires. La menace mortelle des génomes les
+    plus anciens (013) n'est pas calculée tout à fait pareil : la 013 passe de 15 % à 13 % de victoires
+    à deux, dans le bruit de 100 parties.
+    """
+    config_duo = FeatureConfig.from_dict(FEATURES_GENOME)
+    return normalize_genome(np.concatenate([
+        _recopier(action, _blocs_action(config_solo), _blocs_action(config_duo)),
+        _recopier(recompense, _blocs_recompense(config_solo), _blocs_recompense(config_duo)),
+    ]))
+
+
+def _config_solo(dossier: Path, checkpoint: dict) -> FeatureConfig:
+    """Les features de la simulation solo : celles du checkpoint, de son génome record, sinon d'après les tailles."""
+    record = json.loads((dossier / "best_genome.json").read_text(encoding="utf-8"))
+    features = checkpoint.get("features") or record.get("features")
+    if features is not None:
+        return FeatureConfig.from_dict(features)
+    individu = checkpoint["individuals"][0]
+    return FeatureConfig.from_sizes(
+        len(individu.get("weights_dices", [])), len(individu["weights_action"]), len(individu["weights_reward"])
+    )
+
+
+def population_depart_duo(classe: str, taille: int, aleatoires: Callable[[int], list[np.ndarray]]) -> list[np.ndarray]:
+    """
+    La population de départ du duo : le génome record de la simulation solo de la classe et les meilleurs
+    de sa génération GENERATION_SOLO (PART_REPRISE_SOLO de la population), puis des génomes aléatoires.
+
+    Args:
+        classe: La classe entraînée.
+        taille: La taille de la population.
+        aleatoires: Crée n génomes aléatoires (creer_population_initiale).
+
+    Returns:
+        list[np.ndarray]: La population, les génomes repris du solo en premier.
+    """
+    dossier = Path(POPULATIONS_SOLO[classe])
+    checkpoint = json.loads(
+        (dossier / "checkpoints_population" / f"population_gen_{GENERATION_SOLO:03d}.json").read_text(encoding="utf-8")
+    )
+    config = _config_solo(dossier, checkpoint)
+    record = json.loads((dossier / "best_genome.json").read_text(encoding="utf-8"))
+    individus = [record] + sorted(checkpoint["individuals"], key=lambda individu: individu["rank"])
+    nb_repris = min(len(individus), round(taille * PART_REPRISE_SOLO))
+    repris = [genome_solo_vers_duo(i["weights_action"], i["weights_reward"], config) for i in individus[:nb_repris]]
+    print(f"Départ duo : {nb_repris} génomes de {dossier.name} (génération {GENERATION_SOLO} et record), "
+          f"{taille - nb_repris} aléatoires")
+    return repris + aleatoires(taille - nb_repris)
+

@@ -1,6 +1,6 @@
 # Décisions de conception de l'IA génétique
 
-**Branches :** `feat/ia/optiGenetique` → `feat/ia/multiDifficulte` → `feat/ia/skills` | **Fichiers :** `test_ia/` (entraînement), `ocd_lib/src/ocd_lib/ai/` (bot du jeu) | **Mis à jour :** 2 décembre 2026
+**Branches :** `feat/ia/optiGenetique` → `feat/ia/multiDifficulte` → `feat/ia/skills` | **Fichiers :** `test_ia/` (entraînement), `ocd_lib/src/ocd_lib/ai/` (bot du jeu) | **Mis à jour :** 3 décembre 2026
 
 Ce document garde la trace des choix faits sur l'IA, de leurs raisons, et des idées écartées. Deux rapports détaillent des points précis : [rapport_record_validation.md](rapport_record_validation.md) (record jugé sur des parties fixes) et [rapport_planification_des.md](rapport_planification_des.md) (choix des dés par simulation du tour).
 
@@ -169,7 +169,7 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 
 **Branche :** `feat/ia/multijoueur` | **Fichiers :** `test_ia/duo.py`, `ocd_lib/managers/CoopTurn.py`, `ocd_app/services/LocalCoopGameManagerService.py`
 
-**Un vecteur et des génomes à part.** Le duo a son propre vecteur (52 poids, réglage `duo` écrit dans le génome) et ses propres génomes, un par classe. Les génomes solo ne changent pas. Les cartes twoPlayer ont des monstres plus forts et plus nombreux (Orc en défense 7 dès l'étage 3 en Medium). Aucun résultat duo pour l'instant : les simulations duo restent à lancer.
+**Un vecteur et des génomes à part.** Le duo a son propre vecteur (52 poids, réglage `duo` écrit dans le génome) et ses propres génomes, un par classe. Les génomes solo ne changent pas. Les cartes twoPlayer ont des monstres plus forts et plus nombreux (Orc en défense 7 dès l'étage 3 en Medium).
 
 **Entraînement IA-IA seulement, sans API.** Les parties sont jouées avec `ocd_lib`, en local ou sur les workers SSH, comme en solo. `CoopTurn` reprend l'ordre des tours du serveur de jeu sans réseau : les deux joueurs lancent, puis assignent, le joueur 1 joue, puis le joueur 2, puis les monstres ; un joueur mort passe ses tours jusqu'au soin du niveau suivant. Les décisions sont celles du bot du jeu (`ocd_lib.ai`), seul à calculer les features duo : le génome entraîné joue exactement comme dans l'application.
 
@@ -196,12 +196,29 @@ Même règle qu'en solo : une feature ne sert que si elle change entre les optio
 
 | Feature | Poids | Pourquoi |
 | :--- | :---: | :--- |
-| Menace ciblée | 0 | la menace ne compte que les monstres dont le joueur est la cible (le plus proche) ; avant, un monstre qui va taper le partenaire comptait comme une menace |
 | Partenaire vivant, PV du partenaire | 2 | lus après la riposte : ils varient avec la position du joueur (prendre les monstres sur soi ou non), le poids apprend à protéger ou à laisser encaisser |
 | Distance au partenaire | 1 | trajet réel : rester groupé ou diviser les monstres |
 | Monstres que le partenaire peut frapper et percer | 1 | à sa portée, et attaque + dé moyen >= défense : tuer ce que le partenaire ne peut pas tuer, plutôt que viser les mêmes |
 | Chance que l'équipe perce le prochain monstre (récompense) | 1 | la meilleure des deux : un point d'attaque compte moins si le partenaire perce déjà, et devient vital s'il ne perce pas. Les stats brutes du partenaire, elles, seraient inutiles : elles sont les mêmes pour toutes mes options |
-| Charge partagée (récompense) | 0 | les prévisions d'étage répartissent les monstres entre les joueurs : sinon le bot surestime les dégâts à venir et sur-investit en défense |
+
+**Les features solo gardent leur sens** (réglage `menace_totale_duo`, sims duo 010 et suivantes) : le duo ajoute les siennes sans toucher aux autres, et un génome solo joue en duo comme en solo. Les premiers génomes duo (sims duo 001 à 009) avaient deux features changées, retirées après l'analyse de 100 parties à deux (mêmes seeds Medium, génome 013 sur les deux sièges) :
+
+| Génome 013 joué à deux | Victoires | Étage moyen |
+| :--- | :---: | :---: |
+| features solo | **15 %** | 5,2 |
+| + menace ciblée et charge partagée | 6 % | 4,5 |
+| + menace ciblée seule | 6 % | 4,5 |
+
+- **Menace ciblée : retirée.** La menace ne comptait que les monstres dont le joueur est le plus proche. Chaque joueur se croyait à l'abri derrière son partenaire, qui bouge ensuite ou a déjà bougé : les monstres changent de cible.
+- **Charge partagée : retirée.** Les prévisions d'étage divisaient les monstres entre les joueurs. Sans effet mesuré sur les choix, et fausse : un monstre frappe le joueur le plus proche, l'un des deux prend presque tout (264 coups contre 135 à l'étage 1).
+
+### Le départ depuis le solo
+
+**La population de départ est reprise du solo** (`duo.population_depart_duo`). Parti de poids aléatoires, le duo n'apprenait pas les bases : la sim duo 007 gagne 1 % des parties en self-play, contre 15 % pour le génome 013 joué deux fois. Elle prenait une stat à 1 ou 2 PV (46 fois sur 100 parties, jamais pour la 013) et l'attaque après l'étage 1 (194 fois sur 200, quand la 013 prend la défense).
+
+- **Toute la population est reprise**, pas seulement son meilleur génome : le record et les meilleurs de la génération 100 de la simulation solo de la classe (013, 020, 022, 028) forment 75 % de la population, le reste est aléatoire. 90 génomes différents : pas de consanguinité au départ, et les immigrants et le mode stagnation gardent la diversité ensuite.
+- **Les poids que le solo n'a pas sont aléatoires** (partenaire, chance de percer de l'équipe, et pour la 013 les blocs ajoutés depuis), à l'échelle des poids recopiés : tirés entre -1 et 1, ils écraseraient ce que le génome a appris. `level_progress` (013) est retiré : il est le même pour toutes les options d'un tour.
+- **Vérifié :** la 013 recopiée, poids ajoutés à 0, joue les mêmes parties que la 013 (99 sur 100, la dernière diffère par un arrondi). La sim 026 aurait demandé moins de poids aléatoires, mais elle ne gagne que 2 % des parties à deux.
 
 ### Le bot partenaire dans le jeu
 
