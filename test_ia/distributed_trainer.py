@@ -60,7 +60,14 @@ PYTHON_BIN_C21 = "/home/scratch/doledemaze/venv-ocd-c21/bin/python3.13"
 
 
 def python_pour(host: str) -> str:
-    return PYTHON_BIN_C21 if host.startswith("iutclinfc21") else PYTHON_BIN
+    """
+    La commande shell qui choisit le Python du worker sur la machine : celui du .venv s'il voit numpy,
+    sinon celui du scratch (Python 3.13). Certains PC de la A10 (1001) ont aussi le Python 3.13 du
+    système derrière le .venv, sans ses bibliothèques.
+    """
+    if host.startswith("iutclinfc21"):
+        return PYTHON_BIN_C21
+    return f"$({PYTHON_BIN} -c 'import numpy' 2>/dev/null && echo {PYTHON_BIN} || echo {PYTHON_BIN_C21})"
 
 
 def charger_dotenv(chemin_env: str = ".env") -> None:
