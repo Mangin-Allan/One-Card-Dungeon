@@ -19,6 +19,7 @@ from ocd_api_rest.services.UserAuthService import (
     UserAuthService,
 )
 from ocd_api_rest.shared.AuthManager import AuthManager
+from ocd_api_rest.shared.ResponcePage import ResponcePage
 from pwdlib import PasswordHash
 
 T = TypeVar("T")
@@ -226,9 +227,11 @@ def test_a_hash_with_the_current_settings_is_kept_at_login(
 def test_admin_player_list_does_not_expose_password_hashes(
     service: UserAuthService, repository: MagicMock
 ) -> None:
-    repository.get_all_players = AsyncMock(return_value=[
-        Player(id=1, username="admin", pwd_hash="secret", is_admin=True),
-        Player(id=2, username="alice", pwd_hash="secret"),
+    admin = Player(id=1, username="admin", pwd_hash="secret", is_admin=True)
+    alice = Player(id=2, username="alice", pwd_hash="secret")
+    repository.getAll = AsyncMock(side_effect=[
+        ResponcePage(data=[admin], page=1, total_page=2),
+        ResponcePage(data=[alice], page=2, total_page=2),
     ])
 
     result = run(service.get_admin_players())
@@ -238,6 +241,9 @@ def test_admin_player_list_does_not_expose_password_hashes(
         ("alice", False),
     ]
     assert not hasattr(result[0], "pwd_hash")
+    assert repository.getAll.await_count == 2
+    assert repository.getAll.await_args_list[0].args[0].page == 1
+    assert repository.getAll.await_args_list[1].args[0].page == 2
 
 
 def test_admin_password_change_hashes_password_and_revokes_sessions(
@@ -267,9 +273,11 @@ def test_last_admin_cannot_be_deleted(
     repository.get = AsyncMock(return_value=Player(
         id=2, username="admin", pwd_hash="hash", is_admin=True
     ))
-    repository.get_all_players = AsyncMock(return_value=[
-        Player(id=2, username="admin", pwd_hash="hash", is_admin=True)
-    ])
+    repository.getAll = AsyncMock(return_value=ResponcePage(
+        data=[Player(id=2, username="admin", pwd_hash="hash", is_admin=True)],
+        page=1,
+        total_page=1,
+    ))
 
     with pytest.raises(PlayerAdminActionError):
         run(service.delete_player(2, 1))
@@ -308,10 +316,14 @@ def test_admin_can_promote_and_demote_another_player(
 ) -> None:
     player = Player(id=2, username="alice", pwd_hash="hash", is_admin=False)
     repository.get = AsyncMock(return_value=player)
-    repository.get_all_players = AsyncMock(return_value=[
-        Player(id=1, username="admin", pwd_hash="hash", is_admin=True),
-        player,
-    ])
+    repository.getAll = AsyncMock(return_value=ResponcePage(
+        data=[
+            Player(id=1, username="admin", pwd_hash="hash", is_admin=True),
+            player,
+        ],
+        page=1,
+        total_page=1,
+    ))
     repository.update = AsyncMock(return_value=player)
 
     run(service.set_admin_role(2, True, 1))
@@ -332,9 +344,11 @@ def test_last_admin_cannot_be_demoted(
     repository.get = AsyncMock(return_value=Player(
         id=2, username="admin", pwd_hash="hash", is_admin=True
     ))
-    repository.get_all_players = AsyncMock(return_value=[
-        Player(id=2, username="admin", pwd_hash="hash", is_admin=True)
-    ])
+    repository.getAll = AsyncMock(return_value=ResponcePage(
+        data=[Player(id=2, username="admin", pwd_hash="hash", is_admin=True)],
+        page=1,
+        total_page=1,
+    ))
     repository.update = AsyncMock()
 
     with pytest.raises(PlayerAdminActionError):

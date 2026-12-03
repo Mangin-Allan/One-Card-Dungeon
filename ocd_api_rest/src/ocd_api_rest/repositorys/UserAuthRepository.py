@@ -17,7 +17,7 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
             ``pwd_hash`` is excluded on purpose.
     """
 
-    _FIELD_NAMES: ClassVar = {"id", "username"}
+    _FIELD_NAMES: ClassVar = {"id", "username", "is_admin"}
 
     @property
     def model(self) -> type[Player]:
@@ -61,14 +61,6 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
             self.session.rollback()
             raise
 
-    async def get_all_players(self) -> list[Player]:
-        """Returns every player, ordered by username for the admin screen."""
-        try:
-            return list(self.session.exec(select(Player).order_by(Player.username)).all())
-        except SQLAlchemyError:
-            self.session.rollback()
-            raise
-
     async def create(self, data: Player) -> Player:
         """Inserts a new player and reloads its generated identifier.
 
@@ -87,18 +79,18 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
             raise
         return data
 
-    def _convert_filter_value(self, key: str, value: str) -> str | int:
-        """Converts the numeric ``id`` filter before building the SQL query.
+    def _convert_filter_value(self, key: str, value: str) -> str | int | bool:
+        """Converts numeric identifiers and the admin-role filter.
 
         Args:
             key (str): Name of the filtered field.
             value (str): Textual value received in the filter.
 
         Returns:
-            str | int: Integer for ``id``; text otherwise.
+            str | int | bool: Integer for ``id``, boolean for ``is_admin``, text otherwise.
 
         Raises:
-            ValueError: If ``id`` is not an integer.
+            ValueError: If ``id`` or ``is_admin`` is not a valid value.
         """
         if key == "id":
             try:
@@ -107,6 +99,10 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
                 raise ValueError(
                     f"Invalid integer value for Player field '{key}'"
                 ) from error
+        if key == "is_admin":
+            if value not in {"true", "false"}:
+                raise ValueError("Invalid boolean value for Player field 'is_admin'")
+            return value == "true"
         return value
 
     async def update(self, id: int, data: Player) -> Player:

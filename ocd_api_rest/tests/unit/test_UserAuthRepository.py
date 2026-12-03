@@ -54,15 +54,6 @@ def test_get_by_username_returns_matching_player(
     assert "player.username" in str(session.exec.call_args.args[0])
 
 
-def test_get_all_players_orders_by_username(
-    repository: UserAuthRepository, session: MagicMock, player: Player
-) -> None:
-    session.exec.return_value.all.return_value = [player]
-
-    assert run(repository.get_all_players()) == [player]
-    assert "player.username" in str(session.exec.call_args.args[0])
-
-
 def test_create_adds_commits_and_refreshes(
     repository: UserAuthRepository, session: MagicMock, player: Player
 ) -> None:
@@ -117,6 +108,34 @@ def test_delete_missing_player(
 def test_filter_converts_id(repository: UserAuthRepository) -> None:
     assert repository._convert_filter_value("id", "4") == 4  # pyright: ignore[reportPrivateUsage]
     assert repository._convert_filter_value("username", "4") == "4"  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize(("value", "expected"), [("true", True), ("false", False)])
+def test_filter_converts_admin_role(
+    repository: UserAuthRepository, value: str, expected: bool
+) -> None:
+    assert repository._convert_filter_value("is_admin", value) is expected  # pyright: ignore[reportPrivateUsage]
+
+
+def test_filter_rejects_invalid_admin_role(repository: UserAuthRepository) -> None:
+    with pytest.raises(ValueError):
+        repository._convert_filter_value("is_admin", "yes")  # pyright: ignore[reportPrivateUsage]
+
+
+def test_get_all_can_filter_by_admin_role(
+    repository: UserAuthRepository, session: MagicMock, player: Player
+) -> None:
+    session.exec.return_value.one.return_value = 1
+    session.exec.return_value.all.return_value = [player]
+    filters = FilterOption(
+        filters=FilterCondition(field="is_admin", value="true"),
+        count=2,
+    )
+
+    result = run(repository.getAll(filters))
+
+    assert result.data == [player]
+    assert "player.is_admin" in str(session.exec.call_args_list[0].args[0])
 
 
 def test_filter_rejects_invalid_id(repository: UserAuthRepository) -> None:

@@ -13,6 +13,7 @@ from ocd_api_rest.repositorys.RefreshTokenRepository import RefreshTokenReposito
 from ocd_api_rest.repositorys.UserAuthRepository import UserAuthRepository
 from ocd_api_rest.services.SaveService import SaveService
 from ocd_api_rest.shared.AuthManager import AuthManager
+from ocd_api_rest.shared.FilterOption import FilterCondition, FilterOption
 
 
 class PlayerNotFoundError(LookupError):
@@ -103,7 +104,13 @@ class UserAuthService:
 
     async def get_admin_players(self) -> list[AdminPlayerDTOOut]:
         """Returns player identifiers, usernames and admin status for the admin screen."""
-        players = await self._repository.get_all_players()
+        filters = FilterOption(order={"username": "ASC"}, count=100)
+        page = await self._repository.getAll(filters)
+        players = list(page.data)
+        while page.page < page.total_page:
+            filters = filters.model_copy(update={"page": page.page + 1})
+            page = await self._repository.getAll(filters)
+            players.extend(page.data)
         if any(player.id is None for player in players):
             raise RuntimeError("A persisted player has no identifier")
         return [
@@ -133,12 +140,13 @@ class UserAuthService:
             raise PlayerNotFoundError(f"Player {player_id} not found")
 
         if player.is_admin and not is_admin:
-            admins = [
-                candidate
-                for candidate in await self._repository.get_all_players()
-                if candidate.is_admin
-            ]
-            if len(admins) <= 1:
+            admins = await self._repository.getAll(
+                FilterOption(
+                    filters=FilterCondition(field="is_admin", value="true"),
+                    count=2,
+                )
+            )
+            if len(admins.data) <= 1:
                 raise PlayerAdminActionError("The last administrator cannot be demoted")
 
         player.is_admin = is_admin
@@ -154,8 +162,13 @@ class UserAuthService:
             raise PlayerNotFoundError(f"Player {player_id} not found")
 
         if player.is_admin:
-            admins = [candidate for candidate in await self._repository.get_all_players() if candidate.is_admin]
-            if len(admins) <= 1:
+            admins = await self._repository.getAll(
+                FilterOption(
+                    filters=FilterCondition(field="is_admin", value="true"),
+                    count=2,
+                )
+            )
+            if len(admins.data) <= 1:
                 raise PlayerAdminActionError("The last administrator cannot be deleted")
 
         if self._saveService is None:
