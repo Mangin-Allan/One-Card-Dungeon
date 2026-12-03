@@ -53,10 +53,20 @@ class VerifManager(BaseModel):
             bool: True if the line of sight is clear, False otherwise.
         """
         # --- 1. Récupération de la grille et des coordonnées de départ/arrivée ---
-        tiles = map.grid.tiles
+        # La vue ne dépend que de la grille et des deux cases : elle est gardée sur la grille
+        grid = map.grid
         x1, y1 = entity1.posx, entity1.posy
         x2, y2 = entity2.posx, entity2.posy
+        key = (x1, y1, x2, y2)
+        known = grid.sights.get(key)
+        if known is None:
+            known = VerifManager._trace_sight(grid.walkable_map, x1, y1, x2, y2)
+            grid.sights[key] = known
+        return known
 
+    @staticmethod
+    def _trace_sight(walkable: list[list[bool]], x1: int, y1: int, x2: int, y2: int) -> bool:
+        """The line of sight between two tiles, walked tile by tile (see has_line_of_sight)."""
         # Calcul des deltas absolus et du sens (+1 ou -1) sur chaque axe
         delta_x = abs(x2 - x1)
         delta_y = abs(y2 - y1)
@@ -86,7 +96,7 @@ class VerifManager(BaseModel):
             ]
 
             # Le rayon est bloqué seulement si toutes les cases candidates sont des murs
-            if not any(tiles[y][x].walkable for x, y in candidates):
+            if not any(walkable[y][x] for x, y in candidates):
                 return False
 
         # Le rayon atteint la cible sans encombre : la vue est dégagée
@@ -259,8 +269,8 @@ class VerifManager(BaseModel):
             dict[tuple[int, int], int]: The minimal cost to reach each (x, y) tile.
         """
         # --- 1. Initialisation de la carte et des structures Dijkstra ---
-        tiles = map.grid.tiles
-        width, height = len(tiles[0]), len(tiles)
+        walkable = map.grid.walkable_map
+        width, height = len(walkable[0]), len(walkable)
 
         # File de priorité (heapq) : éléments sous la forme (coût_cumulé, x, y)
         pq: list[tuple[int, int, int]] = [(0, start_x, start_y)]
@@ -296,7 +306,7 @@ class VerifManager(BaseModel):
                 if (
                     0 <= nx < width
                     and 0 <= ny < height
-                    and tiles[ny][nx].walkable
+                    and walkable[ny][nx]
                     and (blocked is None or (nx, ny) not in blocked)
                 ):
                     new_cost = current_cost + move_cost
@@ -329,8 +339,21 @@ class VerifManager(BaseModel):
         Returns:
             int | float: The minimal cost to reach (target_x, target_y), or float('inf') if unreachable.
         """
-        shortest_paths = VerifManager._get_shortest_paths(start_x, start_y, map)
+        shortest_paths = VerifManager._free_paths(start_x, start_y, map)
         return shortest_paths.get((target_x, target_y), float("inf"))
+
+    @staticmethod
+    def _free_paths(start_x: int, start_y: int, map: Map) -> dict[tuple[int, int], int]:
+        """
+        The paths from a tile without any blocked tile: they only depend on the grid, which keeps them.
+        The result is shared: it must not be changed.
+        """
+        paths = map.grid.free_paths
+        known = paths.get((start_x, start_y))
+        if known is None:
+            known = VerifManager._get_shortest_paths(start_x, start_y, map)
+            paths[(start_x, start_y)] = known
+        return known
 
     @staticmethod
     def more_close_player(entity: AbcEntity, map: Map) -> int:
@@ -386,7 +409,7 @@ class VerifManager(BaseModel):
             int: The index of the chosen player, or -1 if no candidate is reachable.
         """
         # --- 1. Génération de la carte globale des coûts de trajet depuis l'entité ---
-        path_costs = VerifManager._get_shortest_paths(entity.posx, entity.posy, map)
+        path_costs = VerifManager._free_paths(entity.posx, entity.posy, map)
 
         closest_index = -1
         min_cost = float("inf")
