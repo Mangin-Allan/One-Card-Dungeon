@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Coroutine
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -590,3 +591,58 @@ def test_delete_deletes_file_then_save(
 
     file_repository.delete.assert_awaited_once_with("7-Boss")
     save_repository.delete.assert_awaited_once_with(7)
+
+
+def test_purge_crashes_deletes_old_crash_files_and_rows(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+) -> None:
+    crashes = [
+        Save(id=8, name="Boss", path="saves/crash_alice_8.json", is_crash=True),
+        Save(id=9, name="Boss", path="saves/crash_bob_9.json", is_crash=True),
+    ]
+    save_repository.get_crashes_before = AsyncMock(return_value=crashes)
+    save_repository.delete = AsyncMock(return_value=True)
+    file_repository.delete = AsyncMock(return_value=True)
+
+    before = datetime.now(UTC)
+    assert run(service.purge_crashes(timedelta(days=7))) == 2
+
+    limit = save_repository.get_crashes_before.await_args.args[0]
+    assert before - timedelta(days=7) <= limit <= datetime.now(UTC) - timedelta(days=7)
+    assert [c.args[0] for c in file_repository.delete.await_args_list] == [
+        "saves/crash_alice_8.json",
+        "saves/crash_bob_9.json",
+    ]
+    assert [c.args[0] for c in save_repository.delete.await_args_list] == [8, 9]
+
+
+def test_purge_crashes_deletes_the_row_when_the_file_is_missing(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+) -> None:
+    crash = Save(id=8, name="Boss", path="saves/crash_alice_8.json", is_crash=True)
+    save_repository.get_crashes_before = AsyncMock(return_value=[crash])
+    save_repository.delete = AsyncMock(return_value=True)
+    file_repository.delete = AsyncMock(return_value=False)
+
+    assert run(service.purge_crashes(timedelta(days=7))) == 1
+
+    save_repository.delete.assert_awaited_once_with(8)
+
+
+def test_purge_crashes_without_old_crash_deletes_nothing(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+) -> None:
+    save_repository.get_crashes_before = AsyncMock(return_value=[])
+    save_repository.delete = AsyncMock()
+    file_repository.delete = AsyncMock()
+
+    assert run(service.purge_crashes(timedelta(days=7))) == 0
+
+    file_repository.delete.assert_not_called()
+    save_repository.delete.assert_not_called()

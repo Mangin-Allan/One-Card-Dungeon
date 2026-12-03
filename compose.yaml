@@ -26,7 +26,9 @@ services:
       - -dir=/data
       - -ip.bind=0.0.0.0
       - -master.telemetry=false
-      - -master.volumeSizeLimitMB=100
+      - -master.volumeSizeLimitMB=30
+      - -master.garbageThreshold=0.1
+      - -volume.max=16
       - -s3
       - -s3.port=8333
     environment:

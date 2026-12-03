@@ -1,5 +1,6 @@
 """SQL repository specific to save rows."""
 
+from datetime import datetime
 from typing import ClassVar
 
 from ocd_api_rest.entitys.SaveEntity import Save
@@ -64,6 +65,23 @@ class SaveRepository(SqlRepository[Save]):
             self.session.rollback()
             raise
         return results.first()
+
+    async def get_crashes_before(self, limit: datetime) -> list[Save]:
+        """Lists the crash saves last written before a date.
+
+        Args:
+            limit (datetime): Crash saves written strictly before this date are returned.
+
+        Returns:
+            list[Save]: The old crash saves.
+        """
+        statement = select(Save).where(col(Save.is_crash).is_(True), col(Save.saved_at) < limit)
+        try:
+            results = self.session.exec(statement)
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
+        return list(results.all())
 
     async def create(self, data: Save) -> Save:
         """Inserts a new save and reloads its generated identifier.

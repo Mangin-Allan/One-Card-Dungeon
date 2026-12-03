@@ -1,6 +1,6 @@
 """Application service linking SQL saves to file storage."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from ocd_api_rest.dtos.SaveDTOIn import SaveDTOIn
 from ocd_api_rest.dtos.SaveDTOOut import SaveDTOOut
@@ -313,3 +313,27 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
         if not await self._fileRepositry.delete(save.path):
             return False
         return await self._saveRepository.delete(id)
+
+    async def purge_crashes(self, max_age: timedelta) -> int:
+        """Deletes the crash saves older than ``max_age``, file and SQL row.
+
+        A crash save is only kept for the player to resume a crashed game: an old one
+        is never resumed and would fill the file server.
+
+        Args:
+            max_age (timedelta): Age from which a crash save is deleted.
+
+        Returns:
+            int: Number of crash saves deleted.
+        """
+        crashes = await self._saveRepository.get_crashes_before(datetime.now(UTC) - max_age)
+        deleted = 0
+        for crash in crashes:
+            if crash.id is None:
+                continue
+            if crash.path is not None:
+                # False means the file is already gone: the row is deleted anyway.
+                await self._fileRepositry.delete(crash.path)
+            if await self._saveRepository.delete(crash.id):
+                deleted += 1
+        return deleted
