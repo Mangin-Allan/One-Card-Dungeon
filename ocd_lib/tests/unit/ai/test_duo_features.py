@@ -12,7 +12,9 @@ from utils.ascii_map import make_monster
 from utils.game_helpers import map_of, new_game, new_player, roll_and_assign
 
 SOLO = replace(FeatureConfig.from_sizes(0, 25, 18), skill=True)
-DUO = replace(SOLO, duo=True)
+DUO = replace(SOLO, duo=True, full_threat=True)
+# Premiers génomes duo : menace ciblée et monstres des étages à venir partagés
+FIRST_DUO = replace(DUO, full_threat=False)
 # Le monstre est collé au joueur 2 (en bas), loin du joueur 1
 APART = [
     "P......",
@@ -46,23 +48,51 @@ def test_a_dead_partner_gives_neutral_partner_features():
     assert BoardFeatures(DUO).action_vector(game.board, 0)[-4:] == [0.0, 0.0, 1.0, 0.0]
 
 
-def test_a_monster_that_targets_the_partner_is_no_threat_with_a_duo_genome():
+def test_a_monster_that_targets_the_partner_is_no_threat_with_a_first_duo_genome():
+    game = new_game([APART], make_monster(move=20, range=1), new_player(), new_player())
+
+    solo = BoardFeatures(SOLO).action_vector(game.board, 0)
+    first_duo = BoardFeatures(FIRST_DUO).action_vector(game.board, 0)
+
+    assert solo[7] > 0.0  # menacé par le monstre, qui peut l'atteindre
+    assert first_duo[7] == 0.0  # le monstre va vers le joueur 2, le plus proche
+
+
+def test_the_levels_to_come_share_their_monsters_with_a_first_duo_genome():
+    game = new_game([APART, APART], make_monster(attack=6), new_player(), new_player())
+
+    solo = BoardFeatures(SOLO).reward_vector(game.board, 0)
+    first_duo = BoardFeatures(FIRST_DUO).reward_vector(game.board, 0)
+
+    assert first_duo[11] < solo[11]  # moins de dégâts par tour attendus au prochain étage
+
+
+def test_a_duo_genome_sees_the_threat_as_alone():
     game = new_game([APART], make_monster(move=20, range=1), new_player(), new_player())
 
     solo = BoardFeatures(SOLO).action_vector(game.board, 0)
     duo = BoardFeatures(DUO).action_vector(game.board, 0)
 
-    assert solo[7] > 0.0  # menacé par le monstre, qui peut l'atteindre
-    assert duo[7] == 0.0  # le monstre va vers le joueur 2, le plus proche
+    assert duo[: len(solo)] == solo  # les features solo gardent leur sens, le duo ajoute les siennes
 
 
-def test_the_levels_to_come_share_their_monsters_between_the_players():
+def test_a_duo_genome_keeps_all_the_monsters_of_the_levels_to_come():
     game = new_game([APART, APART], make_monster(attack=6), new_player(), new_player())
 
     solo = BoardFeatures(SOLO).reward_vector(game.board, 0)
     duo = BoardFeatures(DUO).reward_vector(game.board, 0)
 
-    assert duo[11] < solo[11]  # moins de dégâts par tour attendus au prochain étage
+    assert duo[: len(solo)] == solo
+
+
+def test_the_full_threat_is_read_from_the_genome_file():
+    data = {
+        "level_progress": False, "relatives": True, "next_turn": True, "lethal_mean_defense": True,
+        "placement": True, "dice_weights": 0, "duo": True,
+    }
+
+    assert not FeatureConfig.from_dict(data).full_threat  # premiers génomes duo, sans la clé
+    assert FeatureConfig.from_dict({**data, "menace_totale_duo": True}).full_threat
 
 
 def test_the_second_player_plans_its_own_moves():

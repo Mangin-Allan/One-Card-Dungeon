@@ -50,9 +50,11 @@ FEATURE_DEGATS_RESTANTS = True
 FEATURE_SKILL_PORTEE = True
 # Mode duo (OCD_MODE=duo, mis par le lanceur : python test_ia/distributed_trainer_duo.py <Classe>) :
 # deux joueurs sur les cartes twoPlayer. Le vecteur gagne 4 features du partenaire (vivant, PV, distance,
-# monstres à sa portée), la menace ne compte que les monstres qui ciblent le joueur (le plus proche) et
-# les étages à venir partagent leurs monstres entre les joueurs. Les parties duo sont jouées par le bot
-# d'ocd_lib (ocd_lib.ai), seul à calculer ces features : voir duo.py.
+# monstres à sa portée) et la chance de percer de l'équipe ; les autres gardent leur sens du solo
+# (menace_totale_duo) : un génome solo y joue comme en solo. Les premiers génomes duo (sims duo 001 à 009)
+# ne comptaient que les monstres qui ciblent le joueur et partageaient les monstres des étages à venir :
+# le génome 013 y passait de 15 % à 6 % de victoires sur 100 parties à deux. Les parties duo sont jouées
+# par le bot d'ocd_lib (ocd_lib.ai), seul à calculer ces features : voir duo.py.
 FEATURES_DUO = os.environ.get("OCD_MODE") == "duo"
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
@@ -85,6 +87,7 @@ FEATURES_GENOME = {
     "degats_restants": FEATURE_DEGATS_RESTANTS,
     "skill_portee": FEATURE_SKILL_PORTEE,
     "duo": FEATURES_DUO,
+    "menace_totale_duo": FEATURES_DUO,
     "dice_weights": DICE_VEC_SIZE,
 }
 

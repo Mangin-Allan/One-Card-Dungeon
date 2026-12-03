@@ -50,7 +50,8 @@ class BoardFeatures:
     def action_vector(self, board: Board, player_index: int = 0) -> list[float]:
         """
         The vector of a board during the turn of the player, or after the monsters answer.
-        With two players (duo genome), the threat only counts the monsters that target this player.
+        With two players (first duo genomes, without full_threat), the threat only counts the monsters
+        that target this player.
 
         Args:
             board (Board): The board, with a current map.
@@ -163,24 +164,28 @@ class BoardFeatures:
             vector += self._next_turn(player, alive, targeted, current_map, threat_attack)
         return vector + self._skill(player) + self._partner(board, player_index, current_map, alive)
 
-    def _duo(self, board: Board) -> bool:
-        """Whether the duo features apply: a duo genome on a board with several players."""
-        return self.config.duo and len(board.players) > 1
+    def _targeting(self, player_count: int) -> bool:
+        """
+        Whether the monsters are split between the players: a first duo genome (without full_threat)
+        on a board with several players. The threat then only counts the monsters that target the player,
+        and the levels to come share their monsters.
+        """
+        return self.config.duo and not self.config.full_threat and player_count > 1
 
     def _targeted(self, alive: list[AbcEntity], player_index: int, current_map: Map) -> list[AbcEntity]:
         """
-        The monsters that come for this player: all of them alone, the ones whose closest player
-        it is with a duo genome (a monster walks toward the closest player, see MonsterManager).
+        The monsters that come for this player: all of them, or with a first duo genome the ones whose
+        closest player it is (a monster walks toward the closest player, see MonsterManager).
         """
-        if not self.config.duo or len(current_map.players) < 2:
+        if not self._targeting(len(current_map.players)):
             return alive
         return [m for m in alive if VerifManager.more_close_player(m, current_map) == player_index]
 
     def _hits_me(self, monster: AbcEntity, player: AbcPlayer, player_index: int, current_map: Map) -> bool:
-        """The monster hits this player now: in range, and its target (closest player it can hit) in duo."""
+        """The monster hits this player now: in range, and its target (closest player it can hit) for a first duo genome."""
         if not VerifManager.is_in_range(monster, player, current_map):
             return False
-        if not self.config.duo or len(current_map.players) < 2:
+        if not self._targeting(len(current_map.players)):
             return True
         return VerifManager.more_close_attackable_player(monster, current_map) == player_index
 
@@ -272,7 +277,8 @@ class BoardFeatures:
     def reward_vector(self, board: Board, player_index: int = 0) -> list[float]:
         """
         The vector of a board at the end of a level, after a reward: the player against the next level.
-        With a duo genome, the monsters of the levels to come are shared between the players.
+        With a first duo genome (without full_threat), the monsters of the levels to come are shared
+        between the players.
 
         Args:
             board (Board): The board, with a current level.
@@ -288,7 +294,7 @@ class BoardFeatures:
             raise ValueError("The board has no current level.")
 
         player = board.players[player_index]
-        share = len(board.players) if self._duo(board) else 1
+        share = len(board.players) if self._targeting(len(board.players)) else 1
         next_index = min(board.current_map_index + 1, len(board.grids) - 1)
         next_grid = board.grids[next_index]
         next_monster = next_grid.monster
