@@ -169,7 +169,7 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 
 **Branche :** `feat/ia/multijoueur` | **Fichiers :** `test_ia/duo.py`, `ocd_lib/managers/CoopTurn.py`, `ocd_app/services/LocalCoopGameManagerService.py`
 
-**Un vecteur et des génomes à part.** Le duo a son propre vecteur (51 poids, réglage `duo` écrit dans le génome) et ses propres génomes, un par classe. Les génomes solo ne changent pas. Les cartes twoPlayer ont des monstres plus forts et plus nombreux (Orc en défense 7 dès l'étage 3 en Medium). Aucun résultat duo pour l'instant : les simulations duo restent à lancer.
+**Un vecteur et des génomes à part.** Le duo a son propre vecteur (52 poids, réglage `duo` écrit dans le génome) et ses propres génomes, un par classe. Les génomes solo ne changent pas. Les cartes twoPlayer ont des monstres plus forts et plus nombreux (Orc en défense 7 dès l'étage 3 en Medium). Aucun résultat duo pour l'instant : les simulations duo restent à lancer.
 
 **Entraînement IA-IA seulement, sans API.** Les parties sont jouées avec `ocd_lib`, en local ou sur les workers SSH, comme en solo. `CoopTurn` reprend l'ordre des tours du serveur de jeu sans réseau : les deux joueurs lancent, puis assignent, le joueur 1 joue, puis le joueur 2, puis les monstres ; un joueur mort passe ses tours jusqu'au soin du niveau suivant. Les décisions sont celles du bot du jeu (`ocd_lib.ai`), seul à calculer les features duo : le génome entraîné joue exactement comme dans l'application.
 
@@ -199,7 +199,8 @@ Même règle qu'en solo : une feature ne sert que si elle change entre les optio
 | Menace ciblée | 0 | la menace ne compte que les monstres dont le joueur est la cible (le plus proche) ; avant, un monstre qui va taper le partenaire comptait comme une menace |
 | Partenaire vivant, PV du partenaire | 2 | lus après la riposte : ils varient avec la position du joueur (prendre les monstres sur soi ou non), le poids apprend à protéger ou à laisser encaisser |
 | Distance au partenaire | 1 | trajet réel : rester groupé ou diviser les monstres |
-| Monstres à portée du partenaire | 1 | tuer ce que le partenaire ne peut pas atteindre, plutôt que viser les mêmes |
+| Monstres que le partenaire peut frapper et percer | 1 | à sa portée, et attaque + dé moyen >= défense : tuer ce que le partenaire ne peut pas tuer, plutôt que viser les mêmes |
+| Chance que l'équipe perce le prochain monstre (récompense) | 1 | la meilleure des deux : un point d'attaque compte moins si le partenaire perce déjà, et devient vital s'il ne perce pas. Les stats brutes du partenaire, elles, seraient inutiles : elles sont les mêmes pour toutes mes options |
 | Charge partagée (récompense) | 0 | les prévisions d'étage répartissent les monstres entre les joueurs : sinon le bot surestime les dégâts à venir et sur-investit en défense |
 
 ### Le bot partenaire dans le jeu

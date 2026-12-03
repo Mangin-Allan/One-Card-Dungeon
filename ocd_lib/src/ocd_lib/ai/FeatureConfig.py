@@ -28,9 +28,10 @@ class FeatureConfig:
         range_skill (bool): The reward vector has the chance that the range plus the die of the ranger
             skill beats the range of the next monster, 0 for another class ("skill_portee"). Default: False
         duo (bool): A genome trained with two players. The action vector has the partner features
-            (alive, health, distance, monsters in its range), the threat only counts the monsters
-            that target the player (the closest one), and the levels to come share their monsters
-            between the players. Default: False
+            (alive, health, distance, monsters in its range that it can pierce), the threat only counts
+            the monsters that target the player (the closest one), the levels to come share their
+            monsters between the players, and the reward vector has the chance that the team (the best
+            of the two) pierces the next monster. Default: False
 
     Methods:
         action_size(self) -> int:
@@ -84,6 +85,7 @@ class FeatureConfig:
             + (1 if self.remaining_levels else 0)
             + (1 if self.remaining_damage else 0)
             + (1 if self.range_skill else 0)
+            + (1 if self.duo else 0)
         )
 
     @classmethod

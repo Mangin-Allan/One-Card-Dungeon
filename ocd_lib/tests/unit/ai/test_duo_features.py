@@ -23,9 +23,9 @@ APART = [
 ]
 
 
-def test_a_duo_genome_has_four_more_action_weights():
+def test_a_duo_genome_has_four_more_action_weights_and_one_more_reward_weight():
     assert DUO.action_size == SOLO.action_size + 4
-    assert DUO.reward_size == SOLO.reward_size
+    assert DUO.reward_size == SOLO.reward_size + 1
 
 
 def test_the_partner_features_read_its_health_and_distance():
@@ -96,3 +96,18 @@ def test_the_planned_turn_is_planned_again_once_the_partner_moved():
     game.execute(MoveAction(0, 1, 0))
 
     assert bot.turn_plan(game) is not stale
+
+
+
+def test_a_monster_the_partner_cannot_pierce_is_not_left_to_it():
+    game = new_game([APART], make_monster(defense=6), new_player(), new_player(attack=1))
+
+    assert BoardFeatures(DUO).action_vector(game.board, 0)[-1] == 0.0  # 1 + 3,5 < 6
+
+
+def test_the_team_pierces_with_the_best_attack_of_the_two_players():
+    game = new_game([APART, APART], make_monster(defense=5), new_player(attack=1), new_player(attack=4))
+
+    team = BoardFeatures(DUO).reward_vector(game.board, 0)[-1]
+
+    assert team == 1.0  # le partenaire perce à coup sûr (4 + dé >= 5)

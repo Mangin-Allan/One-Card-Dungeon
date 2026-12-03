@@ -186,9 +186,9 @@ class BoardFeatures:
 
     def _partner(self, board: Board, player_index: int, current_map: Map, alive: list[AbcEntity]) -> list[float]:
         """
-        6. The partner (duo genome): alive, health, distance (real path) and monsters in its range.
-        They change with the choices of the player: the monsters it takes on itself, the ones it
-        leaves to the partner.
+        6. The partner (duo genome): alive, health, distance (real path) and monsters in its range that
+        it can pierce (attack + mean die). They change with the choices of the player: the monsters it
+        takes on itself, the ones it leaves to the partner.
         """
         if not self.config.duo:
             return []
@@ -200,7 +200,12 @@ class BoardFeatures:
         if partner.hp <= 0:
             return [0.0, 0.0, 1.0, 0.0]
         distance = VerifManager.optimal_travel(player.posx, player.posy, partner.posx, partner.posy, current_map)
-        in_range = sum(1 for m in alive if VerifManager.is_in_range(partner, m, current_map))
+        pierce = partner.attack + self.MEAN_DIE
+        in_range = sum(
+            1 for m in alive
+            if VerifManager.is_in_range(partner, m, current_map)
+            and pierce >= m.defense
+        )
         return [
             1.0,
             partner.hp / max(1, partner.max_hp),
@@ -333,6 +338,9 @@ class BoardFeatures:
         if self.config.range_skill:
             has_skill = isinstance(player.skill(0), RangerAction)
             vector.append(self._die_chance(next_monster.range - player.range + 1) if has_skill else 0.0)
+        if self.config.duo:
+            # La meilleure chance de percer de l'équipe : mon attaque compte moins si le partenaire perce déjà
+            vector.append(max(self._die_chance(next_monster.defense - p.attack) for p in board.players))
         return vector
 
     @staticmethod

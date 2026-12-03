@@ -68,8 +68,9 @@ ACTION_VEC_SIZE = (
 REWARD_VEC_SIZE = (
     14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURE_ETAGES_RESTANTS else 0)
     + (1 if FEATURE_DEGATS_RESTANTS else 0) + (1 if FEATURE_SKILL_PORTEE else 0)
+    + (1 if FEATURES_DUO else 0)
 )
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 47 avec tous les réglages actuels, 51 en duo
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 47 avec tous les réglages actuels, 52 en duo
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
 # mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
@@ -534,11 +535,19 @@ if FEATURES_DUO:
         },
         {
             "name": "partner_targets",
-            "description": "Monstres vivants à portée du partenaire (/ 4)",
+            "description": "Monstres vivants à portée du partenaire et qu'il perce (attaque + dé moyen >= défense) (/ 4)",
             "neg_1": "Laisse peu de cibles au partenaire (tue ce qu'il pourrait frapper)",
             "pos_1": "Laisse au partenaire les monstres qu'il peut frapper, tue les autres",
         },
     ])
+
+if FEATURES_DUO:
+    SCHEMA_METADATA["weights_reward"].append({
+        "name": "team_pierce_chance",
+        "description": "Meilleure chance au dé de percer le prochain monstre entre le joueur et son partenaire",
+        "neg_1": "Ne cherche pas à ce que l'équipe perce le prochain monstre",
+        "pos_1": "Monte l'attaque surtout si le partenaire ne perce pas",
+    })
 
 if SANS_POIDS_INUTILES:
     SCHEMA_METADATA["weights_action"] = [
