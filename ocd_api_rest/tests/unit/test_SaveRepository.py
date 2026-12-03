@@ -2,12 +2,14 @@
 
 import asyncio
 from collections.abc import Coroutine
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from ocd_api_rest.entitys.SaveEntity import Save
 from ocd_api_rest.repositorys.SaveRepository import SaveRepository
+from sqlalchemy.exc import SQLAlchemyError
 
 T = TypeVar("T")
 
@@ -173,6 +175,32 @@ def test_get_crash_of_returns_the_crash_save_of_a_save(
     statement = str(session.exec.call_args.args[0])
     assert "save.is_crash IS true" in statement
     assert "save.id_base_save =" in statement
+
+
+def test_get_crashes_before_returns_old_crash_saves(
+    repository: SaveRepository,
+    session: MagicMock,
+) -> None:
+    crash = Save(id=8, name="Boss", path="saves/crash_alice_8.json", is_crash=True)
+    session.exec.return_value.all.return_value = [crash]
+
+    assert run(repository.get_crashes_before(datetime(2026, 1, 1, tzinfo=UTC))) == [crash]
+
+    statement = str(session.exec.call_args.args[0])
+    assert "save.is_crash IS true" in statement
+    assert "save.saved_at <" in statement
+
+
+def test_get_crashes_before_rolls_back_on_sql_error(
+    repository: SaveRepository,
+    session: MagicMock,
+) -> None:
+    session.exec.side_effect = SQLAlchemyError("database unavailable")
+
+    with pytest.raises(SQLAlchemyError):
+        run(repository.get_crashes_before(datetime(2026, 1, 1, tzinfo=UTC)))
+
+    session.rollback.assert_called_once_with()
 
 
 def test_update_updates_found_save_and_persists_it(
