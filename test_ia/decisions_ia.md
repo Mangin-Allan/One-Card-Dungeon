@@ -164,3 +164,40 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 - Le bot (`ocd_lib/ai`) prend **exactement** les mêmes décisions que l'entraînement. Vérifié en jouant les mêmes seeds avec le trainer et avec le bot du jeu : parties identiques, relances comprises, en Barbarian, Ranger et Witch.
 - `Genome.for_player` choisit le génome de la classe du joueur : sim 020 pour le Barbarian, 022 pour la Witch, 028 pour le Ranger, 013 pour PlayerBase et le Paladin (sans skill). Chaque génome garde son propre vecteur (`features` du fichier) : le bot reconstruit le bon, il n'y a pas besoin d'aligner les vecteurs. Vérifié pour la 022 et la 028 : 20 parties identiques entre le bot du jeu et l'entraînement (code du commit de la sim). Pour ajouter une classe : copier son `best_genome.json` dans `ocd_lib/src/ocd_lib/ai/genomes/` et l'ajouter à `Genome.PLAYER_FILES`.
 - Le mode spectateur accepte tous les personnages et toutes les difficultés.
+
+## 8. Le multijoueur (duo)
+
+**Branche :** `feat/ia/multijoueur` | **Fichiers :** `test_ia/duo.py`, `ocd_lib/managers/CoopTurn.py`, `ocd_app/services/LocalCoopGameManagerService.py`
+
+**Un vecteur et des génomes à part.** Le duo a son propre vecteur (51 poids, réglage `duo` écrit dans le génome) et ses propres génomes, un par classe. Les génomes solo ne changent pas : une partie à deux est plus dure (cartes twoPlayer : monstres plus forts et plus nombreux, Orc en défense 7 dès l'étage 3), deux génomes solo ensemble y bloquent à l'étage 3.
+
+**Entraînement IA-IA seulement, sans API.** Les parties sont jouées avec `ocd_lib`, en local ou sur les workers SSH, comme en solo. `CoopTurn` reprend l'ordre des tours du serveur de jeu sans réseau : les deux joueurs lancent, puis assignent, le joueur 1 joue, puis le joueur 2, puis les monstres ; un joueur mort passe ses tours jusqu'au soin du niveau suivant. Les décisions sont celles du bot du jeu (`ocd_lib.ai`), seul à calculer les features duo : le génome entraîné joue exactement comme dans l'application.
+
+```
+OCD_MODE=duo python test_ia/distributed_trainer.py Barbarian
+```
+
+**Fitness mixte.** La fitness d'une seed est la moyenne de deux parties :
+
+| Partie | Joueur 1 | Joueur 2 | Ce qu'elle mesure |
+| :--- | :--- | :--- | :--- |
+| Self-play | génome entraîné | génome entraîné | « 2 IA » |
+| Mixte | génome solo de sa classe, tirée au hasard par seed | génome entraîné | « joueur + IA » : un partenaire qui ne se coordonne pas, à la place d'un humain |
+
+Le score est celui de l'équipe : étages franchis ensemble, monstres tués et dégâts des deux joueurs, PV restants de l'équipe.
+
+### Les features duo
+
+Même règle qu'en solo : une feature ne sert que si elle change entre les options comparées pendant le tour du joueur. Ce qui change vraiment à deux : **chaque monstre cible le joueur le plus proche**, donc la position du joueur décide qui prend les coups. Les stats du partenaire, elles, sont les mêmes pour toutes les options : inutiles telles quelles.
+
+| Feature | Poids | Pourquoi |
+| :--- | :---: | :--- |
+| Menace ciblée | 0 | la menace ne compte que les monstres dont le joueur est la cible (le plus proche) ; avant, un monstre qui va taper le partenaire comptait comme une menace |
+| Partenaire vivant, PV du partenaire | 2 | lus après la riposte : ils varient avec la position du joueur (prendre les monstres sur soi ou non), le poids apprend à protéger ou à laisser encaisser |
+| Distance au partenaire | 1 | trajet réel : rester groupé ou diviser les monstres |
+| Monstres à portée du partenaire | 1 | tuer ce que le partenaire ne peut pas atteindre, plutôt que viser les mêmes |
+| Charge partagée (récompense) | 0 | les prévisions d'étage répartissent les monstres entre les joueurs : sinon le bot surestime les dégâts à venir et sur-investit en défense |
+
+### Le bot partenaire dans le jeu
+
+New Game (solo) : le bouton **Add bot** ajoute un joueur 2 joué par l'IA, avec son personnage ; **Player : Human / AI** choisit qui joue le joueur 1. Les quatre combinaisons marchent : solo, IA seule, joueur + bot, 2 IA. La partie se joue sur les cartes twoPlayer, avec le génome duo de chaque classe (`Genome.DUO_PLAYER_FILES`), ou son génome solo tant qu'il n'y en a pas. Pour l'écran, le bot partenaire est un joueur distant dont les actions arrivent une par une ; une partie avec un bot partenaire n'est pas sauvegardée.
