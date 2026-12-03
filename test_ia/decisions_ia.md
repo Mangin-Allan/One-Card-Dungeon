@@ -177,6 +177,8 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 python test_ia/distributed_trainer_duo.py Barbarian    # ou Witch, Ranger, PlayerBase
 ```
 
+Les simulations duo sont rangées dans `simulations/duo/` (`simulation_001`, `simulation_002`...), à part des simulations solo (`simulations/simulation_0xx`).
+
 **Fitness mixte.** La fitness d'une seed est la moyenne de deux parties :
 
 | Partie | Joueur 1 | Joueur 2 | Ce qu'elle mesure |

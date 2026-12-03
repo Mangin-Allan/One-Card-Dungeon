@@ -250,8 +250,12 @@ def creer_dossier_simulation(racine: str = "simulations", prefixe: str = "simula
     sim_dir.mkdir(parents=True, exist_ok=False)
     return sim_dir
 
+# Les simulations duo sont rangées à part, avec leur propre numérotation (simulations/duo/simulation_001...)
+DOSSIER_SIMULATIONS = "simulations/duo" if FEATURES_DUO else "simulations"
+
+
 def lancer_entrainement_distribue(
-    racine_simulations: str = "simulations",
+    racine_simulations: str = DOSSIER_SIMULATIONS,
     nom_meilleur_fichier: str = "best_genome.json",
 ) -> np.ndarray:
     population = creer_population_initiale(POPULATION_SIZE, GENOME_SIZE)
