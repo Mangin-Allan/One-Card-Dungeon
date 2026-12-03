@@ -13,10 +13,10 @@ from ocd_api_rest.dtos.UserAuthDTOIn import UserAuthDTOIn
 from ocd_api_rest.entitys.PlayerEntity import Player
 from ocd_api_rest.entitys.RefreshTokenEntity import RefreshToken
 from ocd_api_rest.repositorys.RefreshTokenRepository import RefreshTokenRepository
-from ocd_api_rest.services.UserAuthService import UserAuthService
 from ocd_api_rest.services.UserAuthService import (
     PlayerAdminActionError,
     PlayerNotFoundError,
+    UserAuthService,
 )
 from ocd_api_rest.shared.AuthManager import AuthManager
 from pwdlib import PasswordHash

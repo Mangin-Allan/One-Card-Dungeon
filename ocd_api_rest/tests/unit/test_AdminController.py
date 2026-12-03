@@ -1,14 +1,13 @@
 from unittest.mock import AsyncMock, MagicMock
 
+import ocd_api_rest.shared.CurrentPlayer as current_player_module
 import pytest
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from ocd_api_rest.controllers.AdminController import AdminController
 from ocd_api_rest.dtos.AdminPlayerDTOOut import AdminPlayerDTOOut
 from ocd_api_rest.entitys.PlayerEntity import Player
 from ocd_api_rest.shared.AuthManager import AuthManager
-import ocd_api_rest.shared.CurrentPlayer as current_player_module
 
 
 def test_admin_routes_require_a_persisted_admin_role(

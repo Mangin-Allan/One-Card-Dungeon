@@ -1,12 +1,12 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
+import ocd_api_rest.shared.CurrentPlayer as current_player_module
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from ocd_api_rest.entitys.PlayerEntity import Player
 from ocd_api_rest.shared.AuthManager import AuthManager
-import ocd_api_rest.shared.CurrentPlayer as current_player_module
 from ocd_api_rest.shared.CurrentPlayer import current_player_id
 
 

@@ -7,8 +7,8 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 import pytest
 from ocd_app.services.HttpAdminService import AdminPlayer
-from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.services.RedrawCheck import make_view
+from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.views.AdminUsersView import AdminUsersView
 from pygame.surface import Surface
 
