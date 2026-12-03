@@ -740,6 +740,34 @@ def evaluer_population(
     return fitnesses
 
 
+def evaluer_paires(
+    executor: Executor,
+    population: list[np.ndarray],
+    paires: list[tuple[int, int]],
+    cartes: dict[str, float] | None = None,
+) -> list[float]:
+    """
+    Score de chaque paire (indice du génome, seed) : sur chaque carte la moyenne de ses parties, puis la
+    moyenne pondérée des cartes. La fitness d'un génome (evaluer_population) est la moyenne de ses paires :
+    les paires d'un génome peuvent donc être jouées sur des machines différentes.
+    """
+    cartes = CARTES_ENTRAINEMENT if cartes is None else cartes
+    parties = parties_par_seed()
+    taches = [(population[i], seed, carte, partie) for i, seed in paires for carte in cartes for partie in parties]
+    if not taches:
+        return []
+    chunksize = max(1, len(taches) // ((os.cpu_count() or 1) * 4))
+    scores = list(executor.map(jouer_partie_tache, taches, chunksize=chunksize))
+    n, poids = len(parties), list(cartes.values())
+    par_paire = len(cartes) * n
+    resultats = []
+    for k in range(len(paires)):
+        bloc = scores[k * par_paire : (k + 1) * par_paire]
+        par_carte = [float(np.mean(bloc[j * n : (j + 1) * n])) for j in range(len(cartes))]
+        resultats.append(float(np.average(par_carte, weights=poids)))
+    return resultats
+
+
 def valider_par_carte(
     evaluer: Callable[[list[np.ndarray], list[int], dict[str, float]], list[float]], genome: np.ndarray
 ) -> tuple[float, dict[str, float]]:

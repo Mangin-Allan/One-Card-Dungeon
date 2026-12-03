@@ -4,7 +4,9 @@ import os
 import queue
 import random
 import re
+import select
 import shutil
+import threading
 import subprocess
 import sys
 import time
@@ -22,6 +24,7 @@ from convertor import (
     split_genome,
 )
 from genetic_trainer import (
+    CARTES_ENTRAINEMENT,
     GENS_AVANT_STAGNATION,
     NB_GENERATIONS,
     NB_PARTIES_EVAL,
@@ -32,8 +35,10 @@ from genetic_trainer import (
     classe_entrainement,
     creer_population_initiale,
     ecrire_meilleur_genome,
+    evaluer_paires,
     evaluer_population,
     nouvelle_population,
+    parties_par_seed,
     sigma_mutation,
     texte_cartes,
     valider_par_carte,
@@ -46,8 +51,8 @@ from genetic_trainer import (
 HOSTS = [f"iutclinfa{n}l" for n in (
     1001, 1002, 1003, 1005, 1006, 1007, 1009, 1010, 1011, 1012, 1013, 1015, 1016, 1017, 1018,
 )] + [f"iutclinfc21{n:02d}l" for n in range(1, 19)]
-# Paquets par machine : petits, pour que les machines rapides en prennent plus.
-PAQUETS_PAR_MACHINE = 3
+# Temps laissé à un worker pour démarrer et annoncer ses cœurs (import d'ocd_lib, pool de processus).
+DEMARRAGE_WORKER_SEC = 90
 SSH_KEY = os.path.expanduser("~/.ssh/session")
 PROJECT_DIR = os.getcwd()
 # python3.11 et non python : sur certains PC, "python" pointe vers le Python 3.13 du système,
@@ -119,26 +124,13 @@ def sauvegarder_population(
     fichier = dossier_sortie / f"population_gen_{gen:03d}.json"
     fichier.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-def decouper_paquets(nb_genomes: int, nb_seeds: int, nb_paquets_vise: int) -> list[tuple[list[int], list[int]]]:
-    """
-    Découpe l'évaluation en paquets (indices des génomes, indices des seeds), environ nb_paquets_vise.
-    Les seeds ne sont coupées que s'il y a moins de génomes que de paquets visés (validation, finalistes).
-    """
-    if nb_genomes == 0 or nb_seeds == 0:
-        return []
-    morceaux_seeds = min(nb_seeds, max(1, -(-nb_paquets_vise // nb_genomes)))
-    taille_genomes = max(1, nb_genomes * morceaux_seeds // max(1, nb_paquets_vise))
-    groupes = [list(range(d, min(d + taille_genomes, nb_genomes))) for d in range(0, nb_genomes, taille_genomes)]
-    bornes = [round(k * nb_seeds / morceaux_seeds) for k in range(morceaux_seeds + 1)]
-    tranches = [list(range(bornes[k], bornes[k + 1])) for k in range(morceaux_seeds)]
-    return [(groupe, tranche) for groupe in groupes for tranche in tranches]
-
-
 class RemoteWorkerPool:
     """Maintient une session SSH + worker_eval.py ouverte par machine durant tout l'entraînement."""
 
     def __init__(self, hosts: list[str]) -> None:
         self.workers: dict[str, subprocess.Popen] = {}
+        # Cœurs annoncés par chaque worker : la taille de ses lots
+        self.coeurs: dict[str, int] = {}
         self.local_pool = ProcessPoolExecutor()
         self._connect_all(hosts)
 
@@ -173,7 +165,7 @@ class RemoteWorkerPool:
             print(f"[{host}] Indisponible ({probe.stderr.strip() or 'timeout'}) -> ignoré")
             return None
 
-        return subprocess.Popen(
+        proc = subprocess.Popen(
             ssh_cmd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -182,6 +174,19 @@ class RemoteWorkerPool:
             bufsize=1,
             env=env,
         )
+        # Le worker annonce ses cœurs une fois prêt : un worker qui plante au démarrage (Python sans
+        # numpy...) est écarté ici, au lieu de perdre un lot plus tard.
+        assert proc.stdout is not None
+        pret, _, _ = select.select([proc.stdout], [], [], DEMARRAGE_WORKER_SEC)
+        ligne = proc.stdout.readline() if pret else ""
+        try:
+            self.coeurs[host] = int(json.loads(ligne)["coeurs"])
+        except (ValueError, KeyError, TypeError):
+            proc.kill()
+            erreur = proc.stderr.read().strip().splitlines()[-1:] if proc.stderr is not None else []
+            print(f"[{host}] Worker non démarré ({erreur[0] if erreur else 'pas de réponse'}) -> ignoré")
+            return None
+        return proc
 
     def _connect_all(self, hosts: list[str]) -> None:
         with ThreadPoolExecutor(max_workers=max(1, len(hosts))) as pool:
@@ -189,7 +194,10 @@ class RemoteWorkerPool:
         for host, proc in zip(hosts, results):
             if proc is not None:
                 self.workers[host] = proc
-        print(f"Workers SSH actifs ({len(self.workers)}) : {', '.join(self.workers.keys()) or 'aucun (mode local)'}")
+        print(
+            f"Workers SSH actifs ({len(self.workers)}, {sum(self.coeurs[h] for h in self.workers)} cœurs) : "
+            f"{', '.join(f'{h} ({self.coeurs[h]})' for h in self.workers) or 'aucun (mode local)'}"
+        )
 
     def evaluate(
         self, population: list[np.ndarray], seeds: list[int], cartes: dict[str, float] | None = None
@@ -198,24 +206,23 @@ class RemoteWorkerPool:
         if not active_hosts:
             return evaluer_population(self.local_pool, population, seeds, cartes)
 
-        # File d'attente : chaque machine prend un paquet, puis le suivant dès qu'elle a fini.
-        # Les machines chargées (autres utilisateurs) en font moins, sans faire attendre les autres.
-        # Un paquet est un groupe de génomes sur une partie des seeds : avec peu de génomes (validation
-        # du meilleur, finalistes), les seeds sont réparties sur les machines au lieu d'en occuper une
-        # seule. La fitness d'un génome est la moyenne de ses paquets, pondérée par leur nombre de seeds.
-        paquets = decouper_paquets(len(population), len(seeds), len(active_hosts) * PAQUETS_PAR_MACHINE)
-        file_paquets: queue.Queue[tuple[list[int], list[int]]] = queue.Queue()
-        for paquet in paquets:
-            file_paquets.put(paquet)
-        fitnesses = [0.0] * len(population)
+        # File de paires (génome, seed) : chaque machine prend un lot à sa taille (une partie par cœur),
+        # puis le suivant dès qu'elle a fini. Une A10 (24 cœurs) en prend deux fois plus qu'une C21 (12),
+        # et les machines chargées (autres utilisateurs) en font moins sans faire attendre les autres.
+        # La fitness d'un génome est la moyenne de ses paires, où qu'elles aient été jouées.
+        taches_par_paire = len(CARTES_ENTRAINEMENT if cartes is None else cartes) * len(parties_par_seed())
+        file_paires: list[tuple[int, int]] = [(i, j) for i in range(len(population)) for j in range(len(seeds))]
+        verrou = threading.Lock()
+        sommes = [0.0] * len(population)
 
-        def interroger(host: str, paquet: tuple[list[int], list[int]]) -> list[float]:
-            indices, seeds_paquet = paquet
+        def interroger(host: str, lot: list[tuple[int, int]]) -> list[float]:
             proc = self.workers.get(host)
             assert proc is not None and proc.stdin is not None and proc.stdout is not None
+            indices = sorted({i for i, _ in lot})
+            locaux = {i: k for k, i in enumerate(indices)}
             msg = json.dumps({
                 "genomes": [population[i].tolist() for i in indices],
-                "seeds": [seeds[j] for j in seeds_paquet],
+                "paires": [[locaux[i], seeds[j]] for i, j in lot],
                 "cartes": cartes,
             }) + "\n"
             proc.stdin.write(msg)
@@ -226,36 +233,36 @@ class RemoteWorkerPool:
             return json.loads(resp)
 
         def travailler(host: str) -> None:
+            taille_lot = max(1, self.coeurs.get(host, 1) // taches_par_paire)
             while True:
-                try:
-                    paquet = file_paquets.get_nowait()
-                except queue.Empty:
+                with verrou:
+                    lot = file_paires[:taille_lot]
+                    del file_paires[:taille_lot]
+                if not lot:
                     return
                 try:
-                    scores = interroger(host, paquet)
+                    scores = interroger(host, lot)
                 except (OSError, RuntimeError, ValueError) as exc:
-                    print(f"[{host}] Déconnecté ({exc}) -> son paquet est rendu aux autres")
-                    file_paquets.put(paquet)
+                    print(f"[{host}] Déconnecté ({exc}) -> son lot est rendu aux autres")
+                    with verrou:
+                        file_paires.extend(lot)
                     proc = self.workers.pop(host, None)
                     if proc is not None:
                         proc.kill()
                     return
-                indices, seeds_paquet = paquet
-                for i, score in zip(indices, scores):
-                    fitnesses[i] += score * len(seeds_paquet) / len(seeds)
+                with verrou:
+                    for (i, _), score in zip(lot, scores):
+                        sommes[i] += score
 
         with ThreadPoolExecutor(max_workers=len(active_hosts)) as pool:
             list(pool.map(travailler, active_hosts))
 
-        # Paquets restants (toutes les machines sont tombées) : joués ici
-        while not file_paquets.empty():
-            indices, seeds_paquet = file_paquets.get_nowait()
-            scores = evaluer_population(
-                self.local_pool, [population[i] for i in indices], [seeds[j] for j in seeds_paquet], cartes
-            )
-            for i, score in zip(indices, scores):
-                fitnesses[i] += score * len(seeds_paquet) / len(seeds)
-        return fitnesses
+        # Paires restantes (toutes les machines sont tombées) : jouées ici
+        if file_paires:
+            scores = evaluer_paires(self.local_pool, population, [(i, seeds[j]) for i, j in file_paires], cartes)
+            for (i, _), score in zip(file_paires, scores):
+                sommes[i] += score
+        return [somme / len(seeds) for somme in sommes]
 
     def close(self) -> None:
         for proc in self.workers.values():
