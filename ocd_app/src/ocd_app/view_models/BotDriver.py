@@ -157,7 +157,7 @@ class BotDriver:
         if result is None:
             raise RuntimeError("The bot process returned no dice result.")
         actions, plan = result
-        self.bot._planned_turn = plan
+        self.bot.planned_turn = plan
         if not actions:
             raise RuntimeError("The bot found no dice assignment.")
         if isinstance(actions[-1], ISkillAction):
@@ -169,7 +169,7 @@ class BotDriver:
 def _choose_dice(bot: BotPlayer, game: GameManager) -> tuple[list[IAction], list[IAction]]:
     """Process entry point for the expensive dice planning."""
     actions = bot.choose_dice(game)
-    return actions, bot._planned_turn or []
+    return actions, bot.planned_turn or []
 
 
 def _plan_turn(bot: BotPlayer, game: GameManager) -> list[IAction]:

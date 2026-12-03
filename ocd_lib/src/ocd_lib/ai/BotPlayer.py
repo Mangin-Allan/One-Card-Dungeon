@@ -14,6 +14,7 @@ class BotPlayer:
     Attributes:
         planner (TurnPlanner): The decisions of the bot.
         player (int): The index of the player played by the bot.
+        planned_turn (list[IAction] | None): The turn planned with the dice, None if there is none.
 
     Methods:
         roll_dice(self) -> IAction:
@@ -36,7 +37,7 @@ class BotPlayer:
         """
         self.planner = TurnPlanner(genome)
         self.player = player
-        self._planned_turn: list[IAction] | None = None
+        self.planned_turn: list[IAction] | None = None
 
     def roll_dice(self) -> IAction:
         """The action that rolls the dice of the bot."""
@@ -54,7 +55,7 @@ class BotPlayer:
         Returns:
             list[IAction]: The actions, in their order, empty if none is allowed.
         """
-        actions, self._planned_turn = self.planner.choose_dice(game)
+        actions, self.planned_turn = self.planner.choose_dice(game)
         return actions
 
     def turn_plan(self, game: GameManager) -> list[IAction]:
@@ -67,7 +68,7 @@ class BotPlayer:
         Returns:
             list[IAction]: The actions to play, in order (maybe empty).
         """
-        planned, self._planned_turn = self._planned_turn, None
+        planned, self.planned_turn = self.planned_turn, None
         if planned is not None:
             return planned
         if TurnPlanner.room_cleared(game):
