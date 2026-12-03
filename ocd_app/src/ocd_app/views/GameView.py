@@ -16,6 +16,7 @@ from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.surfaces.EntitySurface import EntitySurface
 from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.view_models.BotEvents import BOT_STEP_READY
+from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
@@ -121,6 +122,8 @@ class GameView(AbcView):
         self._waiting_elapsed_ms: int = 0
         if game_manager.bot_driver is not None:
             pygame.time.set_timer(BOT_STEP_READY, game_manager.bot_driver.speed.delay_ms)
+        elif game_manager.has_partner_bot:
+            pygame.time.set_timer(BOT_STEP_READY, BotSpeed.NORMAL.delay_ms)
         super().__init__(screen, navigation_manager)
 
     @staticmethod
@@ -231,7 +234,11 @@ class GameView(AbcView):
             self.refresh_rects(changed_dice)
 
     def _on_bot_step_ready(self) -> None:
-        """Consume a timer event: bot actions are executed on Pygame's main thread."""
+        """
+        Consume a timer event: bot actions are executed on Pygame's main thread. The bot partner
+        (player 2) plays first: its changes come back like the ones of a remote player.
+        """
+        self.view_model.game_manager.play_partner_bot()
         driver = self.view_model.game_manager.bot_driver
         if driver is None:
             return
@@ -656,6 +663,10 @@ class GameView(AbcView):
                 tuple(self.view_model.player_dice), self._new_dice_assignment()
             )
             self._sync_action_buttons()
+            if self.view_model.partner is not None:
+                # Bot partenaire : il lance ses dés dans le même clic, ses dés débordent de son panneau
+                self.refresh()
+                return
             self.refresh_rects([
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),

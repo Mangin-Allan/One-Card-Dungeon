@@ -26,6 +26,8 @@ class Genome:
             The genome shipped with the game.
         for_player(cls, player_type: str) -> Genome:
             The genome shipped with the game for a class of player.
+        for_duo_player(cls, player_type: str) -> Genome:
+            The genome shipped with the game for a class of player in a game with two players.
     """
 
     action_weights: tuple[float, ...]
@@ -41,6 +43,9 @@ class Genome:
         "Witch": "simulation_022.json",
         "Ranger": "simulation_028.json",
     }
+    # Génomes entraînés à deux joueurs (mode duo de test_ia), par classe. Une classe sans génome duo
+    # joue avec son génome solo.
+    DUO_PLAYER_FILES: ClassVar[dict[str, str]] = {}
 
     @classmethod
     def from_file(cls, path: Path) -> "Genome":
@@ -102,6 +107,22 @@ class Genome:
             Genome: The genome.
         """
         return cls._shipped(cls.PLAYER_FILES.get(player_type, cls.DEFAULT_FILE))
+
+    @classmethod
+    def for_duo_player(cls, player_type: str) -> "Genome":
+        """
+        The genome shipped with the game for a class of player in a game with two players: the one
+        trained in duo for it, or its solo genome while there is none.
+
+        Args:
+            player_type (str): The name of the class (Barbarian, Witch, Ranger, Paladin, PlayerBase).
+
+        Returns:
+            Genome: The genome.
+        """
+        if player_type in cls.DUO_PLAYER_FILES:
+            return cls._shipped(cls.DUO_PLAYER_FILES[player_type])
+        return cls.for_player(player_type)
 
     @classmethod
     def _shipped(cls, name: str) -> "Genome":

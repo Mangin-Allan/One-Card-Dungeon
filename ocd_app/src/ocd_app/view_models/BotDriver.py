@@ -9,6 +9,7 @@ from ocd_lib.actions.interfaces.ISkillAction import ISkillAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.ai.BotPlayer import BotPlayer
 from ocd_lib.interfaces.IAction import IAction
+from ocd_lib.managers.CoopTurn import CoopTurn
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
@@ -28,6 +29,8 @@ class BotDriver:
         game (GameManager): The game of the library, read by the bot.
         speed (BotSpeed): The delay between two steps.
         paused (bool): Whether the bot waits for the player to resume it.
+        turn (CoopTurn | None): The order of the turns of a game with a bot partner, None alone: the
+            bot then waits for its roll, its assignment and its turn.
 
     Methods:
         toggle_pause(self) -> None:
@@ -40,7 +43,13 @@ class BotDriver:
             Forget the rest of the turn: the next step ends it.
     """
 
-    def __init__(self, bot: BotPlayer, game: GameManager, speed: BotSpeed = BotSpeed.NORMAL) -> None:
+    def __init__(
+        self,
+        bot: BotPlayer,
+        game: GameManager,
+        speed: BotSpeed = BotSpeed.NORMAL,
+        turn: CoopTurn | None = None,
+    ) -> None:
         """
         Create the driver of a game played by a bot.
 
@@ -48,10 +57,12 @@ class BotDriver:
             bot (BotPlayer): The decisions of the bot.
             game (GameManager): The game of the library, read by the bot.
             speed (BotSpeed): The delay between two steps. Default: BotSpeed.NORMAL
+            turn (CoopTurn | None): The order of the turns, with a bot partner. Default: None
         """
         self.bot = bot
         self.game = game
         self.speed = speed
+        self.turn = turn
         self.paused = False
         self._elapsed_ms = 0
         self._dice_task: ProcessTask[tuple[list[IAction], list[IAction]]] | None = None
@@ -96,7 +107,7 @@ class BotDriver:
             RuntimeError: If the bot found no dice assignment.
         """
         state = self.game.state
-        if isinstance(state, StateAssignDice) and self._dice_task is None:
+        if isinstance(state, StateAssignDice) and self._dice_task is None and self._my_part():
             game, bot = self.game, self.bot
             self._dice_task = ProcessTask(_choose_dice, bot, game.copy_for_simulation())
         if self.paused or not ready:
@@ -109,9 +120,20 @@ class BotDriver:
             self._elapsed_ms = 0
         return step
 
+    def _my_part(self) -> bool:
+        """
+        Whether the bot has something to do now: always alone; with a partner, its roll, its assignment
+        or its turn (after the monsters, it starts the next turn like the player would).
+        """
+        if self.turn is None or isinstance(self.game.state, StateMonster):
+            return True
+        return self.turn.waits_for(self.bot.player)
+
     def _next_step(self) -> BotStep | None:
         """The step of the current state, None while the bot is still thinking."""
         state = self.game.state
+        if not self._my_part():
+            return None
         if isinstance(state, (StateRollDice, StateMonster)):
             return BotStep(BotStepKind.ROLL)
         if isinstance(state, StateAssignDice):
@@ -157,7 +179,7 @@ class BotDriver:
         if result is None:
             raise RuntimeError("The bot process returned no dice result.")
         actions, plan = result
-        self.bot.planned_turn = plan
+        self.bot.remember_plan(plan, self.game)
         if not actions:
             raise RuntimeError("The bot found no dice assignment.")
         if isinstance(actions[-1], ISkillAction):
@@ -174,4 +196,4 @@ def _choose_dice(bot: BotPlayer, game: GameManager) -> tuple[list[IAction], list
 
 def _plan_turn(bot: BotPlayer, game: GameManager) -> list[IAction]:
     """Process entry point for the expensive turn planning."""
-    return bot.planner.plan_turn(game)
+    return bot.planner.plan_turn(game, bot.player)

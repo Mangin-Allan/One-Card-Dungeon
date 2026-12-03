@@ -178,6 +178,15 @@ class IGameManagerService(ABC):
         """True once the other player has left the game (multiplayer): the game can't go on."""
         return False
 
+    @property
+    def has_partner_bot(self) -> bool:
+        """Whether player 2 is a bot played on this computer (local game with a bot partner)."""
+        return False
+
+    def play_partner_bot(self) -> None:
+        """Play the next step of the bot partner, if there is one and it is its turn."""
+        return
+
     def leave(self) -> None:
         """Leave the game; in multiplayer, the other player is sent back to the menu."""
         return

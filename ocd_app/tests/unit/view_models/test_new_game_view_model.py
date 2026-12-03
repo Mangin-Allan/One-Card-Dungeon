@@ -115,3 +115,48 @@ def test_a_bot_drives_only_the_games_it_plays() -> None:
     # Le bot joue avec le génome entraîné pour la classe du joueur
     assert driver.bot.planner.genome == Genome.for_player("Barbarian")
 
+
+
+def test_a_bot_partner_adds_a_second_player_on_the_two_player_maps() -> None:
+    vm = NewGameViewModel()
+    assert vm.map_folder == "onePlayer" and vm.partner_label == "Add bot"
+
+    vm.toggle_bot_partner()
+    vm.cycle_character(1, 4)
+
+    config = vm.build_config()
+    assert config.bot_partner is True
+    assert config.characters == ("PlayerBase", "Witch")
+    assert vm.map_folder == "twoPlayer"
+    assert vm.partner_label == "Remove bot"
+    assert [player.name for player in vm.build_players()] == ["PlayerBase", "Witch"]
+
+
+def test_the_bot_partner_plays_player_two_with_its_character() -> None:
+    vm = NewGameViewModel()
+    vm.toggle_bot_partner()
+    vm.cycle_character(1, 1)
+
+    partner = vm.build_partner()
+
+    assert partner.player == 1
+    assert partner.planner.genome == Genome.for_duo_player("Barbarian")
+
+
+def test_the_player_can_be_replaced_by_the_bot_next_to_the_bot_partner() -> None:
+    vm = NewGameViewModel()
+    vm.toggle_bot()
+    vm.toggle_bot_partner()
+
+    config = vm.build_config()
+
+    assert config.bot and config.bot_partner
+    assert len(config.characters) == 2
+
+
+def test_an_online_coop_game_has_no_bot_partner() -> None:
+    vm = NewGameViewModel(player_count=2)
+
+    vm.toggle_bot_partner()
+
+    assert vm.can_add_bot_partner is False and vm.bot_partner is False

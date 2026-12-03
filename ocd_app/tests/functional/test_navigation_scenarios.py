@@ -124,6 +124,24 @@ def test_a_new_game_starts_on_the_dice_roll(app: AppDriver) -> None:
     assert app.view.view_model.is_state_active(StateRollDice)
 
 
+def test_a_game_with_a_bot_partner_rolls_the_dice_of_both_players(app: AppDriver) -> None:
+    app.click(home_button(app, 0))
+    view = app.view
+    assert isinstance(view, NewGameView)
+    app.click(view.partner_button.rect.center)
+    app.click(view.start_button.rect.center)
+
+    game_view = app.view
+    assert isinstance(game_view, GameView)
+    assert game_view.view_model.game_manager.has_partner_bot
+    app.click(game_view.action_buttons[StateRollDice].rect.center)
+    app.wait(3000)  # the dice animation
+
+    assert game_view.view_model.is_state_active(StateAssignDice)
+    assert game_view.view_model.game_manager.rolled_players == [0, 1]
+    game_view.view_model.game_manager.leave()
+
+
 def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
     app.click(home_button(app, 0))
     app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
