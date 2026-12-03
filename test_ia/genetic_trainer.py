@@ -688,17 +688,26 @@ def jouer_une_partie(w: np.ndarray, seed: int, carte: str = "Medium") -> float:
     )
 
 
-def jouer_partie_tache(args: tuple[np.ndarray, int, str]) -> float:
+def jouer_partie_tache(args: tuple[np.ndarray, int, str, str]) -> float:
     """
     Une partie d'un génome sur une seed et une carte : unité de travail parallèle optimale.
-    En mode duo (OCD_MODE=duo), les deux parties à deux bots de la seed (self-play et mixte, voir duo.py).
+    En mode duo (OCD_MODE=duo), une des deux parties à deux bots de la seed (self-play ou mixte, voir duo.py).
     """
-    w, seed, carte = args
+    w, seed, carte, partie = args
     if FEATURES_DUO:
         from duo import jouer_partie_duo
 
-        return jouer_partie_duo(w, seed, carte, classe_entrainement(), MAX_TOURS_PAR_ETAGE, compute_fitness)
+        return jouer_partie_duo(w, seed, carte, partie, classe_entrainement(), MAX_TOURS_PAR_ETAGE, compute_fitness)
     return jouer_une_partie(w, seed, carte)
+
+
+def parties_par_seed() -> tuple[str, ...]:
+    """Les parties jouées sur chaque seed : une en solo, self-play et mixte en duo (moyenne des deux)."""
+    if FEATURES_DUO:
+        from duo import PARTIES_DUO
+
+        return PARTIES_DUO
+    return ("solo",)
 
 
 
@@ -712,15 +721,16 @@ def evaluer_population(
     """
     Fitness de chaque génome : sur chaque carte, la moyenne de ses parties, puis la moyenne
     pondérée des cartes (CARTES_ENTRAINEMENT par défaut).
-    Chaque triplet (génome, carte, seed) est une tâche, pour exploiter tous les cœurs.
+    Chaque partie (génome, carte, seed, et en duo self-play ou mixte) est une tâche, pour exploiter tous les cœurs.
     """
     cartes = CARTES_ENTRAINEMENT if cartes is None else cartes
-    taches = [(w, seed, carte) for w in population for carte in cartes for seed in seeds]
+    parties = parties_par_seed()
+    taches = [(w, seed, carte, partie) for w in population for carte in cartes for seed in seeds for partie in parties]
     if not taches:
         return []
     chunksize = max(1, len(taches) // ((os.cpu_count() or 1) * 4))
     scores = list(executor.map(jouer_partie_tache, taches, chunksize=chunksize))
-    n, poids = len(seeds), list(cartes.values())
+    n, poids = len(seeds) * len(parties), list(cartes.values())
     par_genome = len(cartes) * n
     fitnesses = []
     for i in range(len(population)):

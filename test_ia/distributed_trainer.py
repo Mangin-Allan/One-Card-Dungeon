@@ -39,13 +39,15 @@ from genetic_trainer import (
     valider_par_carte,
 )
 
-# PC des salles qui répondent en SSH : salle A10 (28 cœurs chacun) et salle C21 (16 cœurs chacun,
-# tous listés). Une machine éteinte est ignorée au démarrage ; les workers tournent en priorité
-# basse (nice) pour ne pas gêner les étudiants connectés.
+# PC de la salle A10 qui répondent en SSH (28 cœurs chacun). La salle C21 (16 cœurs, Python 3.13 du
+# scratch, voir PYTHON_BIN_C21) n'est plus utilisée : plus lente, elle retenait la fin de chaque
+# génération. Pour la remettre : + [f"iutclinfc21{n:02d}l" for n in range(1, 19)].
+# Une machine éteinte est ignorée au démarrage ; les workers tournent en priorité basse (nice) pour ne
+# pas gêner les étudiants connectés.
 HOSTS = [f"iutclinfa{n}l" for n in (
     1001, 1002, 1003, 1005, 1006, 1007, 1009, 1010, 1011, 1012, 1013, 1015, 1016, 1017, 1018,
-)] + [f"iutclinfc21{n:02d}l" for n in range(1, 19)]
-# Paquets de génomes par machine : petits, pour que les machines rapides en prennent plus.
+)]
+# Paquets par machine : petits, pour que les machines rapides en prennent plus.
 PAQUETS_PAR_MACHINE = 3
 SSH_KEY = os.path.expanduser("~/.ssh/session")
 PROJECT_DIR = os.getcwd()
@@ -110,6 +112,21 @@ def sauvegarder_population(
 
     fichier = dossier_sortie / f"population_gen_{gen:03d}.json"
     fichier.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+def decouper_paquets(nb_genomes: int, nb_seeds: int, nb_paquets_vise: int) -> list[tuple[list[int], list[int]]]:
+    """
+    Découpe l'évaluation en paquets (indices des génomes, indices des seeds), environ nb_paquets_vise.
+    Les seeds ne sont coupées que s'il y a moins de génomes que de paquets visés (validation, finalistes).
+    """
+    if nb_genomes == 0 or nb_seeds == 0:
+        return []
+    morceaux_seeds = min(nb_seeds, max(1, -(-nb_paquets_vise // nb_genomes)))
+    taille_genomes = max(1, nb_genomes * morceaux_seeds // max(1, nb_paquets_vise))
+    groupes = [list(range(d, min(d + taille_genomes, nb_genomes))) for d in range(0, nb_genomes, taille_genomes)]
+    bornes = [round(k * nb_seeds / morceaux_seeds) for k in range(morceaux_seeds + 1)]
+    tranches = [list(range(bornes[k], bornes[k + 1])) for k in range(morceaux_seeds)]
+    return [(groupe, tranche) for groupe in groupes for tranche in tranches]
+
 
 class RemoteWorkerPool:
     """Maintient une session SSH + worker_eval.py ouverte par machine durant tout l'entraînement."""
@@ -177,16 +194,24 @@ class RemoteWorkerPool:
 
         # File d'attente : chaque machine prend un paquet, puis le suivant dès qu'elle a fini.
         # Les machines chargées (autres utilisateurs) en font moins, sans faire attendre les autres.
-        taille = max(1, len(population) // (len(active_hosts) * PAQUETS_PAR_MACHINE))
-        file_paquets: queue.Queue[list[int]] = queue.Queue()
-        for debut in range(0, len(population), taille):
-            file_paquets.put(list(range(debut, min(debut + taille, len(population)))))
+        # Un paquet est un groupe de génomes sur une partie des seeds : avec peu de génomes (validation
+        # du meilleur, finalistes), les seeds sont réparties sur les machines au lieu d'en occuper une
+        # seule. La fitness d'un génome est la moyenne de ses paquets, pondérée par leur nombre de seeds.
+        paquets = decouper_paquets(len(population), len(seeds), len(active_hosts) * PAQUETS_PAR_MACHINE)
+        file_paquets: queue.Queue[tuple[list[int], list[int]]] = queue.Queue()
+        for paquet in paquets:
+            file_paquets.put(paquet)
         fitnesses = [0.0] * len(population)
 
-        def interroger(host: str, indices: list[int]) -> list[float]:
+        def interroger(host: str, paquet: tuple[list[int], list[int]]) -> list[float]:
+            indices, seeds_paquet = paquet
             proc = self.workers.get(host)
             assert proc is not None and proc.stdin is not None and proc.stdout is not None
-            msg = json.dumps({"genomes": [population[i].tolist() for i in indices], "seeds": seeds, "cartes": cartes}) + "\n"
+            msg = json.dumps({
+                "genomes": [population[i].tolist() for i in indices],
+                "seeds": [seeds[j] for j in seeds_paquet],
+                "cartes": cartes,
+            }) + "\n"
             proc.stdin.write(msg)
             proc.stdin.flush()
             resp = proc.stdout.readline()
@@ -197,30 +222,33 @@ class RemoteWorkerPool:
         def travailler(host: str) -> None:
             while True:
                 try:
-                    indices = file_paquets.get_nowait()
+                    paquet = file_paquets.get_nowait()
                 except queue.Empty:
                     return
                 try:
-                    scores = interroger(host, indices)
+                    scores = interroger(host, paquet)
                 except (OSError, RuntimeError, ValueError) as exc:
                     print(f"[{host}] Déconnecté ({exc}) -> son paquet est rendu aux autres")
-                    file_paquets.put(indices)
+                    file_paquets.put(paquet)
                     proc = self.workers.pop(host, None)
                     if proc is not None:
                         proc.kill()
                     return
+                indices, seeds_paquet = paquet
                 for i, score in zip(indices, scores):
-                    fitnesses[i] = score
+                    fitnesses[i] += score * len(seeds_paquet) / len(seeds)
 
         with ThreadPoolExecutor(max_workers=len(active_hosts)) as pool:
             list(pool.map(travailler, active_hosts))
 
         # Paquets restants (toutes les machines sont tombées) : joués ici
         while not file_paquets.empty():
-            indices = file_paquets.get_nowait()
-            scores = evaluer_population(self.local_pool, [population[i] for i in indices], seeds, cartes)
+            indices, seeds_paquet = file_paquets.get_nowait()
+            scores = evaluer_population(
+                self.local_pool, [population[i] for i in indices], [seeds[j] for j in seeds_paquet], cartes
+            )
             for i, score in zip(indices, scores):
-                fitnesses[i] = score
+                fitnesses[i] += score * len(seeds_paquet) / len(seeds)
         return fitnesses
 
     def close(self) -> None:

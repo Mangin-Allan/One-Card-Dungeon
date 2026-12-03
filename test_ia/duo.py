@@ -56,27 +56,30 @@ def genome_duo(w: np.ndarray) -> Genome:
     )
 
 
+# Les deux parties d'une seed : chacune est une tâche à part, pour les jouer en parallèle.
+PARTIES_DUO = ("self_play", "mixte")
+
+
 def jouer_partie_duo(
     w: np.ndarray,
     seed: int,
     carte: str,
+    partie: str,
     classe: str,
     max_tours_par_etage: int,
     fitness: Callable[..., float],
 ) -> float:
     """
-    La fitness d'une seed : moyenne de la partie en self-play et de la partie mixte.
+    Une des deux parties d'une seed (PARTIES_DUO) ; la fitness de la seed est leur moyenne.
     fitness est compute_fitness (genetic_trainer), passée en paramètre pour éviter un import circulaire.
     """
     genome = genome_duo(w)
-    classe_partenaire = random.Random(seed).choice(CLASSES_PARTENAIRE)
-    self_play = jouer_partie_bots(
-        [(genome, classe), (genome, classe)], seed, carte, max_tours_par_etage, fitness
-    )
-    mixte = jouer_partie_bots(
-        [(GENOMES_SOLO[classe_partenaire], classe_partenaire), (genome, classe)], seed, carte, max_tours_par_etage, fitness
-    )
-    return (self_play + mixte) / 2.0
+    if partie == "self_play":
+        sieges = [(genome, classe), (genome, classe)]
+    else:
+        classe_partenaire = random.Random(seed).choice(CLASSES_PARTENAIRE)
+        sieges = [(GENOMES_SOLO[classe_partenaire], classe_partenaire), (genome, classe)]
+    return jouer_partie_bots(sieges, seed, carte, max_tours_par_etage, fitness)
 
 
 def jouer_partie_bots(
