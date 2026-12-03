@@ -770,13 +770,29 @@ def evaluer_paires(
     return resultats
 
 
+def valider_genomes(
+    evaluer: Callable[[list[np.ndarray], list[int], dict[str, float]], list[float]], genomes: list[np.ndarray]
+) -> list[tuple[float, dict[str, float]]]:
+    """Score de validation de chaque génome (SEEDS_VALIDATION) sur chaque carte, et leur moyenne pondérée."""
+    scores = {carte: evaluer(genomes, SEEDS_VALIDATION, {carte: 1.0}) for carte in CARTES_ENTRAINEMENT}
+    poids = list(CARTES_ENTRAINEMENT.values())
+    resultats = []
+    for k in range(len(genomes)):
+        par_carte = {carte: scores_carte[k] for carte, scores_carte in scores.items()}
+        resultats.append((float(np.average(list(par_carte.values()), weights=poids)), par_carte))
+    return resultats
+
+
 def valider_par_carte(
     evaluer: Callable[[list[np.ndarray], list[int], dict[str, float]], list[float]], genome: np.ndarray
 ) -> tuple[float, dict[str, float]]:
     """Score de validation du génome (SEEDS_VALIDATION) sur chaque carte, et leur moyenne pondérée."""
-    par_carte = {carte: evaluer([genome], SEEDS_VALIDATION, {carte: 1.0})[0] for carte in CARTES_ENTRAINEMENT}
-    total = float(np.average(list(par_carte.values()), weights=list(CARTES_ENTRAINEMENT.values())))
-    return total, par_carte
+    return valider_genomes(evaluer, [genome])[0]
+
+
+def choisir_finalistes(fitnesses: list[float]) -> list[int]:
+    """Les indices des NB_FINALISTES meilleurs génomes, rejoués par affiner_finalistes."""
+    return sorted(range(len(fitnesses)), key=lambda i: fitnesses[i], reverse=True)[:NB_FINALISTES]
 
 
 def affiner_finalistes(
@@ -792,7 +808,7 @@ def affiner_finalistes(
     extra = NB_PARTIES_FINALISTES - NB_PARTIES_EVAL
     if extra <= 0 or NB_FINALISTES <= 0:
         return fitnesses
-    finalistes = sorted(range(len(population)), key=lambda i: fitnesses[i], reverse=True)[:NB_FINALISTES]
+    finalistes = choisir_finalistes(fitnesses)
     seeds = [rng_seeds.randint(0, 10_000_000) for _ in range(extra)]
     scores = evaluer([population[i] for i in finalistes], seeds)
     affinees = list(fitnesses)
