@@ -593,6 +593,26 @@ def test_delete_deletes_file_then_save(
     save_repository.delete.assert_awaited_once_with(7)
 
 
+def test_delete_for_player_removes_every_shared_or_solo_save(
+    service: SaveService,
+    save_repository: MagicMock,
+    file_repository: MagicMock,
+) -> None:
+    saves = [
+        Save(id=7, name="Solo", path="solo"),
+        Save(id=8, name="Co-op", path="coop", id_player_1=1, id_player_2=2),
+    ]
+    save_repository.get_for_player = AsyncMock(return_value=saves)
+    save_repository.get = AsyncMock(side_effect=saves)
+    save_repository.delete = AsyncMock(return_value=True)
+    file_repository.delete = AsyncMock(return_value=True)
+
+    run(service.delete_for_player(2))
+
+    assert file_repository.delete.await_args_list[0].args == ("solo",)
+    assert file_repository.delete.await_args_list[1].args == ("coop",)
+
+
 def test_purge_crashes_deletes_old_crash_files_and_rows(
     service: SaveService,
     save_repository: MagicMock,

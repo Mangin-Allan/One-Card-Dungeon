@@ -54,6 +54,15 @@ def test_get_by_username_returns_matching_player(
     assert "player.username" in str(session.exec.call_args.args[0])
 
 
+def test_get_all_players_orders_by_username(
+    repository: UserAuthRepository, session: MagicMock, player: Player
+) -> None:
+    session.exec.return_value.all.return_value = [player]
+
+    assert run(repository.get_all_players()) == [player]
+    assert "player.username" in str(session.exec.call_args.args[0])
+
+
 def test_create_adds_commits_and_refreshes(
     repository: UserAuthRepository, session: MagicMock, player: Player
 ) -> None:
@@ -74,6 +83,7 @@ def test_update_replaces_fields(
     assert result is player
     assert player.username == "bob"
     assert player.pwd_hash == "new"
+    assert player.is_admin is False
     session.commit.assert_called_once_with()
 
 

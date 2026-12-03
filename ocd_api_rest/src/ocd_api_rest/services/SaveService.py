@@ -314,6 +314,15 @@ class SaveService(AbcService[SaveDTOIn,SaveDTOOut,Save]):
             return False
         return await self._saveRepository.delete(id)
 
+    async def delete_for_player(self, player_id: int) -> None:
+        """Deletes every save associated with a player, including shared saves."""
+        saves = await self._saveRepository.get_for_player(player_id)
+        for save in saves:
+            if save.id is None:
+                raise RuntimeError("Cannot delete a save without an identifier")
+            if not await self.delete(save.id):
+                raise RuntimeError(f"Could not delete save {save.id} from storage")
+
     async def purge_crashes(self, max_age: timedelta) -> int:
         """Deletes the crash saves older than ``max_age``, file and SQL row.
 

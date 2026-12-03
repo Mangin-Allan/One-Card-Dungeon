@@ -61,6 +61,14 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
             self.session.rollback()
             raise
 
+    async def get_all_players(self) -> list[Player]:
+        """Returns every player, ordered by username for the admin screen."""
+        try:
+            return list(self.session.exec(select(Player).order_by(Player.username)).all())
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
+
     async def create(self, data: Player) -> Player:
         """Inserts a new player and reloads its generated identifier.
 
@@ -120,6 +128,7 @@ class UserAuthRepository(SqlRepository[Player], IRepo[Player, Player]):
 
         player.username = data.username
         player.pwd_hash = data.pwd_hash
+        player.is_admin = data.is_admin
         try:
             self.session.commit()
             self.session.refresh(player)

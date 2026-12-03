@@ -3,7 +3,7 @@
 from ocd_api_rest.entitys.RefreshTokenEntity import RefreshToken
 from ocd_api_rest.shared.SqlEngine import SqlEngine
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, delete, select
 
 
 class RefreshTokenRepository:
@@ -64,6 +64,17 @@ class RefreshTokenRepository:
         """
         try:
             self.session.delete(data)
+            self.session.commit()
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
+
+    async def delete_for_player(self, player_id: int) -> None:
+        """Revokes every refresh token belonging to a player."""
+        try:
+            self.session.exec(
+                delete(RefreshToken).where(col(RefreshToken.id_player) == player_id)
+            )
             self.session.commit()
         except SQLAlchemyError:
             self.session.rollback()

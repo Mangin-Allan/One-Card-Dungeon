@@ -123,6 +123,24 @@ def test_the_setting_button_opens_the_settings_screen() -> None:
     assert HomeViewModel().activate_button(3) is HomeAction.SETTING
 
 
+def test_admin_menu_button_opens_user_management() -> None:
+    navigation = Mock()
+    view_model = HomeViewModel(navigation, Session(player="admin", is_admin=True))
+
+    assert view_model.activate_button(3) is HomeAction.ADMIN_USERS
+
+    from ocd_app.views.AdminUsersView import AdminUsersView
+
+    navigation.goto.assert_called_once_with(AdminUsersView)
+
+
+def test_non_admin_cannot_open_user_management() -> None:
+    view_model = HomeViewModel(session=Session(player="alice"))
+
+    assert view_model.admin_users() is HomeAction.NONE
+    assert view_model.activate_button(3) is HomeAction.SETTING
+
+
 def test_without_session_the_one_of_the_shared_auth_service_is_used() -> None:
     assert HomeViewModel().session is IAuthService.instance().session
 

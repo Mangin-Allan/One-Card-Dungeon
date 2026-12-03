@@ -12,6 +12,7 @@ class Player(SQLModel, table=True):
             before insertion.
         username (str): Unique application username.
         pwd_hash (str): Secure password hash of the user.
+        is_admin (bool): Whether the player may manage accounts.
     """
 
     id: int | None = Field(
@@ -19,3 +20,4 @@ class Player(SQLModel, table=True):
     )
     username: str = Field(unique=True, index=True)
     pwd_hash: str
+    is_admin: bool = Field(default=False)

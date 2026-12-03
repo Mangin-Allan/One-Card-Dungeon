@@ -205,7 +205,8 @@ variables d'environnement et un client peut etre injecte dans les tests avec
 ## Authentification
 
 Les joueurs sont stockes dans la table `player` (`id`, `username` unique,
-`pwd_hash`). Le mot de passe est hashe en Argon2 (bibliotheque `pwdlib`)
+`pwd_hash`, `is_admin`). `is_admin` vaut `false` par defaut : il n'existe pas
+d'inscription publique d'administrateur. Le mot de passe est hashe en Argon2 (bibliotheque `pwdlib`)
 par `AuthManager`, qui gere aussi les tokens.
 
 Une connexion donne deux tokens :
@@ -226,14 +227,13 @@ cesse de marcher des que le joueur renouvelle ses tokens. Si le refresh token es
 refuse (inconnu, deja utilise ou expire), c'est un vrai `401` : le jeu renvoie a
 l'ecran de connexion avec « SESSION EXPIRED ».
 
-Supprimer la ligne d'un refresh token termine la session (`/auth/logout`, appele
-par le jeu a sa fermeture) ; l'access token reste valable jusqu'a son
-expiration, 15 min au plus.
+Supprimer les lignes de refresh token termine les sessions renouvelables ;
+l'access token reste valable jusqu'a son expiration, 15 min au plus.
 
 | Methode | Route | Description |
 |---|---|---|
 | `POST` | `/auth/register` | Cree un joueur, renvoie `{id, username}` (`409` si le pseudo est pris) |
-| `POST` | `/auth/token` | Renvoie `{access_token, refresh_token, expires_in, token_type}` (`401` si identifiants faux) |
+| `POST` | `/auth/token` | Renvoie les tokens et `is_admin` (`401` si identifiants faux) |
 | `POST` | `/auth/refresh` | Corps `{refresh_token}` : renvoie de nouveaux tokens (`401` si refresh token refuse) |
 | `POST` | `/auth/logout` | Corps `{refresh_token}` : termine la session (`204`) |
 
@@ -250,6 +250,43 @@ curl -X POST "http://localhost:3000/auth/refresh" \
   -H "Content-Type: application/json" \
   -d '{"refresh_token": "<refresh_token>"}'
 ```
+
+### Compte administrateur
+
+Creer un compte normalement dans le jeu, puis promouvoir explicitement ce
+compte en base (remplacer `alice` par son pseudo) :
+
+```sql
+UPDATE player SET is_admin = TRUE WHERE username = 'alice';
+```
+
+Il faut ensuite se reconnecter pour que l'application affiche « GERER LES
+JOUEURS ». Depuis cet ecran, un admin peut aussi promouvoir un autre compte
+ou lui retirer le role. Les changements de role sont appliques immediatement
+par l'API ; l'interface du compte cible les reflete apres sa prochaine reconnexion.
+Un admin ne peut pas modifier son propre role ni retirer les droits du dernier admin.
+`create_all()` cree la colonne sur une base neuve mais ne met pas a
+jour une table existante. Pour conserver une base existante, ajouter la colonne
+avant de relancer l'API :
+
+```sql
+ALTER TABLE player ADD COLUMN is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+```
+
+Toutes les routes de gestion verifient le role present en base. Elles permettent
+de lister les comptes, definir un nouveau mot de passe (ce qui revoque les
+refresh tokens du joueur ; les access tokens emis restent valides jusqu'a leur
+expiration, 15 minutes au plus) et supprimer un compte. Une suppression retire aussi
+toutes les sauvegardes associees, y compris les sauvegardes coop partagees, ainsi
+que leurs fichiers S3. Un administrateur ne peut supprimer ni son propre compte
+ni le dernier compte administrateur.
+
+| Methode | Route | Description |
+|---|---|---|
+| `GET` | `/admin/users` | Liste des comptes (admin requis) |
+| `PUT` | `/admin/users/{id}/password` | Corps `{password}` : definit un nouveau mot de passe (admin requis) |
+| `PUT` | `/admin/users/{id}/role` | Corps `{is_admin: true/false}` : promeut ou retrograde le compte (admin requis) |
+| `DELETE` | `/admin/users/{id}` | Supprime le compte et toutes ses sauvegardes (admin requis) |
 
 ## Ressources HTTP
 

@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
 
 from fastapi import FastAPI
+from ocd_api_rest.controllers.AdminController import AdminController
 from ocd_api_rest.controllers.PlayerController import PlayerController
 from ocd_api_rest.controllers.SaveController import SaveController
 from ocd_api_rest.controllers.UserAuthController import UserAuthController
@@ -66,6 +67,7 @@ app = FastAPI(title="One card dungeon API", lifespan=lifespan)
 app.include_router(SaveController.router, prefix="/saves")
 app.include_router(UserAuthController.router, prefix="/auth")
 app.include_router(PlayerController.router, prefix="/players")
+app.include_router(AdminController.router, prefix="/admin")
 
 if __name__ == "__main__":
     import uvicorn
