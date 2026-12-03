@@ -1,0 +1,4 @@
+# Configuration du master SeaweedFS (lue dans /etc/seaweedfs/).
+# Par défaut SeaweedFS crée les volumes 7 par 7 : sur un petit disque, ça le remplit d'un coup.
+[master.volume_growth]
+copy_1 = 1
