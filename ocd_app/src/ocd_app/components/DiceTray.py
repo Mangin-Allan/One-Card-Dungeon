@@ -1,13 +1,10 @@
-"""The dice: rolled with a button, animated, then dragged by the player into the slots."""
+"""Render and handle the dice tray in the game view."""
 
-from collections.abc import Callable
 from enum import Enum
 
 import pygame
-from ocd_app.components.Button import Button
 from ocd_app.components.Die import Die
 from ocd_app.managers.AssetManager import AssetManager
-from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
@@ -19,24 +16,19 @@ from pygame.surface import Surface
 class TrayPhase(Enum):
     """What the tray is doing."""
 
-    WAITING = "waiting"  # blank dice, the Roll dice button is shown
+    WAITING = "waiting"  # dice are waiting to be rolled
     ROLLING = "rolling"  # the faces scroll, nothing reacts to the mouse
-    PLACING = "placing"  # the dice are assigned to the slots, then validated
+    PLACING = "placing"  # the dice can be assigned to stat slots
 
 
 class DiceTray:
     """
-    The 3 dice in a row, the move / attack / defense slots under them, and a button at the bottom.
+    Render and handle the dice, their animation, and their assignment to stat slots.
 
-    1. WAITING: the dice are blank, the "Roll dice" button calls on_roll, which rolls the dice
-       at once (RollDiceAction) and returns their values.
-    2. ROLLING: the faces scroll (update(dt_ms), once per frame), then the dice stop on the rolled values.
-    3. PLACING: clicking a die assigns it to the first empty slot; clicking it again returns it
-       home. Dragging still allows dropping it on a chosen slot. The "Validate" button, in place
-       of "Roll dice", is only enabled when every slot has a die.
+    GameView owns the action buttons and stat slots. This component handles dice rendering,
+    animation, and drag-and-drop to those slots.
 
     Attributes:
-        SLOT_PADDING (int): The space around a die inside its slot.
         phase (TrayPhase): What the tray is doing.
         view_model (DiceAssignmentViewModel): Which die is in which slot.
         animation (DiceRollAnimation | None): The rolling animation, None before the roll.
@@ -44,82 +36,145 @@ class DiceTray:
         slot_rects (dict[DiceSlot, Rect]): The position and the size of each slot.
         dice (list[Die]): The dice, in the order of player.dices.
         theme (Theme): The colors to draw with.
-        roll_button (Button): Rolls the dice, shown while WAITING.
-        validate_button (Button): Sends the (move, attack, defense) indices to on_validate,
-            shown from the roll, at the same place as roll_button.
-
     Methods:
         handle_event(self, event: pygame.event.Event) -> list[Rect]:
-            Roll, click or drag the dice, validate, get the areas to redraw.
+            Click or drag the dice, get the areas to redraw.
         update(self, dt_ms: int) -> list[Rect]:
             Move the rolling animation forward, get the areas to redraw.
         draw_background(self, surface: Surface) -> None:
-            Render the slots, drawn once in the background.
+            Render the tray background.
         draw(self, surface: Surface) -> None:
-            Render the button of the phase, then the dice.
+            Render the tray and dice.
     """
-
-    SLOT_PADDING: int = 2 * Theme.GRID
 
     def __init__(
         self,
         area: Rect,
         theme: Theme,
-        on_roll: Callable[[], tuple[int, int, int]],
-        on_validate: Callable[[tuple[int, int, int]], None],
+        die_size: int,
+        title: str,
     ) -> None:
         """
-        Spawn blank dice at the top of the area, the slots in the middle, the Roll dice button at the bottom.
+        Create the tray used by GameView.
 
         Args:
             area (Rect): The part of the screen given to the tray.
             theme (Theme): The colors to draw with.
-            on_roll (Callable[[], tuple[int, int, int]]): Called when Roll dice is clicked: rolls the
-                dice (RollDiceAction) and returns their values (player.dices).
-            on_validate (Callable[[tuple[int, int, int]], None]): Called with the (move, attack, defense)
-                die indices when the player validates, ready for AssignDiceAction.
+            die_size (int): The side of a die.
+            title (str): The label drawn above the dice in the game screen.
         """
         self.theme: Theme = theme
-        self.i18n = InternationalisationService.getInstance()
+        self.area: Rect = area.copy()
+        self.visible: bool = True
+        self.title: str = title
+        self.die_size: int = die_size
         self.phase: TrayPhase = TrayPhase.WAITING
-        self.view_model: DiceAssignmentViewModel = DiceAssignmentViewModel((Die.BLANK, Die.BLANK, Die.BLANK))
+        self.view_model: DiceAssignmentViewModel = DiceAssignmentViewModel(
+            (Die.BLANK, Die.BLANK, Die.BLANK)
+        )
+        self._assignment_active: bool = False
         self.animation: DiceRollAnimation | None = None
-        self._on_roll: Callable[[], tuple[int, int, int]] = on_roll
-        columns: list[int] = [area.left + area.width * (column + 1) // 4 for column in range(3)]
-        self.homes: list[tuple[int, int]] = [(x, area.top + area.height // 6) for x in columns]
+        gap = 8
+        total_width = 3 * die_size + 2 * gap
+        start_x = area.centerx - total_width // 2
+        top = area.top + 24
+        self.homes: list[tuple[int, int]] = [
+            (
+                start_x + index * (die_size + gap) + die_size // 2,
+                top + die_size // 2,
+            )
+            for index in range(3)
+        ]
         self.slot_rects: dict[DiceSlot, Rect] = {}
-        x: int
-        slot: DiceSlot
-        for x, slot in zip(columns, (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE), strict=True):
-            rect: Rect = Rect(0, 0, Die.SIZE + self.SLOT_PADDING, Die.SIZE + self.SLOT_PADDING)
-            rect.center = (x, area.top + area.height // 2)
-            self.slot_rects[slot] = rect
-        self.dice: list[Die] = [Die(Die.BLANK, home) for home in self.homes]
+        self.dice: list[Die] = [Die(Die.BLANK, home, die_size) for home in self.homes]
         self._dragged: int | None = None
         self._drag_start_pos: tuple[int, int] = (0, 0)
         self._drag_moved: bool = False
 
-        button_rect: Rect = Rect(0, 0, area.width // 2, theme.BUTTON_HEIGHT)
-        button_rect.midbottom = area.midbottom
-        self.roll_button: Button = Button(
-            button_rect, theme, self.i18n.getValue("game_roll_dice"), self._roll, primary=True
-        )
-        self.validate_button: Button = Button(
-            button_rect.copy(),
-            theme,
-            self.i18n.getValue("game_validate_dice"),
-            lambda: on_validate(self.view_model.to_indices()),
-            primary=True,
-        )
-        self.validate_button.enabled = False
+        self._dice_assets: dict[int, Surface] = {}
+        asset_manager = AssetManager.instance()
+        for value, name in [
+            (0, "dice_black"),
+            *((n, f"pips_{n}") for n in range(1, 7)),
+        ]:
+            asset = asset_manager.get(name)
+            if asset is None:
+                raise FileNotFoundError(f"Asset '{name}' was not found.")
+            self._dice_assets[value] = pygame.transform.scale(
+                asset, (die_size, die_size)
+            )
 
     @property
-    def button(self) -> Button:
-        """
-        Returns:
-            Button: The button of the current phase (Roll dice while WAITING, Validate after).
-        """
-        return self.roll_button if self.phase is TrayPhase.WAITING else self.validate_button
+    def assignment(self) -> DiceAssignmentViewModel | None:
+        """The assignment being edited, or None when the game is outside that phase."""
+        return self.view_model if self._assignment_active else None
+
+    @property
+    def dragging(self) -> bool:
+        """Whether the player is currently dragging a die."""
+        return self._dragged is not None
+
+    @property
+    def dragged_index(self) -> int | None:
+        """The index of the die currently being dragged, if any."""
+        return self._dragged
+
+    @property
+    def is_animating(self) -> bool:
+        """Whether the dice are currently rolling."""
+        return self.phase is TrayPhase.ROLLING
+
+    def set_layout(self, area: Rect, slot_rects: dict[DiceSlot, Rect]) -> None:
+        """Update the screen-space layout used by a game view."""
+        gap = 8
+        total_width = len(self.dice) * self.die_size + (len(self.dice) - 1) * gap
+        start_x = area.centerx - total_width // 2
+        top = area.top + 24
+        homes = [
+            (
+                start_x + index * (self.die_size + gap) + self.die_size // 2,
+                top + self.die_size // 2,
+            )
+            for index in range(len(self.dice))
+        ]
+        if self.area == area and self.homes == homes and self.slot_rects == slot_rects:
+            return
+        self.area = area.copy()
+        self.homes = homes
+        self.slot_rects = {slot: rect.copy() for slot, rect in slot_rects.items()}
+        self._position_dice()
+
+    def set_assignment(self, assignment: DiceAssignmentViewModel | None) -> None:
+        """Set the assignment being edited by the game view."""
+        self._assignment_active = assignment is not None
+        if assignment is not None:
+            self.view_model = assignment
+        self._position_dice()
+        if self.animation is None:
+            self.phase = (
+                TrayPhase.PLACING if assignment is not None else TrayPhase.WAITING
+            )
+
+    def set_values(self, values: tuple[int, ...]) -> None:
+        """Set the faces shown before the next roll starts."""
+        if self.animation is not None:
+            return
+        for die, value in zip(self.dice, values, strict=True):
+            die.value = value
+            die.face = value
+
+    def start_roll(
+        self, values: tuple[int, ...], assignment: DiceAssignmentViewModel
+    ) -> None:
+        """Start the game-view roll animation for an already rolled set of dice."""
+        self.set_assignment(assignment)
+        self.animation = DiceRollAnimation(values)
+        for die, value, face in zip(
+            self.dice, values, self.animation.faces, strict=True
+        ):
+            die.value = value
+            die.face = face
+        self.phase = TrayPhase.ROLLING
 
     def handle_event(self, event: pygame.event.Event) -> list[Rect]:
         """
@@ -134,20 +189,20 @@ class DiceTray:
                 and the button when the roll starts, the button when its state changes),
                 empty if nothing changed.
         """
-        if self.phase is TrayPhase.ROLLING:
+        if (
+            not self.visible
+            or self.assignment is None
+            or self.phase is TrayPhase.ROLLING
+        ):
             return []
         before: list[Rect] = [die.rect.copy() for die in self.dice]
-        was_phase: TrayPhase = self.phase
-        was_enabled: bool = self.validate_button.enabled
         self._apply(event)
 
         dirty: list[Rect] = [
-            old.union(die.rect) for old, die in zip(before, self.dice, strict=True) if old != die.rect
+            old.union(die.rect)
+            for old, die in zip(before, self.dice, strict=True)
+            if old != die.rect
         ]
-        if self.phase is not was_phase:
-            dirty.extend(die.rect.copy() for die in self.dice)
-        if self.phase is not was_phase or self.validate_button.enabled != was_enabled:
-            dirty.append(self.validate_button.rect.copy())
         return dirty
 
     def update(self, dt_ms: int) -> list[Rect]:
@@ -167,69 +222,76 @@ class DiceTray:
         for index in changed:
             self.dice[index].face = self.animation.faces[index]
         if self.animation.finished:
+            self.animation = None
             self.phase = TrayPhase.PLACING
         return [self.dice[index].rect.copy() for index in changed]
 
     def draw_background(self, surface: Surface) -> None:
         """
-        Render the part of the tray that never changes: the slots and their icon.
-        It is drawn once, in the background of the view.
-
-        Args:
-            surface (Surface): The surface on which the slots are drawn.
-        """
-        assets: AssetManager = AssetManager.instance()
-        slot: DiceSlot
-        rect: Rect
-        for slot, rect in self.slot_rects.items():
-            pygame.draw.rect(surface, self.theme.FER_NOIR, rect)
-            pygame.draw.rect(surface, self.theme.GRIS_BORD, rect, 2)
-            icon: Surface | None = assets.get(slot.value)
-            if icon is not None:
-                surface.blit(icon, icon.get_rect(midtop=(rect.centerx, rect.bottom + self.theme.GRID)))
-
-    def draw(self, surface: Surface) -> None:
-        """
-        Render the part of the tray that changes: the button of the phase, then the dice.
-        The dragged die is drawn last, above the others.
+        Render the tray background behind the dice.
 
         Args:
             surface (Surface): The surface on which the tray is drawn.
         """
-        self.button.draw(surface)
-        die: Die
-        for die in sorted(self.dice, key=lambda die: die.dragging):
-            die.draw(surface)
+        pygame.draw.rect(surface, self.theme.FER_NOIR, self.area)
 
-    def _roll(self) -> None:
-        """Roll the dice now (on_roll), then let the animation show the results."""
-        values: tuple[int, int, int] = self._on_roll()
-        self.view_model = DiceAssignmentViewModel(values)
-        self.animation = DiceRollAnimation(values)
-        index: int
-        die: Die
+    def draw(self, surface: Surface) -> None:
+        """
+        Render the tray label and dice. The dragged die is drawn last.
+
+        Args:
+            surface (Surface): The surface on which the tray is drawn.
+        """
+        if not self.visible:
+            return
+        self.draw_background(surface)
+        if self.title:
+            title = self.theme.get_font(self.theme.GRID * 2).render(
+                self.title, False, self.theme.GRIS_TEXTE
+            )
+            surface.blit(
+                title, title.get_rect(midtop=(self.area.centerx, self.area.top + 6))
+            )
         for index, die in enumerate(self.dice):
-            die.value = values[index]
-            die.face = self.animation.faces[index]
-        self.phase = TrayPhase.ROLLING
+            if (
+                self.assignment is not None
+                and self.assignment.slot_of(index) is not None
+            ):
+                continue
+            if index != self._dragged:
+                self._draw_die(surface, die)
+        if self._dragged is not None:
+            self._draw_die(surface, self.dice[self._dragged])
+
+    def _draw_die(self, surface: Surface, die: Die) -> None:
+        surface.blit(self._dice_assets[0], die.rect)
+        if die.face:
+            surface.blit(self._dice_assets[die.face], die.rect)
+
+    def _position_dice(self) -> None:
+        assignment = self.assignment
+        for index, die in enumerate(self.dice):
+            slot = assignment.slot_of(index) if assignment is not None else None
+            rect = self.slot_rects.get(slot) if slot is not None else None
+            die.rect.center = rect.center if rect is not None else self.homes[index]
+            die.release()
+        self._dragged = None
+        self._drag_moved = False
 
     def _apply(self, event: pygame.event.Event) -> None:
         """
-        Update the dice and the buttons for an event.
+        Update the dice for an event.
 
         Args:
             event (pygame.event.Event): The event to handle.
         """
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if self.phase is TrayPhase.WAITING:
-                self.roll_button.click(event.pos)
-                return
-            if self.validate_button.click(event.pos):
-                return
             index: int
             die: Die
             for index, die in enumerate(self.dice):
                 if die.contains(event.pos):
+                    die.grab(event.pos)
+                    die.rect.center = event.pos
                     die.grab(event.pos)
                     self._dragged = index
                     self._drag_start_pos = event.pos
@@ -239,13 +301,19 @@ class DiceTray:
             if event.pos != self._drag_start_pos:
                 self._drag_moved = True
             self.dice[self._dragged].drag_to(event.pos)
-        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self._dragged is not None:
+        elif (
+            event.type == pygame.MOUSEBUTTONUP
+            and event.button == 1
+            and self._dragged is not None
+        ):
             clicked = not self._drag_moved and event.pos == self._drag_start_pos
             self._drop(self._dragged, event.pos, clicked)
             self._dragged = None
             self._drag_moved = False
 
-    def _drop(self, index: int, position: tuple[int, int], clicked: bool = False) -> None:
+    def _drop(
+        self, index: int, position: tuple[int, int], clicked: bool = False
+    ) -> None:
         """
         Assign or unassign a clicked die, otherwise drop it on a slot or return it to the tray.
 
@@ -262,7 +330,12 @@ class DiceTray:
                 self.view_model.assign(index, slot)
         else:
             slot = next(
-                (slot for slot, rect in self.slot_rects.items() if rect.collidepoint(position)), None
+                (
+                    slot
+                    for slot, rect in self.slot_rects.items()
+                    if rect.collidepoint(position)
+                ),
+                None,
             )
             if slot is None:
                 self.view_model.unassign(index)
@@ -277,4 +350,3 @@ class DiceTray:
                 die.rect.center = self.homes[die_index]
             else:
                 die.rect.center = self.slot_rects[assigned].center
-        self.validate_button.enabled = self.view_model.is_complete

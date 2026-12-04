@@ -10,9 +10,12 @@ from fakes.FakeGameManagerService import FakeGameManagerService
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.Themes import Theme
+from ocd_app.view_models.BotStep import BotStep
+from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.views.GameView import GameView
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map
@@ -125,17 +128,19 @@ def test_handle_event_ignores_non_left_click() -> None:
 
 def test_clicking_dice_assigns_then_returns_them_to_the_tray() -> None:
     view, _, _ = create_game_view(StateAssignDice)
-    view._dice_assignment = DiceAssignmentViewModel((4, 2, 6))
-    die_pos = view._get_tray_die_rects()[0].center
+    view.dice_tray.set_assignment(DiceAssignmentViewModel((4, 2, 6)))
+    die_pos = view.dice_tray.homes[0]
 
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=die_pos))
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=die_pos))
-    assert view._dice_assignment.die_in(DiceSlot.MOVE) == 0
+    assignment = view.dice_tray.assignment
+    assert assignment is not None
+    assert assignment.die_in(DiceSlot.MOVE) == 0
 
     slot_pos = view._get_slot_rects()[DiceSlot.MOVE].center
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=slot_pos))
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=slot_pos))
-    assert view._dice_assignment.slot_of(0) is None
+    assert assignment.slot_of(0) is None
 
 
 def test_handle_event_button_click_takes_precedence() -> None:
@@ -205,3 +210,37 @@ def test_roll_dice_button_enabled_in_state_monster() -> None:
     button = view.action_buttons[StateRollDice]
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=button.rect.center))
     view.view_model.roll_dice.assert_called_once()
+
+
+def test_bot_step_waits_for_dice_tray_animation() -> None:
+    view, _, gm = create_game_view(StateRollDice)
+    driver = MagicMock()
+    driver.speed.delay_ms = 250
+    driver.update.return_value = None
+    gm.bot_driver = driver
+
+    view._on_bot_step_ready()
+
+    driver.update.assert_called_once_with(250, ready=True)
+
+    view.dice_tray.start_roll((4, 2, 6), DiceAssignmentViewModel((4, 2, 6)))
+    driver.update.reset_mock()
+    view._on_bot_step_ready()
+
+    driver.update.assert_called_once_with(250, ready=False)
+
+
+def test_bot_assignment_is_applied_to_the_dice_tray() -> None:
+    view, _, _ = create_game_view(StateAssignDice)
+    assignment = DiceAssignmentViewModel((4, 2, 6))
+    assignment.assign(0, DiceSlot.MOVE)
+    assignment.assign(1, DiceSlot.ATTACK)
+    assignment.assign(2, DiceSlot.DEFENSE)
+    view.view_model.dice_assignment_of = MagicMock(return_value=assignment)
+    view.view_model.assign_dice = MagicMock(return_value=False)
+    action = AssignDiceAction(0, 0, 1, 2)
+
+    view._play_bot_step(BotStep(BotStepKind.ASSIGN, action))
+
+    assert view.dice_tray.assignment is assignment
+    view.view_model.assign_dice.assert_called_once_with(assignment)
