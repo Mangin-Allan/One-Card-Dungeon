@@ -125,17 +125,19 @@ def test_handle_event_ignores_non_left_click() -> None:
 
 def test_clicking_dice_assigns_then_returns_them_to_the_tray() -> None:
     view, _, _ = create_game_view(StateAssignDice)
-    view._dice_assignment = DiceAssignmentViewModel((4, 2, 6))
-    die_pos = view._get_tray_die_rects()[0].center
+    view.dice_tray.set_assignment(DiceAssignmentViewModel((4, 2, 6)))
+    die_pos = view.dice_tray.homes[0]
 
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=die_pos))
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=die_pos))
-    assert view._dice_assignment.die_in(DiceSlot.MOVE) == 0
+    assignment = view.dice_tray.assignment
+    assert assignment is not None
+    assert assignment.die_in(DiceSlot.MOVE) == 0
 
     slot_pos = view._get_slot_rects()[DiceSlot.MOVE].center
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=slot_pos))
     view.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=slot_pos))
-    assert view._dice_assignment.slot_of(0) is None
+    assert assignment.slot_of(0) is None
 
 
 def test_handle_event_button_click_takes_precedence() -> None:

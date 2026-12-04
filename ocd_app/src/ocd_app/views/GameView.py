@@ -2,6 +2,7 @@
 
 import pygame
 from ocd_app.components.Button import Button
+from ocd_app.components.DiceTray import DiceTray
 from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.PlayerPanelFactory import PlayerPanelFactory
@@ -18,7 +19,6 @@ from ocd_app.view_models.BotEvents import BOT_STEP_READY
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
-from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
 from ocd_app.views.AbcView import AbcView
@@ -97,13 +97,7 @@ class GameView(AbcView):
             for value in range(1, 7)
         }
         self._undo_asset = pygame.transform.scale(self._get_asset("undo"), (24, 24))
-        self._dice_animation: DiceRollAnimation | None = None
-        self._dice_assignment: DiceAssignmentViewModel | None = None
-        self._dragged_die: int | None = None
-        self._drag_pos: tuple[int, int] = (0, 0)
-        self._drag_start_pos: tuple[int, int] = (0, 0)
-        self._drag_moved: bool = False
-
+        self.dice_tray: DiceTray
         self.changed: list[Rect] = []
         self.map = MapSurface(
             self.view_model.current_map,
@@ -178,6 +172,16 @@ class GameView(AbcView):
             self._get_skill_button_rect(),
             self._on_skill,
         )
+        if not hasattr(self, "dice_tray"):
+            self.dice_tray = DiceTray(
+                self._get_dice_tray_panel_rect(),
+                self.theme,
+                self.DICE_SIZE,
+                self.i18n.getValue("game_dice"),
+            )
+        self.dice_tray.set_layout(
+            self._get_dice_tray_panel_rect(), self._get_slot_rects()
+        )
         self._sync_action_buttons()
         self._background = Surface(self.screen.get_size())
         self._background.fill(self.theme.CHARBON)
@@ -209,21 +213,22 @@ class GameView(AbcView):
                 )
                 self.refresh_rects([self._waiting_button.rect])
 
-        if self._dice_animation is None:
+        was_animating = self.dice_tray.is_animating
+        changed_dice = self.dice_tray.update(dt_ms)
+        if not was_animating:
             return
-        changed_dice = self._dice_animation.advance(dt_ms)
-        tray_rects = self._get_tray_die_rects()
-        if self._dice_animation.finished:
-            self._dice_animation = None
+        if not self.dice_tray.is_animating:
             self._sync_action_buttons()
-            self.refresh_rects([
-                *tray_rects,
-                self.action_buttons[StateAssignDice].rect,
-                self.rollback_button.rect,
-                *(button.rect for button in self.player_panel.buttons),
-            ])
+            self.refresh_rects(
+                [
+                    *(die.rect for die in self.dice_tray.dice),
+                    self.action_buttons[StateAssignDice].rect,
+                    self.rollback_button.rect,
+                    *(button.rect for button in self.player_panel.buttons),
+                ]
+            )
         elif changed_dice:
-            self.refresh_rects([tray_rects[i] for i in changed_dice])
+            self.refresh_rects(changed_dice)
 
     def _on_bot_step_ready(self) -> None:
         """Consume a timer event: bot actions are executed on Pygame's main thread."""
@@ -276,11 +281,11 @@ class GameView(AbcView):
             self.screen,
             self.view_model.player_base_stats,
             self.view_model.player_stats,
-            self._dice_assignment,
-            self._dragged_die,
+            self.dice_tray.assignment,
+            self.dice_tray.dragged_index,
             self.view_model.player_name or self.i18n.getValue("game_player_default"),
         )
-        self._draw_player_dice()
+        self.dice_tray.draw(self.screen)
         for button in set(self.action_buttons.values()):
             if button.enabled:
                 button.draw(self.screen)
@@ -298,7 +303,6 @@ class GameView(AbcView):
             button.draw(self.screen)
         if self.view_model.shows_settings:
             self.settings_button.draw(self.screen)
-        self._draw_dragged_die()
         self._draw_partner_panel()
 
         if self._loading is not None:
@@ -452,24 +456,6 @@ class GameView(AbcView):
         """Return the drop rectangles of the slots shown, each inside its player card."""
         return self.player_panel.slot_rects(self._slot_order())
 
-    def _get_tray_die_rects(self) -> list[Rect]:
-        """Return the screen rectangles of the 3 dice aligned horizontally on the right."""
-        tray_panel = self._get_dice_tray_panel_rect()
-        count = len(self.view_model.player_dice)
-        gap = 8
-        total_width = count * self.DICE_SIZE + max(0, count - 1) * gap
-        start_x = tray_panel.centerx - total_width // 2
-        y = tray_panel.top + 24
-        return [
-            Rect(
-                start_x + index * (self.DICE_SIZE + gap),
-                y,
-                self.DICE_SIZE,
-                self.DICE_SIZE,
-            )
-            for index in range(count)
-        ]
-
     def _get_skill_button_rect(self) -> Rect:
         """Return the skill button, on the right of the dice in the tray."""
         tray_panel = self._get_dice_tray_panel_rect()
@@ -482,16 +468,10 @@ class GameView(AbcView):
 
     def _slot_order(self) -> tuple[DiceSlot, ...]:
         """The slots of the cards, in the order of the cards: the range only with the ranger's skill."""
-        if self._dice_assignment is None:
+        assignment = self.dice_tray.assignment
+        if assignment is None:
             return (DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)
-        return self._dice_assignment.available_slots
-
-    def _die_rect_at(self, center: tuple[int, int]) -> Rect:
-        """Return the rect of a die centered on a position (the dragged die)."""
-        half = self.DICE_SIZE // 2
-        return Rect(
-            center[0] - half, center[1] - half, self.DICE_SIZE, self.DICE_SIZE
-        )
+        return assignment.available_slots
 
     # --- Action buttons ------------------------------------------------------
 
@@ -588,18 +568,24 @@ class GameView(AbcView):
             self._set_waiting_button_label(self._waiting_button_label(waiting_status))
 
         is_assign = self.view_model.is_assign_dice_phase
-        if is_assign and self._dice_assignment is None:
-            self._dice_assignment = self._new_dice_assignment()
-        elif not is_assign:
-            self._dice_assignment = None
-            self._dragged_die = None
+        assignment = self.dice_tray.assignment
+        if is_assign and assignment is None:
+            assignment = self._new_dice_assignment()
+            self.dice_tray.set_assignment(assignment)
+        elif not is_assign and assignment is not None:
+            self.dice_tray.set_assignment(None)
+        self.dice_tray.set_values(tuple(self.view_model.player_dice))
+        self.dice_tray.set_layout(
+            self._get_dice_tray_panel_rect(), self._get_slot_rects()
+        )
+        self.dice_tray.visible = self._is_dice_tray_visible()
 
         self.action_buttons[StateRollDice].enabled = self.view_model.can_roll_dice
         self.action_buttons[StateAssignDice].enabled = (
             is_assign
-            and self._dice_animation is None
-            and self._dice_assignment is not None
-            and self._dice_assignment.is_complete
+            and not self.dice_tray.is_animating
+            and assignment is not None
+            and assignment.is_complete
         )
         self.action_buttons[StatePlayer].enabled = self.view_model.can_end_turn
         self.rollback_button.enabled = self.view_model.can_rollback_last_action()
@@ -612,7 +598,9 @@ class GameView(AbcView):
                 button.update_hover(self._mouse_pos)
 
         for button in self.player_panel.buttons:
-            button.enabled = self.view_model.can_use_skill and self._dice_animation is None
+            button.enabled = (
+                self.view_model.can_use_skill and not self.dice_tray.is_animating
+            )
             button.update_hover(self._mouse_pos)
 
     def _set_waiting_button_label(self, label: str) -> None:
@@ -647,9 +635,9 @@ class GameView(AbcView):
         In multiplayer, the new dice come from the server: they roll when they are received.
         """
         if self.view_model.use_skill() and not self.view_model.game_manager.is_multiplayer:
-            self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
-            self._dice_assignment = self._new_dice_assignment()
-            self._dragged_die = None
+            self.dice_tray.start_roll(
+                tuple(self.view_model.player_dice), self._new_dice_assignment()
+            )
             self._sync_action_buttons()
             self.refresh_rects([
                 self._get_player_panel_rect(),
@@ -660,8 +648,9 @@ class GameView(AbcView):
 
     def _on_roll_dice(self) -> None:
         if self.view_model.roll_dice():
-            self._dice_animation = DiceRollAnimation(self.view_model.player_dice)
-            self._dice_assignment = self._new_dice_assignment()
+            self.dice_tray.start_roll(
+                tuple(self.view_model.player_dice), self._new_dice_assignment()
+            )
             self._sync_action_buttons()
             self.refresh_rects([
                 self._get_player_panel_rect(),
@@ -684,11 +673,11 @@ class GameView(AbcView):
 
     def _on_assign_dice(self) -> None:
         """Give the dice to the stats once the three are placed."""
-        if self._dice_assignment is None or not self._dice_assignment.is_complete:
+        assignment = self.dice_tray.assignment
+        if assignment is None or not assignment.is_complete:
             return
-        if self.view_model.assign_dice(self._dice_assignment):
-            self._dice_assignment = None
-            self._dragged_die = None
+        if self.view_model.assign_dice(assignment):
+            self.dice_tray.set_assignment(None)
             self._sync_action_buttons()
             _, map_rect = self._get_display_map()
             self.refresh_rects([
@@ -842,40 +831,6 @@ class GameView(AbcView):
                 monster_value.get_rect(midbottom=(card_rect.centerx, card_rect.bottom - 8)),
             )
 
-    def _draw_player_dice(self) -> None:
-        """Draw the horizontal dice tray below the player stats panel."""
-        if not self._is_dice_tray_visible():
-            return
-        tray_panel = self._get_dice_tray_panel_rect()
-        pygame.draw.rect(self.screen, self.theme.FER_NOIR, tray_panel)
-
-        title = self.theme.get_font(self.theme.GRID * 2).render(
-            self.i18n.getValue("game_dice"), False, self.theme.GRIS_TEXTE
-        )
-        self.screen.blit(title, title.get_rect(midtop=(tray_panel.centerx, tray_panel.top + 6)))
-
-        dice_values = (
-            self._dice_animation.faces
-            if self._dice_animation is not None
-            else self.view_model.player_dice
-        )
-        for index, (value, rect) in enumerate(zip(dice_values, self._get_tray_die_rects())):
-            if index == self._dragged_die:
-                continue
-            if (
-                self._dice_assignment is not None
-                and self._dice_assignment.slot_of(index) is not None
-            ):
-                continue
-            self.screen.blit(self._render_die_surface(value), rect)
-
-    def _draw_dragged_die(self) -> None:
-        if self._dragged_die is None:
-            return
-        value = self.view_model.player_dice[self._dragged_die]
-        die_surface = self._render_die_surface(value)
-        self.screen.blit(die_surface, die_surface.get_rect(center=self._drag_pos))
-
     # --- Grid & Events (including Drag & Drop) -------------------------------
 
     def _tile_rect(self, column: int, row: int) -> Rect:
@@ -927,18 +882,6 @@ class GameView(AbcView):
             return phase in {"ROLL", "ASSIGN"}
         return self.view_model.is_state_active(StateRollDice) or self.view_model.is_state_active(StateAssignDice)
 
-    def _find_die_at(self, pos: tuple[int, int]) -> int | None:
-        """Return the index of the die under pos."""
-        if self._dice_assignment is None:
-            return None
-        for index, rect in enumerate(self._get_tray_die_rects()):
-            if self._dice_assignment.slot_of(index) is None and rect.collidepoint(pos):
-                return index
-        for slot, rect in self._get_slot_rects().items():
-            if rect.collidepoint(pos):
-                return self._dice_assignment.die_in(slot)
-        return None
-
     def handle_event(self, event: Event) -> None:
         """Handle hover, button clicks, dice drag and drop, and grid clicks."""
         if event.type == NETWORK_STATE_UPDATED:
@@ -955,12 +898,11 @@ class GameView(AbcView):
 
         if event.type == pygame.MOUSEMOTION:
             self._mouse_pos = event.pos
-            if self._dragged_die is not None:
-                if event.pos != self._drag_start_pos:
-                    self._drag_moved = True
-                old_rect = self._die_rect_at(self._drag_pos)
-                self._drag_pos = event.pos
-                self.refresh_rects([old_rect.union(self._die_rect_at(self._drag_pos))])
+            was_dragging = self.dice_tray.dragging
+            dirty = self.dice_tray.handle_event(event)
+            if dirty:
+                self.refresh_rects(dirty)
+            if was_dragging or self.dice_tray.dragging:
                 return
             changed_rects = [
                 button.rect
@@ -977,16 +919,10 @@ class GameView(AbcView):
             return
 
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if self._dice_assignment is not None and self._dice_animation is None:
-                die_index = self._find_die_at(event.pos)
-                if die_index is not None:
-                    self._dragged_die = die_index
-                    self._drag_pos = event.pos
-                    self._drag_start_pos = event.pos
-                    self._drag_moved = False
-                    old_rect = self._get_tray_die_rects()[die_index]
-                    self.refresh_rects([old_rect.union(self._die_rect_at(self._drag_pos))])
-                    return
+            dirty = self.dice_tray.handle_event(event)
+            if self.dice_tray.dragging:
+                self.refresh_rects(dirty)
+                return
 
             for button in (
                 *set(self.action_buttons.values()),
@@ -999,39 +935,21 @@ class GameView(AbcView):
             self._handle_grid_click(event.pos)
             return
 
-        if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self._dragged_die is not None and self._dice_assignment is not None:
-            old_rect = self._die_rect_at(self._drag_pos)
-            clicked = not self._drag_moved and event.pos == self._drag_start_pos
-            if clicked and self._dice_assignment.slot_of(self._dragged_die) is not None:
-                self._dice_assignment.unassign(self._dragged_die)
-            elif clicked:
-                next_slot = self._dice_assignment.first_empty_slot(self._dragged_die)
-                if next_slot is not None:
-                    self._dice_assignment.assign(self._dragged_die, next_slot)
-            else:
-                dropped_slot = next(
-                    (
-                        slot
-                        for slot, rect in self._get_slot_rects().items()
-                        if rect.collidepoint(event.pos)
-                    ),
-                    None,
-                )
-                if dropped_slot is not None:
-                    self._dice_assignment.assign(self._dragged_die, dropped_slot)
-                else:
-                    self._dice_assignment.unassign(self._dragged_die)
-
-            self._dragged_die = None
-            self._drag_moved = False
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            was_dragging = self.dice_tray.dragging
+            dirty = self.dice_tray.handle_event(event)
+            if not was_dragging:
+                return
             self._sync_action_buttons()
-            self.refresh_rects([
-                old_rect,
-                self._get_player_panel_rect(),
-                self._get_dice_tray_panel_rect(),
-                self.action_buttons[StateAssignDice].rect,
-                self.rollback_button.rect,
-            ])
+            self.refresh_rects(
+                [
+                    *dirty,
+                    self._get_player_panel_rect(),
+                    self._get_dice_tray_panel_rect(),
+                    self.action_buttons[StateAssignDice].rect,
+                    self.rollback_button.rect,
+                ]
+            )
 
     def _handle_spectator_event(self, event: Event) -> None:
         """In a game played by the bot, only the pause, speed and quit buttons answer."""
@@ -1074,8 +992,7 @@ class GameView(AbcView):
         if current_dice != self._last_rolled_dice:
             self._last_rolled_dice = current_dice
             if any(d > 0 for d in current_dice):
-                self._dice_animation = DiceRollAnimation(current_dice)
-                self._dice_assignment = self._new_dice_assignment()
+                self.dice_tray.start_roll(current_dice, self._new_dice_assignment())
 
         self._sync_action_buttons()
         self.changed.extend(self.map.draw_changed())
@@ -1106,13 +1023,15 @@ class GameView(AbcView):
             self._cached_map_rect = None
             _, map_rect = self._get_display_map()
             self._sync_action_buttons()
-            self.refresh_rects([
-                map_rect,
-                self._get_monster_panel_rect(),
-                self._get_player_panel_rect(),
-                self.action_buttons[StatePlayer].rect,
-                self.rollback_button.rect,
-            ])
+            self.refresh_rects(
+                [
+                    map_rect,
+                    self._get_monster_panel_rect(),
+                    self._get_player_panel_rect(),
+                    self.action_buttons[StatePlayer].rect,
+                    self.rollback_button.rect,
+                ]
+            )
             return True
         return False
 

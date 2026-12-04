@@ -34,17 +34,18 @@ class Die:
     SIZE: int = 64
     BLANK: int = 0
 
-    def __init__(self, value: int, center: tuple[int, int]) -> None:
+    def __init__(self, value: int, center: tuple[int, int], size: int = SIZE) -> None:
         """
         Create a die (spawn).
 
         Args:
             value (int): The value of the die, between 1 and 6, or BLANK before the roll.
             center (tuple[int, int]): Where the die appears.
+            size (int): The side of the die, in pixels.
         """
         self.value: int = value
         self.face: int = value
-        self.rect: Rect = Rect(0, 0, self.SIZE, self.SIZE)
+        self.rect: Rect = Rect(0, 0, size, size)
         self.rect.center = center
         self.dragging: bool = False
         self._grab_offset: tuple[int, int] = (0, 0)
@@ -67,7 +68,10 @@ class Die:
             position (tuple[int, int]): The position of the mouse.
         """
         self.dragging = True
-        self._grab_offset = (self.rect.centerx - position[0], self.rect.centery - position[1])
+        self._grab_offset = (
+            self.rect.centerx - position[0],
+            self.rect.centery - position[1],
+        )
 
     def drag_to(self, position: tuple[int, int]) -> None:
         """
@@ -77,7 +81,10 @@ class Die:
             position (tuple[int, int]): The position of the mouse.
         """
         if self.dragging:
-            self.rect.center = (position[0] + self._grab_offset[0], position[1] + self._grab_offset[1])
+            self.rect.center = (
+                position[0] + self._grab_offset[0],
+                position[1] + self._grab_offset[1],
+            )
 
     def release(self) -> None:
         """Stop dragging the die."""
