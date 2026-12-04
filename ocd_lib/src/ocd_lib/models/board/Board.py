@@ -133,7 +133,7 @@ class Board(BaseModel):
 
     def set_turn_number(self, turn_number: int) -> None:
         """Set a restored or synchronized turn number."""
-        if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
+        if turn_number < 1:
             raise ValueError("The turn number must be a positive integer.")
         self._turn_number = turn_number
 

@@ -24,7 +24,6 @@ class IGameManagerService(ABC):
     The real implementation is LibGameManagerService; the tests use FakeGameManagerService.
 
     Attributes:
-        turn_number (int): The current turn, starting at 1.
         save_id (int | None): The save of this game in the API, None until it is saved.
         crash_id (int | None): The crash copy of this game in the API (autosave), None until written.
         auto_save (AutoSave | None): The autosave of the game, kept with it between its screens.
@@ -98,7 +97,6 @@ class IGameManagerService(ABC):
     crash_id: int | None = None
     auto_save: AutoSave | None = None
     bot_driver: BotDriver | None = None
-    turn_number: int
 
     @abstractmethod
     def serialise(self) -> str:

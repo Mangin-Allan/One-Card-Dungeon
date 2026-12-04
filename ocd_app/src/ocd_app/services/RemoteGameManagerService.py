@@ -78,7 +78,6 @@ class RemoteGameManagerService(IGameManagerService):
         self._room_id = room_id
         self._player_index = player_index
         self._board = initial_board
-        self.turn_number = 1
         self._state: AbcState = _mirror_state(StateRollDice)
         self._last_save_data: dict[str, Any] | None = None
         self._past_actions: list[tuple[bool,int | None]] = []
@@ -288,12 +287,6 @@ class RemoteGameManagerService(IGameManagerService):
             if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
                 raise ValueError("The server sent an invalid turn number.")
             self._board.set_turn_number(turn_number)
-
-        if "turn_number" in changes:
-            turn_number = changes["turn_number"]
-            if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
-                raise ValueError("The server sent an invalid turn number.")
-            self.turn_number = turn_number
 
         if "current_state" in changes:
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])

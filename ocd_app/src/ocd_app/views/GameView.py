@@ -868,40 +868,6 @@ class GameView(AbcView):
             )
             self.screen.blit(indicator, (panel_rect.left + 8, panel_rect.top + offset))
 
-    def _draw_player_dice(self) -> None:
-        """Draw the horizontal dice tray below the player stats panel."""
-        if not self._is_dice_tray_visible():
-            return
-        tray_panel = self._get_dice_tray_panel_rect()
-        pygame.draw.rect(self.screen, self.theme.FER_NOIR, tray_panel)
-
-        title = self.theme.get_font(self.theme.GRID * 2).render(
-            self.i18n.getValue("game_dice"), False, self.theme.GRIS_TEXTE
-        )
-        self.screen.blit(title, title.get_rect(midtop=(tray_panel.centerx, tray_panel.top + 6)))
-
-        dice_values = (
-            self._dice_animation.faces
-            if self._dice_animation is not None
-            else self.view_model.player_dice
-        )
-        for index, (value, rect) in enumerate(zip(dice_values, self._get_tray_die_rects())):
-            if index == self._dragged_die:
-                continue
-            if (
-                self._dice_assignment is not None
-                and self._dice_assignment.slot_of(index) is not None
-            ):
-                continue
-            self.screen.blit(self._render_die_surface(value), rect)
-
-    def _draw_dragged_die(self) -> None:
-        if self._dragged_die is None:
-            return
-        value = self.view_model.player_dice[self._dragged_die]
-        die_surface = self._render_die_surface(value)
-        self.screen.blit(die_surface, die_surface.get_rect(center=self._drag_pos))
-
     # --- Grid & Events (including Drag & Drop) -------------------------------
 
     def _tile_rect(self, column: int, row: int) -> Rect:

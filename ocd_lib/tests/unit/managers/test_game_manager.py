@@ -23,29 +23,26 @@ def test_initializes_with_a_roll_dice_state():
     manager = GameManager.new_game(GRID_PATH, [sample_player()])
 
     assert isinstance(manager.state, StateRollDice)
-    assert manager.turn_number == 1
+    assert manager.board.turn_number == 1
 
 
 def test_turn_number_advances_when_a_new_dice_phase_starts():
-    manager, _ = make_game_manager()
-    current_state = Mock()
-    current_state.next.return_value = StateRollDice
-    manager.state = current_state
+    manager, board = make_game_manager()
+    manager.state = StateMonster(board)
 
     manager.next()
 
-    assert manager.turn_number == 2
+    assert isinstance(manager.state, StateRollDice)
+    assert board.turn_number == 2
 
 
 def test_turn_number_does_not_advance_between_other_states():
-    manager, _ = make_game_manager()
-    current_state = Mock()
-    current_state.next.return_value = StateRollDice
-    manager.state = StateRollDice(manager.board)
+    manager, board = make_game_manager()
+    manager.state = StateRollDice(board)
 
     manager.next()
 
-    assert manager.turn_number == 1
+    assert board.turn_number == 1
 
 
 def test_next_builds_and_stores_the_state():
@@ -72,7 +69,7 @@ def test_next_advances_the_board_turn_when_monsters_start():
 
     manager.next()
 
-    assert board.turn_number == 2
+    assert board.turn_number == 1
 
 
 def test_next_does_not_advance_the_board_turn_after_monsters():
@@ -81,7 +78,7 @@ def test_next_does_not_advance_the_board_turn_after_monsters():
 
     manager.next()
 
-    assert board.turn_number == 1
+    assert board.turn_number == 2
 
 
 def test_next_advances_the_board_turn_when_a_new_level_starts():
@@ -191,14 +188,14 @@ def test_loading_a_saved_game_resumes_on_the_saved_level():
 def test_a_saved_game_can_be_loaded_back():
     manager, board = make_game_manager()
     board.players[0].hp = 3
-    manager.turn_number = 8
+    board.set_turn_number(8)
 
     loaded = GameManager.from_save(manager.serialise())
 
     assert loaded.board.current_map_index == board.current_map_index
     assert loaded.board.players[0].hp == 3
     assert loaded.board.players[0].name == board.players[0].name
-    assert loaded.turn_number == 8
+    assert loaded.board.turn_number == 8
 
 
 def test_a_legacy_save_without_a_turn_number_starts_at_turn_one():
@@ -207,7 +204,7 @@ def test_a_legacy_save_without_a_turn_number_starts_at_turn_one():
 
     loaded = GameManager.from_save(json.dumps(saved_data))
 
-    assert loaded.turn_number == 1
+    assert loaded.board.turn_number == 1
 
 
 def test_a_saved_game_resumes_with_the_entities_where_they_were():

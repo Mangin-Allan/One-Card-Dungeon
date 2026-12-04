@@ -93,11 +93,6 @@ class LibGameManagerService(IGameManagerService):
         game.crash_id = crash_id
         return game
 
-    @property
-    def turn_number(self) -> int:
-        """Return the turn number tracked and serialized by the game library."""
-        return self.manager.turn_number
-
     def next(self) -> None:
         """Advance the game state to the next turn."""
         self.manager.next()

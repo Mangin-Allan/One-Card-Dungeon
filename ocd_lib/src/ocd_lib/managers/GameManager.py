@@ -1,6 +1,4 @@
-import json
 from ctypes import ArgumentError
-from typing import cast
 
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.interfaces.ISaver import ISaver
@@ -31,7 +29,6 @@ class GameManager:
         player_manager (PlayerManager): The manager that handles the actions of the players.
         monster_manager (MonsterManager): The manager that handles the actions of the monsters.
         state (AbcState): The current state of the game.
-        turn_number (int): The current turn, starting at 1 and stored in saved games.
 
     Methods:
         new_game(cls, map_path: str, players: list[AbcPlayer]) -> GameManager:
@@ -53,7 +50,6 @@ class GameManager:
     player_manager: PlayerManager
     monster_manager: MonsterManager
     state: AbcState
-    turn_number: int
 
     def __init__(self, board: Board) -> None:
         """
@@ -66,7 +62,6 @@ class GameManager:
         self.saver = BoardSaver()
         self.player_manager = PlayerManager()
         self.monster_manager = MonsterManager()
-        self.turn_number = 1
         if self.board.current_map is None:
             self.board.createMap(self.board.current_map_index or 0)
         self.state: AbcState = StateRollDice(self.board)
@@ -101,18 +96,7 @@ class GameManager:
             ValueError: If the text is not valid JSON.
             TypeError: If the JSON is not a valid saved game.
         """
-        raw_data: object = json.loads(save_json)
-        if not isinstance(raw_data, dict):
-            raise TypeError("The JSON file must contain a game object.")
-
-        data = cast(dict[str, object], raw_data)
-        turn_number = data.get("turn_number", 1)
-        if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
-            raise TypeError("The 'turn_number' field must be a positive integer.")
-
-        game = cls(BoardLoader().load_json(save_json))
-        game.turn_number = turn_number
-        return game
+        return cls(BoardLoader().load_json(save_json))
 
     def copy_for_simulation(self) -> "GameManager":
         """
@@ -128,7 +112,6 @@ class GameManager:
         clone.player_manager = self.player_manager
         clone.monster_manager = self.monster_manager
         clone.state = self.state.copy_for_simulation()
-        clone.turn_number = self.turn_number
         return clone
 
     def serialise(self) -> str:
@@ -138,12 +121,7 @@ class GameManager:
         Returns:
             str: The JSON of the game. Where to keep it is up to the application.
         """
-        raw_save_data: object = json.loads(self.saver.serialise(self.board))
-        if not isinstance(raw_save_data, dict):
-            raise TypeError("The game saver must return a JSON object.")
-        save_data = cast(dict[str, object], raw_save_data)
-        save_data["turn_number"] = self.turn_number
-        return json.dumps(save_data)
+        return self.saver.serialise(self.board)
 
 
     def next(self):
@@ -153,15 +131,14 @@ class GameManager:
         It can raise an error when the current state dosn't allow change,
         or if there's an error in the new state initialisation.
 
-        The board turn number advances after a player phase, and when a new level starts.
+        The board turn number advances when a new dice phase starts after monsters or level
+        rewards.
         """
         previous_state = self.state
         next_state = self.state.next(self.board)
 
         self.state = next_state(self.board)
-        if isinstance(self.state, StateMonster) or (
-            isinstance(self.state, StateRollDice) and isinstance(previous_state, StateEndLvl)
-        ):
+        if isinstance(self.state, StateRollDice) and isinstance(previous_state, (StateMonster, StateEndLvl)):
             self.board.advance_turn()
 
 
