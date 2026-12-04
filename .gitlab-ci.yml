@@ -103,6 +103,9 @@ include:
       container_cpu: "0.05"
       job_name: deploy-api-websocket
 
+variables:
+  API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/iut-inf63-projets-etudiants-onecarddungeon/api-rest/"
+
 cache:
   key: ${CI_COMMIT_REF_SLUG}
   paths:
@@ -291,8 +294,6 @@ build_api:
   extends: .python-job
   stage: build
   needs: []
-  variables:
-    API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/${KUBE_NAMESPACE}/api-rest/"
   script:
     - pip install -r ocd_api_rest/requirements.txt
     - mkdir -p docs
@@ -302,8 +303,18 @@ build_api:
     paths:
       - docs/openapi.json
     expire_in: 30 days
-  needs:
-    - job: ocd_api_rest_run_tests
+ 
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      needs:
+      - job: ocd_api_rest_run_tests
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH'
+      needs:
+      - job: ocd_api_rest_run_tests
+      when: on_success
 
 build-documentation:
   stage: build
@@ -420,6 +431,7 @@ deploy-api-rest:
     CONTAINER_ENV_VAR_SEAWEEDFS3_ACCESS_KEY: $S3_ACCESS_KEY
     CONTAINER_ENV_VAR_SEAWEEDFS3_SECRET_KEY: $S3_SECRET_KEY
     CONTAINER_ENV_VAR_AUTH_SECRET_KEY: $AUTH_SECRET_KEY
+    CONTAINER_ENV_VAR_API_PUBLIC_URL: $API_PUBLIC_URL
 
 deploy-doc:
   rules:

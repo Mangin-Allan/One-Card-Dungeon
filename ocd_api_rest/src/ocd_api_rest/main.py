@@ -6,6 +6,7 @@ registers the routers that expose the REST resources.
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
@@ -63,7 +64,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await purge
 
 
-app = FastAPI(title="One card dungeon API", lifespan=lifespan)
+app = FastAPI(
+    title="One card dungeon API",
+    lifespan=lifespan,
+    servers=[{"url": os.getenv("API_PUBLIC_URL", "/")}],
+)
 app.include_router(SaveController.router, prefix="/saves")
 app.include_router(UserAuthController.router, prefix="/auth")
 app.include_router(PlayerController.router, prefix="/players")
