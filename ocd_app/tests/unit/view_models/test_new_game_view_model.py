@@ -140,7 +140,21 @@ def test_the_bot_partner_plays_player_two_with_its_character() -> None:
     partner = vm.build_partner()
 
     assert partner.player == 1
-    assert partner.planner.genome == Genome.for_duo_player("Barbarian")
+    assert partner.planner.genome == Genome.for_duo_player("Barbarian", 1)
+
+
+def test_with_a_bot_partner_the_two_bots_play_the_two_seats_of_the_duo_couple() -> None:
+    game = MagicMock(spec=GameManager)
+    game.board = MagicMock(players=[PlayerFactory.create_default("PlayerBase"), PlayerFactory.create_default("PlayerBase")])
+    vm = NewGameViewModel()
+    vm.toggle_bot()
+    vm.toggle_bot_partner()
+
+    driver = vm.build_bot_driver(game)
+
+    assert driver is not None
+    assert driver.bot.planner.genome == Genome.for_duo_player("PlayerBase", 0)  # l'ouvreur
+    assert vm.build_partner().planner.genome == Genome.for_duo_player("PlayerBase", 1)  # le finisseur
 
 
 def test_the_player_can_be_replaced_by_the_bot_next_to_the_bot_partner() -> None:

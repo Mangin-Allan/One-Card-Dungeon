@@ -223,7 +223,7 @@ class NewGameViewModel:
     def build_bot_driver(self, game: GameManager, turn: CoopTurn | None = None) -> BotDriver | None:
         """
         The bot that plays player 1 of the new game, with the genome shipped with the game for the
-        class of the player (trained with its skill), the duo one with a bot partner.
+        class of the player (trained with its skill), the opener of the duo couple with a bot partner.
 
         Args:
             game (GameManager): The new game of the library.
@@ -235,12 +235,12 @@ class NewGameViewModel:
         if not self.bot:
             return None
         name = game.board.players[0].name
-        genome = Genome.for_duo_player(name) if self.bot_partner else Genome.for_player(name)
+        genome = Genome.for_duo_player(name, 0) if self.bot_partner else Genome.for_player(name)
         return BotDriver(BotPlayer(genome), game, turn=turn)
 
     def build_partner(self) -> BotPlayer:
-        """The bot partner (player 2), with the duo genome of its character (its solo one while there is none)."""
-        return BotPlayer(Genome.for_duo_player(self.characters[1]), player=1)
+        """The bot partner (player 2), with the finisher of the duo couple of its character (its solo genome while there is none)."""
+        return BotPlayer(Genome.for_duo_player(self.characters[1], 1), player=1)
 
     def build_players(self) -> list[AbcPlayer]:
         """Create the selected players with the default starting statistics."""

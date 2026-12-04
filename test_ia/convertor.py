@@ -49,12 +49,15 @@ FEATURE_DEGATS_RESTANTS = True
 # portée de base : le Ranger (portée 2) ne prenait jamais de portée (sims 025 et 027).
 FEATURE_SKILL_PORTEE = True
 # Mode duo (OCD_MODE=duo, mis par le lanceur : python test_ia/distributed_trainer_duo.py <Classe>) :
-# deux joueurs sur les cartes twoPlayer. Le vecteur gagne 4 features du partenaire (vivant, PV, distance,
-# monstres à sa portée) et la chance de percer de l'équipe ; les autres gardent leur sens du solo
-# (menace_totale_duo) : un génome solo y joue comme en solo. Les premiers génomes duo (sims duo 001 à 009)
-# ne comptaient que les monstres qui ciblent le joueur et partageaient les monstres des étages à venir :
-# le génome 013 y passait de 15 % à 6 % de victoires sur 100 parties à deux. Les parties duo sont jouées
-# par le bot d'ocd_lib (ocd_lib.ai), seul à calculer ces features : voir duo.py.
+# deux joueurs sur les cartes twoPlayer, un couple de génomes entraîné depuis des poids aléatoires.
+# Vecteur « cooperation » (réglage du bot d'ocd_lib, seul à le calculer : voir duo.py) : les features
+# solo gardent leur sens (menace de tous les monstres : ne compter que ceux qui ciblent le joueur faisait
+# passer le génome Ranger 028 joué à deux de 4 étages à 2, sim duo 018 morte à l'étage 2), plus 10 features
+# d'action (menace et menace mortelle sur le partenaire, équipe en danger, part des monstres sur moi,
+# monstres que les deux frappent, que le partenaire peut achever, distance, et ma menace quand le
+# partenaire est mort) et 4 de récompense (percer et encaisser en équipe, durée de l'étage à deux,
+# builds semblables). Il remplace les features partenaire des sims duo 001 à 017, ajoutées à un vecteur
+# solo : un génome solo mis à deux plafonnait à ~17 % de victoires et le GA n'en sortait pas (sim duo 017).
 FEATURES_DUO = os.environ.get("OCD_MODE") == "duo"
 # Retire du génome les poids qui ne changent aucun choix : S_dices quand PLANIFIER_DES est vrai, et
 # level_progress (même étage pour toutes les actions comparées d'un tour, donc il s'annule).
@@ -65,14 +68,14 @@ DE_MOYEN = 3.5
 DICE_VEC_SIZE = 0 if SANS_POIDS_INUTILES and PLANIFIER_DES else 6
 ACTION_VEC_SIZE = (
     19 - (1 if SANS_POIDS_INUTILES else 0) + (3 if FEATURES_RELATIVES else 0) + (4 if FEATURES_PROCHAIN_TOUR else 0)
-    + (1 if FEATURE_SKILL else 0) + (4 if FEATURES_DUO else 0)
+    + (1 if FEATURE_SKILL else 0) + (10 if FEATURES_DUO else 0)
 )
 REWARD_VEC_SIZE = (
     14 + (4 if FEATURES_PLACEMENT else 0) + (1 if FEATURE_ETAGES_RESTANTS else 0)
     + (1 if FEATURE_DEGATS_RESTANTS else 0) + (1 if FEATURE_SKILL_PORTEE else 0)
-    + (1 if FEATURES_DUO else 0)
+    + (4 if FEATURES_DUO else 0)
 )
-GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 47 avec tous les réglages actuels, 52 en duo
+GENOME_SIZE = DICE_VEC_SIZE + ACTION_VEC_SIZE + REWARD_VEC_SIZE  # 47 avec tous les réglages actuels, 61 en duo
 
 # Réglages écrits avec chaque génome : le bot du jeu (ocd_lib.ai.FeatureConfig) construit les
 # mêmes vecteurs que l'entraînement. lethal_mean_defense : menace mortelle avec la défense moyenne.
@@ -86,8 +89,7 @@ FEATURES_GENOME = {
     "etages_restants": FEATURE_ETAGES_RESTANTS,
     "degats_restants": FEATURE_DEGATS_RESTANTS,
     "skill_portee": FEATURE_SKILL_PORTEE,
-    "duo": FEATURES_DUO,
-    "menace_totale_duo": FEATURES_DUO,
+    "cooperation": FEATURES_DUO,
     "dice_weights": DICE_VEC_SIZE,
 }
 
@@ -519,38 +521,92 @@ if FEATURE_SKILL:
 if FEATURES_DUO:
     SCHEMA_METADATA["weights_action"].extend([
         {
-            "name": "partner_alive",
-            "description": "1 si le partenaire est vivant après la riposte des monstres",
-            "neg_1": "Laisse mourir le partenaire",
-            "pos_1": "Protège le partenaire (prend les monstres sur lui)",
+            "name": "partner_threat",
+            "description": "Dégâts que le partenaire peut prendre des monstres qui peuvent l'atteindre (/ 6)",
+            "neg_1": "Laisse les monstres au partenaire",
+            "pos_1": "Épargne le partenaire (attire les monstres)",
         },
         {
-            "name": "partner_hp_ratio",
-            "description": "PV du partenaire après la riposte / PV max",
-            "neg_1": "Laisse le partenaire encaisser",
-            "pos_1": "Épargne les PV du partenaire",
+            "name": "partner_lethal",
+            "description": "1 si la riposte des monstres qui peuvent atteindre le partenaire peut le tuer",
+            "neg_1": "Laisse le partenaire en danger de mort",
+            "pos_1": "Évite de laisser le partenaire en danger de mort",
+        },
+        {
+            "name": "team_lethal",
+            "description": "1 si la riposte peut tuer les deux joueurs (seule vraie défaite)",
+            "neg_1": "Accepte que l'équipe puisse mourir",
+            "pos_1": "Évite que l'équipe puisse mourir",
+        },
+        {
+            "name": "targeted_share",
+            "description": "Monstres dont je suis le joueur le plus proche (/ 4)",
+            "neg_1": "Laisse les monstres au partenaire",
+            "pos_1": "Attire les monstres (tank)",
+        },
+        {
+            "name": "shared_targets",
+            "description": "Monstres à portée des deux joueurs (/ 4)",
+            "neg_1": "Se répartit les monstres",
+            "pos_1": "Concentre les coups sur les mêmes monstres",
+        },
+        {
+            "name": "partner_finishers",
+            "description": "Monstres à portée du partenaire qu'il tue d'un coup avec un dé moyen (/ 4)",
+            "neg_1": "Achève lui-même les monstres",
+            "pos_1": "Laisse au partenaire les monstres qu'il peut achever",
         },
         {
             "name": "partner_distance",
             "description": "Trajet réel jusqu'au partenaire (/ 15, plafonné à 1 ; 1 s'il est mort)",
             "neg_1": "Reste groupé avec le partenaire",
-            "pos_1": "S'écarte du partenaire (divise les monstres)",
+            "pos_1": "S'écarte du partenaire",
         },
         {
-            "name": "partner_targets",
-            "description": "Monstres vivants à portée du partenaire et qu'il perce (attaque + dé moyen >= défense) (/ 4)",
-            "neg_1": "Laisse peu de cibles au partenaire (tue ce qu'il pourrait frapper)",
-            "pos_1": "Laisse au partenaire les monstres qu'il peut frapper, tue les autres",
+            "name": "alone_damage",
+            "description": "Dégâts réels immédiats quand le partenaire est mort (0 sinon)",
+            "neg_1": "Seul, évite les coups",
+            "pos_1": "Seul, accepte les coups",
+        },
+        {
+            "name": "alone_threat",
+            "description": "Dégâts potentiels après déplacement ennemi quand le partenaire est mort (0 sinon)",
+            "neg_1": "Seul, évite la menace",
+            "pos_1": "Seul, accepte la menace",
+        },
+        {
+            "name": "alone_lethal",
+            "description": "Riposte mortelle quand le partenaire est mort (0 sinon) : sa mort finit la partie",
+            "neg_1": "Seul, évite la riposte mortelle",
+            "pos_1": "Seul, accepte la riposte mortelle",
         },
     ])
-
-if FEATURES_DUO:
-    SCHEMA_METADATA["weights_reward"].append({
-        "name": "team_pierce_chance",
-        "description": "Meilleure chance au dé de percer le prochain monstre entre le joueur et son partenaire",
-        "neg_1": "Ne cherche pas à ce que l'équipe perce le prochain monstre",
-        "pos_1": "Monte l'attaque surtout si le partenaire ne perce pas",
-    })
+    SCHEMA_METADATA["weights_reward"].extend([
+        {
+            "name": "team_pierce_chance",
+            "description": "Meilleure chance au dé de percer le prochain monstre entre les deux joueurs",
+            "neg_1": "Ne cherche pas à ce que l'équipe perce",
+            "pos_1": "Monte l'attaque surtout si le partenaire ne perce pas",
+        },
+        {
+            "name": "team_tank_chance",
+            "description": "Meilleure chance au dé d'annuler un coup du prochain monstre entre les deux joueurs",
+            "neg_1": "Ne cherche pas à ce que l'équipe encaisse",
+            "pos_1": "Monte la défense surtout si le partenaire n'encaisse pas",
+        },
+        {
+            "name": "team_clear_time",
+            "description": "Durée pour vider le prochain étage avec les attaques des deux joueurs (tours / (tours + 15))",
+            "neg_1": "Évite les équipes lentes à vider l'étage",
+            "pos_1": "Accepte une équipe lente à vider l'étage",
+        },
+        {
+            "name": "build_similarity",
+            "description": "Cosinus des stats (attaque, défense, portée, move, moyenne retirée) avec celles du partenaire",
+            "neg_1": "Se spécialise à l'opposé du partenaire",
+            "pos_1": "Prend le même build que le partenaire",
+        },
+    ])
 
 if SANS_POIDS_INUTILES:
     SCHEMA_METADATA["weights_action"] = [

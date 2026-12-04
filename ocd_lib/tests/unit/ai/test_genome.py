@@ -89,3 +89,32 @@ def test_the_default_genome_is_the_one_of_simulation_13():
 
     assert genome.features == FeatureConfig.from_sizes(6, 22, 18)
     assert len(genome.action_weights) == 22
+
+
+def test_each_player_of_a_couple_takes_the_genome_of_its_seat():
+    data = {**genome_data(0, 25, 18), "joueurs": [genome_data(0, 25, 18), {**genome_data(0, 25, 18), "weights_action": [0.3] * 25}]}
+
+    opener, finisher = Genome.from_couple(data, 0), Genome.from_couple(data, 1)
+
+    assert opener.action_weights == (0.1,) * 25
+    assert finisher.action_weights == (0.3,) * 25
+
+
+def test_a_file_with_a_single_genome_is_read_as_is_for_every_seat():
+    data = genome_data(0, 25, 18)
+
+    assert Genome.from_couple(data, 1) == Genome.from_dict(data)
+
+
+@pytest.mark.parametrize("player_type", ["PlayerBase", "Paladin", "Barbarian", "Witch", "Ranger"])
+def test_the_classes_with_a_couple_play_the_duo_couple_trained_together(player_type: str):
+    opener, finisher = Genome.for_duo_player(player_type, 0), Genome.for_duo_player(player_type, 1)
+
+    assert opener.features.cooperation and finisher.features.cooperation
+    assert opener != finisher  # l'ouvreur et le finisseur ont chacun leur stratégie
+
+
+def test_a_class_without_duo_couple_plays_with_its_solo_genome_on_both_seats(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(Genome, "DUO_PLAYER_FILES", {})
+
+    assert Genome.for_duo_player("Ranger", 0) == Genome.for_duo_player("Ranger", 1) == Genome.for_player("Ranger")

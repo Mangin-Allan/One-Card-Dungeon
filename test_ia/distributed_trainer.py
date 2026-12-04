@@ -21,7 +21,6 @@ from convertor import (
     FEATURES_GENOME,
     REWARD_VEC_SIZE,
     SCHEMA_METADATA,
-    split_genome,
 )
 from genetic_trainer import (
     CARTES_ENTRAINEMENT,
@@ -38,6 +37,7 @@ from genetic_trainer import (
     evaluer_population,
     nouvelle_population,
     parties_par_seed,
+    poids_individu,
     population_de_depart,
     sigma_mutation,
     texte_cartes,
@@ -104,15 +104,7 @@ def sauvegarder_population(
 
     individus = []
     for rang, (score, genome) in enumerate(classement, start=1):
-        w_dices, w_action, w_reward = split_genome(genome)
-        individus.append({
-            "rank": rang,
-            "fitness": float(score),
-            "weights_dices": w_dices.tolist(),
-            "weights_action": w_action.tolist(),
-            "weights_reward": w_reward.tolist(),
-            "weights": genome.tolist(),
-        })
+        individus.append({"rank": rang, "fitness": float(score), **poids_individu(genome)})
 
     payload = {
         "generation": gen,
@@ -165,13 +157,18 @@ class RemoteWorkerPool:
             "-o", "ServerAliveInterval=15",
         ]
 
-        probe = subprocess.run(
-            base_ssh + ["-o", "BatchMode=yes", host, "echo OK"],
-            check=False,
-            text=True,
-            capture_output=True,
-            timeout=6,
-        )
+        try:
+            probe = subprocess.run(
+                base_ssh + ["-o", "BatchMode=yes", host, "echo OK"],
+                check=False,
+                text=True,
+                capture_output=True,
+                timeout=6,
+            )
+        except subprocess.TimeoutExpired:
+            # Connexion acceptée puis plus de réponse (machine figée) : ignorée comme une machine éteinte
+            print(f"[{host}] Indisponible (pas de réponse en 6 s) -> ignoré")
+            return None
 
         env = os.environ.copy()
         if probe.returncode == 0:
@@ -284,7 +281,8 @@ class RemoteWorkerPool:
                 "id": numero,
                 "genomes": [population[i].tolist() for i in indices],
                 "paires": [[locaux[i], seeds[j]] for i, j in lot],
-                "cartes": cartes,
+                # Toujours explicites : les cartes du maître (Easy ou Medium en duo) priment sur celles du worker
+                "cartes": CARTES_ENTRAINEMENT if cartes is None else cartes,
             }) + "\n"
             with self.envois[host]:
                 proc.stdin.write(msg)
