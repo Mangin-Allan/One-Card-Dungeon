@@ -110,6 +110,38 @@ class TestRoomsRouter:
         # La sauvegarde est oubliée : le prochain chargement attendra la nouvelle version
         assert (party.save_id, party.save_data, party.can_start()) == (None, None, False)
 
+    def test_a_personalized_game_sends_its_map_to_the_players(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")
+        app, lobby_mgr, room_mgr = _create_test_app()
+        custom_map = {"grids": []}
+        party = Party(
+            party_id="p1",
+            leader="Alice",
+            members=["Alice", "Bob"],
+            difficulty=DifficultyMode.PERSONALIZED,
+            custom_map_data=custom_map,
+        )
+        lobby_mgr.get_party.return_value = party
+        room_mgr.create_room.return_value = SimpleNamespace(
+            room_id="r42",
+            launch_mode=LaunchMode.NEW_GAME,
+            difficulty=DifficultyMode.PERSONALIZED,
+            player_pseudos=["Alice", "Bob"],
+            player_classes=["Witch", "Barbarian"],
+            sids={},
+            game_manager=SimpleNamespace(state=type("StateRollDice", (), {})()),
+        )
+
+        res = TestClient(app).post(
+            "/api/rooms/",
+            json={"party_id": "p1", "requester_pseudo": "Alice"},
+            headers={"Authorization": "Bearer " + _make_token("Alice")},
+        )
+
+        assert res.status_code == 201
+        sent = [call.args[1] for call in lobby_mgr.notify_player.await_args_list]
+        assert [message["custom_map_data"] for message in sent] == [custom_map, custom_map]
+
     def test_create_room_errors(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret")
         app, lobby_mgr, room_mgr = _create_test_app()

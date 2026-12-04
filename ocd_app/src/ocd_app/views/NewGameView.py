@@ -5,9 +5,15 @@ from collections.abc import Callable
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pygame
+from ocd_lib.loaders.GridLoader import GridLoader
+from ocd_lib.models.board.Board import Board
+from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
+
 from ocd_app.components.Button import Button
 from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.TextLayout import fit_text_font
@@ -28,9 +34,6 @@ from ocd_app.view_models.NewGameViewModel import (
 from ocd_app.view_models.RemoteGameLauncher import RemoteGameLauncher
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import GameView
-from pygame.event import Event
-from pygame.rect import Rect
-from pygame.surface import Surface
 
 
 class NewGameView(AbcView):
@@ -384,12 +387,21 @@ class NewGameView(AbcView):
         game_manager.bot_driver = self.view_model.build_bot_driver(game_manager.manager)
         self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
 
-    def _enter_multiplayer_game(self, ready_event: dict[str, str]) -> None:
+    def _enter_multiplayer_game(self, ready_event: dict[str, Any]) -> None:
         from ocd_lib.managers.GameManager import GameManager
 
-        config = self.view_model.build_config()
-        map_path = self._resolve_map_path(config, folder="twoPlayer")
-        initial_board = GameManager.new_game(str(map_path), self.view_model.build_players()).board
+        players = self.view_model.build_players()
+        if self.view_model.difficulty is Difficulty.PERSONALIZED and self.view_model.custom_file is None:
+            custom_map_data = ready_event.get("custom_map_data")
+            if not isinstance(custom_map_data, dict):
+                raise ValueError("A personalized multiplayer game needs map data.")
+            map_data = cast(dict[str, Any], custom_map_data)
+            initial_board = Board(GridLoader().load_data(map_data), players, 0)
+            initial_board.createMap(0)
+        else:
+            config = self.view_model.build_config()
+            map_path = self._resolve_map_path(config, folder="twoPlayer")
+            initial_board = GameManager.new_game(str(map_path), players).board
         RemoteGameLauncher.open(self.navigation_manager, ready_event, initial_board)
 
     @staticmethod
