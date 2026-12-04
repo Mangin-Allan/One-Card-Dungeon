@@ -120,9 +120,9 @@ class EndGameView(AbcView):
             self.buttons.append(Button(rect, self.theme, label, self.actions[action], primary=action == "replay"))
 
     def _replay(self) -> None:
-        """Play again; in multiplayer the buttons give way to the waiting text until the new game comes."""
+        """Start a new game; only redraw the waiting popup if it remains the current view."""
         self.view_model.replay()
-        if self.view_model.waiting_status is not None:
+        if self.view_model.waiting_status is not None and self.navigation_manager.current_view is self:
             self._build_buttons()
             self.refresh()
 

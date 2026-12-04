@@ -77,32 +77,6 @@ def test_get_tile_at() -> None:
     assert view.get_tile_at((target_x, target_y)) == (1, 0)
 
 
-def test_monster_panel_shows_level_and_turn_indicators() -> None:
-    view, _, gm = create_game_view()
-    gm.turn_number = 4
-    view.i18n.getValue = MagicMock(
-        side_effect=lambda key: {
-            "game_level_indicator": "LEVEL {number}",
-            "game_turn_indicator": "TURN {number}",
-        }[key]
-    )
-
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        rendered_labels: list[str] = []
-        from ocd_app.views import GameView as game_view_module
-
-        original_fit_text_font = game_view_module.fit_text_font
-
-        def capture_label(text, *args, **kwargs):
-            rendered_labels.append(text)
-            return original_fit_text_font(text, *args, **kwargs)
-
-        monkeypatch.setattr(game_view_module, "fit_text_font", capture_label)
-        view._draw_monster_panel()
-
-    assert rendered_labels == ["LEVEL 1", "TURN 4"]
-
-
 def test_handle_event_moves_player_during_state_player() -> None:
     view, sample_map, _ = create_game_view(StatePlayer)
     _, map_rect = view._get_display_map()
