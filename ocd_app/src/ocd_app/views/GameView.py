@@ -827,8 +827,7 @@ class GameView(AbcView):
         stat_font = self.theme.get_font(self.theme.GRID * 3)
         cards_start_x = panel_rect.left + 8
         cards_top = panel_rect.top + 58
-        cards_bottom = panel_rect.top + 110
-        card_height = cards_bottom - cards_top
+        card_height = panel_rect.bottom - 8 - cards_top
 
         for index, stat in enumerate(self.view_model.monster_stats):
             card_rect = Rect(
@@ -855,18 +854,6 @@ class GameView(AbcView):
                 monster_value,
                 monster_value.get_rect(midbottom=(card_rect.centerx, card_rect.bottom - 8)),
             )
-
-        indicator_font = self.theme.get_font(self.theme.GRID * 2)
-        for offset, label_key, number in (
-            (114, "game_level_indicator", self.view_model.level + 1),
-            (130, "game_turn_indicator", self.view_model.turn_number),
-        ):
-            indicator = indicator_font.render(
-                self.i18n.getValue(label_key).format(number=number),
-                False,
-                self.theme.OS_CLAIR,
-            )
-            self.screen.blit(indicator, (panel_rect.left + 8, panel_rect.top + offset))
 
     # --- Grid & Events (including Drag & Drop) -------------------------------
 
