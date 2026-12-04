@@ -178,11 +178,6 @@ class GameViewModel:
         return self.monster.name
 
     @property
-    def turn_number(self) -> int:
-        """The current turn number, stored on the game board."""
-        return self.game_manager.board().turn_number
-
-    @property
     def monster_stats(self) -> tuple[MonsterStat, ...]:
         """The stats of the monster, with the icon of each one."""
         return (
