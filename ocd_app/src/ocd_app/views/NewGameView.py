@@ -8,12 +8,6 @@ from pathlib import Path
 from typing import Any, cast
 
 import pygame
-from ocd_lib.loaders.GridLoader import GridLoader
-from ocd_lib.models.board.Board import Board
-from pygame.event import Event
-from pygame.rect import Rect
-from pygame.surface import Surface
-
 from ocd_app.components.Button import Button
 from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.TextLayout import fit_text_font
@@ -34,6 +28,11 @@ from ocd_app.view_models.NewGameViewModel import (
 from ocd_app.view_models.RemoteGameLauncher import RemoteGameLauncher
 from ocd_app.views.AbcView import AbcView
 from ocd_app.views.GameView import GameView
+from ocd_lib.loaders.GridLoader import GridLoader
+from ocd_lib.models.board.Board import Board
+from pygame.event import Event
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class NewGameView(AbcView):
