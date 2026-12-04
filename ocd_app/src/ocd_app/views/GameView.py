@@ -235,7 +235,9 @@ class GameView(AbcView):
         driver = self.view_model.game_manager.bot_driver
         if driver is None:
             return
-        step = driver.update(driver.speed.delay_ms, ready=self._dice_animation is None)
+        step = driver.update(
+            driver.speed.delay_ms, ready=not self.dice_tray.is_animating
+        )
         if step is not None:
             self._play_bot_step(step)
 
@@ -247,7 +249,9 @@ class GameView(AbcView):
         elif step.kind is BotStepKind.SKILL:
             self._on_skill()
         elif step.kind is BotStepKind.ASSIGN and isinstance(action, AssignDiceAction):
-            self._dice_assignment = self.view_model.dice_assignment_of(action, step.skill)
+            self.dice_tray.set_assignment(
+                self.view_model.dice_assignment_of(action, step.skill)
+            )
             self._on_assign_dice()
         elif step.kind is BotStepKind.MOVE and isinstance(action, MoveAction):
             self._after_bot_action(self.view_model.move_player(action.new_x, action.new_y))
