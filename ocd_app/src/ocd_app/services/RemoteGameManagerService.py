@@ -268,8 +268,9 @@ class RemoteGameManagerService(IGameManagerService):
 
     def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
         game_round = int(state_data.get("round", self._round))
+        restarted = game_round != self._round
         if "level" in state_data:
-            if game_round != self._round:  # the game started again: a new map, even on the same level
+            if restarted:  # the game started again: a new map, even on the same level
                 self._board.createMap(int(state_data["level"]))
             else:
                 self._sync_board_level(int(state_data["level"]))
@@ -281,6 +282,11 @@ class RemoteGameManagerService(IGameManagerService):
     def _apply_delta(self, changes: dict[str, Any]) -> None:
         if "level" in changes:
             self._sync_board_level(int(changes["level"]))
+        if "turn_number" in changes:
+            turn_number = changes["turn_number"]
+            if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
+                raise ValueError("The server sent an invalid turn number.")
+            self._board.set_turn_number(turn_number)
 
         if "current_state" in changes:
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])

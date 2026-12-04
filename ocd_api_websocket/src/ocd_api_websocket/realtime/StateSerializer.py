@@ -73,6 +73,7 @@ class StateSerializer:
 
         snapshot: dict[str, Any] = {
             "current_state": type(gm.state).__name__,
+            "turn_number": board.turn_number,
             "past_actions":{
                 str(idx):{
                     "reversible": isinstance(action, IReversibleAction),
@@ -149,7 +150,14 @@ class StateSerializer:
             }
 
         delta: dict[str, Any] = {}
-        for key in ("current_state", "active_player_index", "rolled_players", "assigned_players", "rewarded_players"):
+        for key in (
+            "current_state",
+            "turn_number",
+            "active_player_index",
+            "rolled_players",
+            "assigned_players",
+            "rewarded_players",
+        ):
             if current[key] != previous.get(key):
                 delta[key] = current[key]
 

@@ -55,10 +55,20 @@ def test_game_view_model_initialization_and_properties() -> None:
 
     assert vm.monster_name == "Goblin"
     assert vm.level == 0
+    assert vm.turn_number == 1
     assert vm.grid_size == (3, 3)
     assert len(vm.monster_stats) == 4
     assert len(vm.player_stats) == 4
     assert vm.player_dice == (0, 0, 0)
+
+
+def test_turn_number_is_preserved_when_the_game_view_model_is_recreated() -> None:
+    gm, vm, _ = build_with_audio(StateMonster)
+    gm.on_next = lambda: gm.set_state(StateRollDice)
+
+    assert vm.end_turn_monster()
+    assert vm.turn_number == 2
+    assert GameViewModel(gm).turn_number == 2
 
 
 def test_game_view_model_raises_on_invalid_board() -> None:
@@ -883,6 +893,7 @@ def test_roll_dice_in_state_monster_advances_and_rolls() -> None:
     assert vm.can_roll_dice
     assert vm.roll_dice()
     assert vm.is_state_active(StateAssignDice)
+    assert vm.turn_number == 2
     audio.play.assert_called_once_with(SoundEffect.DICE)
 
 
@@ -1133,4 +1144,3 @@ def test_the_die_put_on_the_range_by_the_bot_ranger_goes_to_the_range_slot() -> 
 
     assert assignment.slots == {DiceSlot.RANGE: 0, DiceSlot.ATTACK: 1, DiceSlot.DEFENSE: 2}
     assert assignment.is_complete
-

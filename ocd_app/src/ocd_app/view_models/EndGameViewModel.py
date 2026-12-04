@@ -94,6 +94,16 @@ class EndGameViewModel:
             if gm.auto_save is not None:
                 gm.auto_save.stop()
             gm.leave()
+            from ocd_app.shared.IPartyService import IPartyService
+
+            party = IPartyService.instance().party
+            if party.get("in_setup") and party.get("launch_mode") == "newGame":
+                from ocd_app.views.NewGameView import NewGameView
+
+                self.navigation_manager.goto(
+                    lambda screen, manager: NewGameView(screen, manager, player_count=2)
+                )
+                return
             from ocd_app.views.HomeView import HomeView
 
             self.navigation_manager.goto(HomeView)
@@ -109,12 +119,23 @@ class EndGameViewModel:
     def replay(self) -> None:
         """
         Play again: the New Game screen, to start a new game. In multiplayer, player 1 starts
-        the same game again for both players; the game screen opens when the server sends it.
+        a new shared setup and player 2 joins it from the party update.
         """
         if self._is_multiplayer:
             if self._chooses and not self._restarting and self.game_manager is not None:
                 self._restarting = True
-                self.game_manager.restart()
+                from ocd_app.shared.IPartyService import IPartyService
+
+                IPartyService.instance().set_launch_mode("newGame")
+                if self.game_manager.auto_save is not None:
+                    self.game_manager.auto_save.stop()
+                self.game_manager.leave()
+                if self.navigation_manager is not None:
+                    from ocd_app.views.NewGameView import NewGameView
+
+                    self.navigation_manager.goto(
+                        lambda screen, manager: NewGameView(screen, manager, player_count=2)
+                    )
             return
         if self.navigation_manager is None:
             return

@@ -36,5 +36,9 @@ def test_a_reopened_game_keeps_its_id_and_its_save() -> None:
 def test_the_json_follows_the_game() -> None:
     service = new_service()
     service.board().players[0].hp = 1
+    service.board().set_turn_number(6)
 
-    assert LibGameManagerService.from_save(service.serialise(), "g", 1).board().players[0].hp == 1
+    reopened = LibGameManagerService.from_save(service.serialise(), "g", 1)
+
+    assert reopened.board().players[0].hp == 1
+    assert reopened.board().turn_number == 6

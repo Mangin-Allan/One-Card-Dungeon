@@ -37,6 +37,7 @@ class FakeGameManagerService(IGameManagerService):
         self._board = MagicMock(spec=Board)
         self._board.current_map = current_map
         self._board.current_map_index = 0
+        self._board.turn_number = 1
         self._state: AbcState = state_type(self._board)
         self.executed: list[IAction] = []
         self.next_calls = 0
@@ -66,8 +67,11 @@ class FakeGameManagerService(IGameManagerService):
 
     def next(self) -> None:
         self.next_calls += 1
+        previous_state = self._state
         if self.on_next is not None:
             self.on_next()
+        if isinstance(self._state, StateRollDice) and not isinstance(previous_state, StateRollDice):
+            self._board.turn_number += 1
 
     def execute(self, action: IAction):
         self.executed.append(action)

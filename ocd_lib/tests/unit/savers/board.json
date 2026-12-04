@@ -90,6 +90,7 @@
     }
   ],
   "current_map_index": null,
+  "turn_number": 1,
   "players": [
     {
       "hp": 6,

@@ -1,10 +1,10 @@
 from unittest.mock import MagicMock
 
+import pytest
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel, EndGameWaitingStatus
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.NewGameView import NewGameView
 from ocd_lib.state.StateGameOver import StateGameOver
-from ocd_lib.state.StateRollDice import StateRollDice
 
 
 def test_victory_state() -> None:
@@ -63,15 +63,26 @@ def _multiplayer_game(player_index: int, state: object | None = None) -> MagicMo
     return game_manager
 
 
-def test_player_1_restarts_the_same_game_for_both() -> None:
+def test_player_1_returns_to_new_game_setup_for_both(monkeypatch: pytest.MonkeyPatch) -> None:
     navigation = MagicMock()
     game_manager = _multiplayer_game(0)
+    party_service = MagicMock()
+    new_game_view = MagicMock()
+    monkeypatch.setattr(
+        "ocd_app.shared.IPartyService.IPartyService.instance",
+        classmethod(lambda _cls: party_service),
+    )
+    monkeypatch.setattr("ocd_app.views.NewGameView.NewGameView", new_game_view)
     view_model = EndGameViewModel(won=False, level=3, navigation_manager=navigation, game_manager=game_manager)
 
     view_model.replay()
 
-    game_manager.restart.assert_called_once_with()
-    navigation.goto.assert_not_called()  # the new game comes from the server
+    game_manager.leave.assert_called_once_with()
+    party_service.set_launch_mode.assert_called_once_with("newGame")
+    navigation.goto.assert_called_once()
+    screen, manager = object(), object()
+    navigation.goto.call_args.args[0](screen, manager)
+    new_game_view.assert_called_once_with(screen, manager, player_count=2)
     assert view_model.waiting_status is EndGameWaitingStatus.RESTARTING
 
 
@@ -99,9 +110,16 @@ def test_player_2_waits_for_the_choice_of_player_1() -> None:
     navigation.goto.assert_not_called()
 
 
-def test_player_2_goes_back_to_the_menu_when_player_1_leaves() -> None:
+def test_player_2_goes_back_to_the_menu_when_player_1_leaves(monkeypatch: pytest.MonkeyPatch) -> None:
     navigation = MagicMock()
     game_manager = _multiplayer_game(1)
+    party_service = MagicMock()
+    party_service.party = {}
+    monkeypatch.setattr(
+        "ocd_app.shared.IPartyService.IPartyService.instance",
+        classmethod(lambda _cls: party_service),
+    )
+
     view_model = EndGameViewModel(won=False, level=0, navigation_manager=navigation, game_manager=game_manager)
 
     game_manager.has_ended = True
@@ -110,18 +128,26 @@ def test_player_2_goes_back_to_the_menu_when_player_1_leaves() -> None:
     navigation.goto.assert_called_once_with(HomeView)
 
 
-def test_both_players_play_again_when_the_server_restarts_the_game() -> None:
+def test_player_2_returns_to_new_game_when_the_party_enters_setup(monkeypatch: pytest.MonkeyPatch) -> None:
     navigation = MagicMock()
     game_manager = _multiplayer_game(1)
+    party_service = MagicMock()
+    party_service.party = {"in_setup": True, "launch_mode": "newGame"}
+    new_game_view = MagicMock()
+    monkeypatch.setattr(
+        "ocd_app.shared.IPartyService.IPartyService.instance",
+        classmethod(lambda _cls: party_service),
+    )
+    monkeypatch.setattr("ocd_app.views.NewGameView.NewGameView", new_game_view)
     view_model = EndGameViewModel(won=False, level=0, navigation_manager=navigation, game_manager=game_manager)
 
-    view_model.on_network_update()
-    navigation.goto.assert_not_called()  # still over
-
-    game_manager.state.return_value = StateRollDice.__new__(StateRollDice)
+    game_manager.has_ended = True
     game_manager.auto_save = MagicMock()
     view_model.on_network_update()
 
-    assert navigation.goto.call_count == 1
-    assert navigation.goto.call_args.args[0] not in (HomeView, NewGameView)  # the game screen
-    assert game_manager.auto_save is None  # a new autosave for the new game
+    navigation.goto.assert_called_once()
+    screen, manager = object(), object()
+    navigation.goto.call_args.args[0](screen, manager)
+    new_game_view.assert_called_once_with(screen, manager, player_count=2)
+    game_manager.leave.assert_called_once_with()
+    assert game_manager.auto_save.stop.called

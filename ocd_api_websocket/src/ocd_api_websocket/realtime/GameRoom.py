@@ -107,6 +107,7 @@ class GameRoom:
         difficulty, or the same save again for a loaded game. The turn trackers start again too.
         """
         self._init_game()
+        self.game_manager.board.reset_turn_number()
         self.serializer = StateSerializer()
         self.round += 1
         self.active_player_index = 0

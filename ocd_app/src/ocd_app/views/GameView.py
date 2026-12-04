@@ -659,6 +659,7 @@ class GameView(AbcView):
             self.refresh_rects([
                 self._get_player_panel_rect(),
                 self._get_dice_tray_panel_rect(),
+                self._get_monster_panel_rect(),
                 self.action_buttons[StateRollDice].rect,
                 self.rollback_button.rect,
                 self.settings_button.rect,
@@ -798,6 +799,25 @@ class GameView(AbcView):
         """Top-right frame: monster sprite centered above its 4 stat cards."""
         panel_rect = self._get_monster_panel_rect()
         pygame.draw.rect(self.screen, self.theme.FER_NOIR, panel_rect)
+
+        indicator_font_size = self.theme.GRID * 2
+        indicator_width = panel_rect.width // 2 - 32
+        indicators = (
+            (
+                self.i18n.getValue("game_level_indicator").format(number=self.view_model.level + 1),
+                Rect(panel_rect.left + 8, panel_rect.top + 6, indicator_width, 20),
+                "midleft",
+            ),
+            (
+                self.i18n.getValue("game_turn_indicator").format(number=self.view_model.turn_number),
+                Rect(panel_rect.left + 8, panel_rect.top + 28, indicator_width, 20),
+                "midleft",
+            ),
+        )
+        for label, rect, anchor in indicators:
+            font = fit_text_font(label, self.theme.get_font, rect.width, indicator_font_size, self.theme.GRID)
+            text = font.render(label, False, self.theme.CUIVRE_TEXTE)
+            self.screen.blit(text, text.get_rect(**{anchor: getattr(rect, anchor)}))
 
         self.screen.blit(
             self._monster_image,

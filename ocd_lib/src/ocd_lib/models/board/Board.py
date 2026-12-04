@@ -14,6 +14,7 @@ class Board(BaseModel):
         grids (list[Grid]): The list of grid to play.
         current_map (Map | None): The map currently played. None when not selected.
         players (list[AbcPlayer]): The list of player in the game.
+        turn_number (int): The current turn number, shared across levels.
     
     Methods:
         createMap(level: int) -> None:
@@ -22,6 +23,7 @@ class Board(BaseModel):
     _grids: list[Grid] = PrivateAttr()
     _current_map: Map | None = PrivateAttr(None)
     _current_map_index: int | None = PrivateAttr(None)
+    _turn_number: int = PrivateAttr(1)
     _players: list[AbcPlayer] = PrivateAttr()
 
     def __init__(
@@ -29,6 +31,7 @@ class Board(BaseModel):
         grids: list[Grid],
         players: list[AbcPlayer],
         current_map_index: int | None = None,
+        turn_number: int = 1,
     ):
         """
         Create a board.
@@ -42,6 +45,7 @@ class Board(BaseModel):
         self._grids = grids
         self._players = players
         self._set_current_map_index(current_map_index)
+        self.set_turn_number(turn_number)
 
     
     @computed_field
@@ -68,6 +72,7 @@ class Board(BaseModel):
         clone._grids = self._grids
         clone._players = players
         clone._current_map_index = self._current_map_index
+        clone._turn_number = self._turn_number
         clone._current_map = None if self._current_map is None else self._current_map.copy_for_simulation(players)
         return clone
 
@@ -87,6 +92,12 @@ class Board(BaseModel):
     @property
     def current_map_index(self) -> int | None:
         return self._current_map_index
+
+    @computed_field
+    @property
+    def turn_number(self) -> int:
+        """The current turn number, starting at 1 and shared across levels."""
+        return self._turn_number
 
     @computed_field
     @property
@@ -111,6 +122,20 @@ class Board(BaseModel):
             ValueError: If the grid index is unknown
         """
         self._build_map(level)
+
+    def advance_turn(self) -> None:
+        """Record the start of the next turn."""
+        self._turn_number += 1
+
+    def reset_turn_number(self) -> None:
+        """Reset the turn counter when a new game starts."""
+        self._turn_number = 1
+
+    def set_turn_number(self, turn_number: int) -> None:
+        """Set a restored or synchronized turn number."""
+        if turn_number < 1:
+            raise ValueError("The turn number must be a positive integer.")
+        self._turn_number = turn_number
 
     def _build_map(self, level: int) -> Map:
         """

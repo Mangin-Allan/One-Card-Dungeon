@@ -168,6 +168,11 @@ class GameViewModel:
         self.autosave()
 
     @property
+    def turn_number(self) -> int:
+        """The current turn, starting at 1 and kept with the game across screens."""
+        return self.game_manager.board().turn_number
+
+    @property
     def monster_name(self) -> str:
         """The name of the monster, which is also the name of its image."""
         return self.monster.name

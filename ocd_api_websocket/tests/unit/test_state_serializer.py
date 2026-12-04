@@ -30,7 +30,7 @@ def _make_gm(
         if has_map
         else None
     )
-    board = SimpleNamespace(current_map=current_map, current_map_index=level)
+    board = SimpleNamespace(current_map=current_map, current_map_index=level, turn_number=1)
     return SimpleNamespace(state=state or DummyState(), board=board)
 
 
@@ -65,6 +65,7 @@ class TestStateSerializer:
             "1": {"reversible": False},
         }
         assert snap["level"] == 1
+        assert snap["turn_number"] == 1
         assert snap["active_player_index"] == 1
         assert snap["rolled_players"] == [0, 1]
         assert snap["assigned_players"] == [0]
@@ -115,6 +116,7 @@ class TestStateSerializer:
 
         # Mutations
         gm.state = NextState()
+        gm.board.turn_number = 2
         room.active_player_index = 1
         room.rolled_players = {0}
         p0.posx = 2
@@ -126,6 +128,7 @@ class TestStateSerializer:
         assert res["type"] == "STATE_DELTA"
         changes = res["changes"]
         assert changes["current_state"] == "NextState"
+        assert changes["turn_number"] == 2
         assert changes["active_player_index"] == 1
         assert changes["rolled_players"] == [0]
         assert changes["players"] == {"0": {"posx": 2}}
