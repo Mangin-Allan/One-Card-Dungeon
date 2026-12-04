@@ -73,7 +73,7 @@ class StateSerializer:
 
         snapshot: dict[str, Any] = {
             "current_state": type(gm.state).__name__,
-            "turn_number": getattr(gm, "turn_number", 1),
+            "turn_number": board.turn_number,
             "past_actions":{
                 str(idx):{
                     "reversible": isinstance(action, IReversibleAction),

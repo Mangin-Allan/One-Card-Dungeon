@@ -131,6 +131,8 @@
   "game_level_indicator": "NIVEAU {number}",
   "game_turn_indicator": "TOUR {number}",
   "game_player_default": "JOUEUR",
+  "game_level_indicator": "NIVEAU {number}",
+  "game_turn_indicator": "TOUR {number}",
   "game_undo": "ANNULER",
   "game_skill": "Compétence",
   "loading_default": "CHARGEMENT",

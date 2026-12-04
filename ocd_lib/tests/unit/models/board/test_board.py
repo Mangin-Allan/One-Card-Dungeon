@@ -24,6 +24,18 @@ def test_create_map_rejects_an_unknown_level():
         board.createMap(-1)
 
 
+def test_turn_number_is_preserved_when_changing_levels_and_copying_board():
+    board = sample_board()
+    board.set_turn_number(4)
+    clone = board.copy_for_simulation()
+
+    board.createMap(0)
+    clone.advance_turn()
+
+    assert board.turn_number == 4
+    assert clone.turn_number == 5
+
+
 def test_board_rejects_an_unknown_current_map_index():
     with pytest.raises(ValueError):
         Board(grids=sample_board().grids, players=[], current_map_index=5)

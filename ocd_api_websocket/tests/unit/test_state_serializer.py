@@ -30,8 +30,8 @@ def _make_gm(
         if has_map
         else None
     )
-    board = SimpleNamespace(current_map=current_map, current_map_index=level)
-    return SimpleNamespace(state=state or DummyState(), board=board, turn_number=1)
+    board = SimpleNamespace(current_map=current_map, current_map_index=level, turn_number=1)
+    return SimpleNamespace(state=state or DummyState(), board=board)
 
 
 class TestStateSerializer:
@@ -116,7 +116,7 @@ class TestStateSerializer:
 
         # Mutations
         gm.state = NextState()
-        gm.turn_number = 2
+        gm.board.turn_number = 2
         room.active_player_index = 1
         room.rolled_players = {0}
         p0.posx = 2

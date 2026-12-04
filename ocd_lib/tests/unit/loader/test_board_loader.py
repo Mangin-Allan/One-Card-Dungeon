@@ -11,6 +11,7 @@ def test_loads_board_and_reuses_grid_loader():
 
     assert len(board.grids) == 2
     assert board.current_map_index == 0
+    assert board.turn_number == 1
     assert board.grids[0].tiles[1][1].spawn_player is True
     assert board.grids[0].monster.name == "Goblin"
     assert board.grids[1].monster.name == "Orc"
@@ -51,6 +52,27 @@ def test_accepts_a_board_without_current_map(tmp_path: Path):
     board = BoardLoader().load(write_board(tmp_path, current_map_index=None))
 
     assert board.current_map_index is None
+
+
+def test_loads_the_saved_turn_number(tmp_path: Path):
+    board = BoardLoader().load(write_board(tmp_path, turn_number=9))
+
+    assert board.turn_number == 9
+
+
+@pytest.mark.parametrize("turn_number", [0, -1, True, 1.5, "2", None])
+def test_rejects_an_invalid_turn_number(tmp_path: Path, turn_number: object):
+    with pytest.raises(TypeError, match="turn_number"):
+        BoardLoader().load(write_board(tmp_path, turn_number=turn_number))
+
+
+def test_legacy_save_without_a_turn_number_starts_at_turn_one(tmp_path: Path):
+    data = json.loads(TEST_DATA_PATH.read_text(encoding="utf-8"))
+    data.pop("turn_number", None)
+    path = tmp_path / "legacy-board.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert BoardLoader().load(str(path)).turn_number == 1
 
 
 def test_a_save_with_monsters_resumes_the_current_map(tmp_path: Path):

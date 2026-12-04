@@ -12,6 +12,8 @@ from ocd_lib.models.board.Board import Board
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.savers.BoardSaver import BoardSaver
 from ocd_lib.state.AbcState import AbcState
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StateRollDice import StateRollDice
 
 
@@ -151,14 +153,16 @@ class GameManager:
         It can raise an error when the current state dosn't allow change,
         or if there's an error in the new state initialisation.
 
-        The turn number advances whenever a new StateRollDice starts.
+        The board turn number advances after a player phase, and when a new level starts.
         """
         previous_state = self.state
         next_state = self.state.next(self.board)
 
         self.state = next_state(self.board)
-        if isinstance(self.state, StateRollDice) and not isinstance(previous_state, StateRollDice):
-            self.turn_number += 1
+        if isinstance(self.state, StateMonster) or (
+            isinstance(self.state, StateRollDice) and isinstance(previous_state, StateEndLvl)
+        ):
+            self.board.advance_turn()
 
 
     def execute(self, action: IAction):

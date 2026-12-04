@@ -30,3 +30,12 @@ def test_saver_writes_the_monsters_of_the_current_map():
     saved = json.loads(BoardSaver().serialise(board))
 
     assert saved["monsters"] == [{"posx": 3, "posy": 1, "hp": 2}]
+
+
+def test_saver_writes_the_board_turn_number():
+    board = sample_board()
+    board.set_turn_number(7)
+
+    saved = json.loads(BoardSaver().serialise(board))
+
+    assert saved["turn_number"] == 7

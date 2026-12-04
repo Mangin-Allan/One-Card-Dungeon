@@ -41,6 +41,7 @@ def test_full_state_interprets_the_current_state_and_action_history(bridge: Magi
                 "current_state": "StatePlayer",
                 "level": 0,
                 "round": 0,
+                "turn_number": 6,
                 "past_actions": {
                     "0": {"reversible": False},
                     "1": {"reversible": True, "player": 0},
@@ -51,6 +52,7 @@ def test_full_state_interprets_the_current_state_and_action_history(bridge: Magi
     )
 
     assert isinstance(service.state(), StatePlayer)
+    assert board.turn_number == 6
     assert service.can_reverse(0, 1)
     assert not service.can_reverse(1, 1)
     assert not service.can_reverse(0)
@@ -117,9 +119,13 @@ def test_delta_updates_action_history_when_actions_are_added_and_removed(bridge:
         service,
         {
             "type": "STATE_DELTA",
-            "changes": {"past_actions": {"1": {"reversible": True, "player": 1}}},
+            "changes": {
+                "turn_number": 7,
+                "past_actions": {"1": {"reversible": True, "player": 1}},
+            },
         },
     )
+    assert board.turn_number == 7
     assert service.can_reverse(1, 1)
     assert not service.can_reverse(0)
 

@@ -5,6 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 from ocd_lib.managers.GameManager import GameManager
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StateRollDice import StateRollDice
 from utils.create_map import sample_player
 
@@ -61,6 +63,34 @@ def test_next_builds_and_stores_the_state():
     current_state.next.assert_called_once_with(manager.board)
     next_state_type.assert_called_once_with(manager.board)
     assert manager.state is next_state
+
+
+def test_next_advances_the_board_turn_when_monsters_start():
+    manager, board = make_game_manager()
+    manager.state = Mock()
+    manager.state.next.return_value = StateMonster
+
+    manager.next()
+
+    assert board.turn_number == 2
+
+
+def test_next_does_not_advance_the_board_turn_after_monsters():
+    manager, board = make_game_manager()
+    manager.state = StateMonster(board)
+
+    manager.next()
+
+    assert board.turn_number == 1
+
+
+def test_next_advances_the_board_turn_when_a_new_level_starts():
+    manager, board = make_game_manager()
+    manager.state = StateEndLvl(board)
+
+    manager.next()
+
+    assert board.turn_number == 2
 
 
 def test_execute_rejects_an_invalid_action_without_executing_it():

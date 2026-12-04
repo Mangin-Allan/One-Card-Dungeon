@@ -131,6 +131,8 @@
   "game_level_indicator": "LEVEL {number}",
   "game_turn_indicator": "TURN {number}",
   "game_player_default": "PLAYER",
+  "game_level_indicator": "LEVEL {number}",
+  "game_turn_indicator": "TURN {number}",
   "game_undo": "UNDO",
   "game_skill": "Skill",
   "loading_default": "LOADING",

@@ -283,6 +283,11 @@ class RemoteGameManagerService(IGameManagerService):
     def _apply_delta(self, changes: dict[str, Any]) -> None:
         if "level" in changes:
             self._sync_board_level(int(changes["level"]))
+        if "turn_number" in changes:
+            turn_number = changes["turn_number"]
+            if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
+                raise ValueError("The server sent an invalid turn number.")
+            self._board.set_turn_number(turn_number)
 
         if "turn_number" in changes:
             turn_number = changes["turn_number"]

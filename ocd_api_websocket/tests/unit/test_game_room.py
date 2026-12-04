@@ -11,6 +11,30 @@ from ocd_api_websocket.realtime.lobby_manager import DifficultyMode, LaunchMode,
 class TestGameRoom:
     @patch("ocd_api_websocket.realtime.GameRoom.GameManager")
     @patch("ocd_api_websocket.realtime.GameRoom.PlayerFactory")
+    def test_restart_resets_the_board_turn_number(
+        self, _mock_factory: MagicMock, mock_gm: MagicMock
+    ) -> None:
+        board = MagicMock()
+        board.turn_number = 8
+        board.reset_turn_number.side_effect = lambda: setattr(board, "turn_number", 1)
+        game_manager = MagicMock()
+        game_manager.board = board
+        mock_gm.new_game.return_value = game_manager
+        party = Party(
+            party_id="p1",
+            leader="Alice",
+            members=["Alice"],
+            selected_classes={"Alice": "Warrior"},
+        )
+        room = GameRoom("r1", party)
+
+        room.restart()
+
+        board.reset_turn_number.assert_called_once_with()
+        assert board.turn_number == 1
+
+    @patch("ocd_api_websocket.realtime.GameRoom.GameManager")
+    @patch("ocd_api_websocket.realtime.GameRoom.PlayerFactory")
     def test_init_new_game_standard_difficulty(
         self, mock_factory: MagicMock, mock_gm: MagicMock
     ) -> None:

@@ -59,11 +59,15 @@ class BoardLoader(ILoader[Board]):
             not isinstance(current_map_index, int) or isinstance(current_map_index, bool)
         ):
             raise TypeError("The 'currentMapIndex' field must be an integer or null.")
+        turn_number = data.get("turn_number", 1)
+        if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
+            raise TypeError("The 'turn_number' field must be a positive integer.")
 
         board = Board(
             grids=grids,
             players=players,
             current_map_index=current_map_index,
+            turn_number=turn_number,
         )
         # A saved game also stores the monsters still alive on the current map.
         # Without them, the board is a new game: its map is created later.
