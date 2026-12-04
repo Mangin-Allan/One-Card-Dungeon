@@ -7,7 +7,9 @@ from ocd_app.services.RemoteGameManagerService import RemoteGameManagerService
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.board.Board import Board
+from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
 
 
 @pytest.fixture
@@ -52,6 +54,37 @@ def test_full_state_interprets_the_current_state_and_action_history(bridge: Magi
     assert service.can_reverse(0, 1)
     assert not service.can_reverse(1, 1)
     assert not service.can_reverse(0)
+
+
+def test_turn_counter_advances_when_the_server_starts_a_turn(bridge: MagicMock) -> None:
+    service = RemoteGameManagerService("r1", 0, _board())
+    assert service.turn_number == 1
+
+    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": "StateMonster"}})
+    assert isinstance(service.state(), StateMonster)
+    assert service.turn_number == 1
+
+    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": "StateRollDice"}})
+    assert isinstance(service.state(), StateRollDice)
+    assert service.turn_number == 2
+
+    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": "StateRollDice"}})
+    assert service.turn_number == 2
+
+
+def test_restarted_game_resets_turn_counter(bridge: MagicMock) -> None:
+    service = RemoteGameManagerService("r1", 0, _board())
+    service.turn_number = 5
+
+    _receive(
+        service,
+        {
+            "type": "FULL_STATE",
+            "state": {"current_state": "StateRollDice", "level": 0, "round": 1},
+        },
+    )
+
+    assert service.turn_number == 1
 
 
 def test_delta_updates_action_history_when_actions_are_added_and_removed(bridge: MagicMock) -> None:

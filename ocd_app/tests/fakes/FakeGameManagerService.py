@@ -45,6 +45,7 @@ class FakeGameManagerService(IGameManagerService):
         self.can_reverse_result = False
         self.serialise_calls = 0
         self._game_id = game_id
+        self.turn_number = 1
         self.on_next: Callable[[], None] | None = None
         self.on_reverse: Callable[[], None] | None = None
         self.index = 0

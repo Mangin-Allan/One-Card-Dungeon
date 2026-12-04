@@ -78,6 +78,7 @@ class RemoteGameManagerService(IGameManagerService):
         self._room_id = room_id
         self._player_index = player_index
         self._board = initial_board
+        self.turn_number = 1
         self._state: AbcState = _mirror_state(StateRollDice)
         self._last_save_data: dict[str, Any] | None = None
         self._past_actions: list[tuple[bool,int | None]] = []
@@ -268,25 +269,31 @@ class RemoteGameManagerService(IGameManagerService):
 
     def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
         game_round = int(state_data.get("round", self._round))
+        restarted = game_round != self._round
         if "level" in state_data:
-            if game_round != self._round:  # the game started again: a new map, even on the same level
+            if restarted:  # the game started again: a new map, even on the same level
                 self._board.createMap(int(state_data["level"]))
             else:
                 self._sync_board_level(int(state_data["level"]))
+        if restarted:
+            self.reset_turn_counter()
         self._round = game_round
         self._match_monsters(list(state_data.get("monsters", {})))
-        self._apply_delta(state_data)
+        self._apply_delta(state_data, count_turn=not restarted)
         self.dirty = True
 
-    def _apply_delta(self, changes: dict[str, Any]) -> None:
+    def _apply_delta(self, changes: dict[str, Any], *, count_turn: bool = True) -> None:
         if "level" in changes:
             self._sync_board_level(int(changes["level"]))
 
         if "current_state" in changes:
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])
             if state_cls:
+                previous_state = self._state
                 self._state = _mirror_state(state_cls)
                 self._past_actions = []
+                if count_turn and state_cls is StateRollDice and not isinstance(previous_state, StateRollDice):
+                    self.advance_turn_counter()
         if "past_actions" in changes:
             for key, action in changes["past_actions"].items():
                 if action["reversible"] == True:
@@ -441,6 +448,7 @@ class RemoteGameManagerService(IGameManagerService):
 
     def restart(self) -> None:
         """Ask the server to start the game again (player 1): it sends the new game to both players."""
+        self.reset_turn_counter()
         self.bridge.send({"action": "RESTART"})
 
     @staticmethod

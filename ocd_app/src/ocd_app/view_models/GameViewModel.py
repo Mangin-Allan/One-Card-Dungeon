@@ -168,6 +168,20 @@ class GameViewModel:
         self.autosave()
 
     @property
+    def turn_number(self) -> int:
+        """The current turn, starting at 1 and kept with the game across screens."""
+        return self.game_manager.turn_number
+
+    def _record_turn_start(self, previous_state: AbcState) -> None:
+        """Count local transitions into the dice phase; multiplayer counts server state changes."""
+        if (
+            not self.game_manager.is_multiplayer
+            and isinstance(self.game_manager.state(), StateRollDice)
+            and not isinstance(previous_state, StateRollDice)
+        ):
+            self.game_manager.advance_turn_counter()
+
+    @property
     def monster_name(self) -> str:
         """The name of the monster, which is also the name of its image."""
         return self.monster.name
@@ -478,8 +492,10 @@ class GameViewModel:
             tuple[bool, bool]: (state_changed, level_changed)
         """
         gm = self.game_manager
+        previous_state = gm.state()
         if not gm.consume_dirty():
             return False, False
+        self._record_turn_start(previous_state)
         self.autosave()
 
         level_changed = False
@@ -516,9 +532,11 @@ class GameViewModel:
 
     def heal_player(self) -> None:
         """Execute the heal reward action in StateEndLvl and advance state."""
+        previous_state = self.game_manager.state()
         self.game_manager.execute(RewardHpAction(self.player_index))
         self._reward_chosen()
         self.game_manager.next()
+        self._record_turn_start(previous_state)
 
     def _reward_chosen(self) -> None:
         """In multiplayer, the reward is chosen until the server says so: the popup is not opened again."""
@@ -538,7 +556,9 @@ class GameViewModel:
             RewardStatAction(self.player_index, range=range_, attack=attack, defense=defense, move=move)
         )
         self._reward_chosen()
+        previous_state = self.game_manager.state()
         self.game_manager.next()
+        self._record_turn_start(previous_state)
 
     def is_state_active(self, state_type: type[AbcState]) -> bool:
         """
@@ -661,7 +681,9 @@ class GameViewModel:
         if self.is_spectating:
             return False
         if self.is_state_active(StateMonster):
+            previous_state = self.game_manager.state()
             self.game_manager.next()
+            self._record_turn_start(previous_state)
             self.autosave()  # already written after the monsters, unless the game was loaded meanwhile
             if self.game_manager.is_multiplayer:
                 self.game_manager.execute(RollDiceAction(self.player_index))
@@ -771,6 +793,7 @@ class GameViewModel:
         """
         previous_state = self.game_manager.state()
         self.game_manager.next()
+        self._record_turn_start(previous_state)
         return self.game_manager.state() is not previous_state
 
 

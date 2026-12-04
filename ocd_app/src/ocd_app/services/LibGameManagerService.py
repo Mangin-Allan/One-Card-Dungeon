@@ -52,6 +52,7 @@ class LibGameManagerService(IGameManagerService):
         self.manager = manager
         self._game_id = game_id
         self.save_id = save_id
+        self.turn_number = 1
 
     @classmethod
     def new_game(cls, map_path: str, players: list[AbcPlayer], game_id: str) -> "LibGameManagerService":
