@@ -152,6 +152,12 @@ async def create_room(payload: CreateRoomRequest, request: Request, _subject: st
             "ws_url": f"/ws/game/{room.room_id}/{idx}",
             # Partie chargée : les joueurs construisent leur plateau depuis la même sauvegarde.
             "save_data": party.save_data if party.launch_mode == LaunchMode.LOAD else None,
+            "custom_map_data": (
+                party.custom_map_data
+                if party.launch_mode == LaunchMode.NEW_GAME
+                and party.difficulty == DifficultyMode.PERSONALIZED
+                else None
+            ),
         })
     # La configuration est finie : au retour au menu, l'invité ne doit pas y être renvoyé.
     party.in_setup = False
