@@ -275,25 +275,26 @@ class RemoteGameManagerService(IGameManagerService):
                 self._board.createMap(int(state_data["level"]))
             else:
                 self._sync_board_level(int(state_data["level"]))
-        if restarted:
-            self.reset_turn_counter()
         self._round = game_round
         self._match_monsters(list(state_data.get("monsters", {})))
-        self._apply_delta(state_data, count_turn=not restarted)
+        self._apply_delta(state_data)
         self.dirty = True
 
-    def _apply_delta(self, changes: dict[str, Any], *, count_turn: bool = True) -> None:
+    def _apply_delta(self, changes: dict[str, Any]) -> None:
         if "level" in changes:
             self._sync_board_level(int(changes["level"]))
+
+        if "turn_number" in changes:
+            turn_number = changes["turn_number"]
+            if not isinstance(turn_number, int) or isinstance(turn_number, bool) or turn_number < 1:
+                raise ValueError("The server sent an invalid turn number.")
+            self.turn_number = turn_number
 
         if "current_state" in changes:
             state_cls = STATE_CLASS_MAP.get(changes["current_state"])
             if state_cls:
-                previous_state = self._state
                 self._state = _mirror_state(state_cls)
                 self._past_actions = []
-                if count_turn and state_cls is StateRollDice and not isinstance(previous_state, StateRollDice):
-                    self.advance_turn_counter()
         if "past_actions" in changes:
             for key, action in changes["past_actions"].items():
                 if action["reversible"] == True:
@@ -448,7 +449,6 @@ class RemoteGameManagerService(IGameManagerService):
 
     def restart(self) -> None:
         """Ask the server to start the game again (player 1): it sends the new game to both players."""
-        self.reset_turn_counter()
         self.bridge.send({"action": "RESTART"})
 
     @staticmethod

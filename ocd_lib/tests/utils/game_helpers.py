@@ -28,6 +28,7 @@ def new_game(levels: list[list[str]], monster: Monster, player: AbcPlayer) -> Ga
     game.player_manager = PlayerManager()
     game.monster_manager = MonsterManager()
     game.state = StateRollDice(game.board)
+    game.turn_number = 1
     return game
 
 

@@ -21,6 +21,29 @@ def test_initializes_with_a_roll_dice_state():
     manager = GameManager.new_game(GRID_PATH, [sample_player()])
 
     assert isinstance(manager.state, StateRollDice)
+    assert manager.turn_number == 1
+
+
+def test_turn_number_advances_when_a_new_dice_phase_starts():
+    manager, _ = make_game_manager()
+    current_state = Mock()
+    current_state.next.return_value = StateRollDice
+    manager.state = current_state
+
+    manager.next()
+
+    assert manager.turn_number == 2
+
+
+def test_turn_number_does_not_advance_between_other_states():
+    manager, _ = make_game_manager()
+    current_state = Mock()
+    current_state.next.return_value = StateRollDice
+    manager.state = StateRollDice(manager.board)
+
+    manager.next()
+
+    assert manager.turn_number == 1
 
 
 def test_next_builds_and_stores_the_state():
@@ -138,12 +161,23 @@ def test_loading_a_saved_game_resumes_on_the_saved_level():
 def test_a_saved_game_can_be_loaded_back():
     manager, board = make_game_manager()
     board.players[0].hp = 3
+    manager.turn_number = 8
 
     loaded = GameManager.from_save(manager.serialise())
 
     assert loaded.board.current_map_index == board.current_map_index
     assert loaded.board.players[0].hp == 3
     assert loaded.board.players[0].name == board.players[0].name
+    assert loaded.turn_number == 8
+
+
+def test_a_legacy_save_without_a_turn_number_starts_at_turn_one():
+    saved_data = json.loads(make_game_manager()[0].serialise())
+    del saved_data["turn_number"]
+
+    loaded = GameManager.from_save(json.dumps(saved_data))
+
+    assert loaded.turn_number == 1
 
 
 def test_a_saved_game_resumes_with_the_entities_where_they_were():

@@ -56,23 +56,32 @@ def test_full_state_interprets_the_current_state_and_action_history(bridge: Magi
     assert not service.can_reverse(0)
 
 
-def test_turn_counter_advances_when_the_server_starts_a_turn(bridge: MagicMock) -> None:
+def test_turn_counter_comes_from_the_server_state(bridge: MagicMock) -> None:
     service = RemoteGameManagerService("r1", 0, _board())
     assert service.turn_number == 1
 
-    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": "StateMonster"}})
+    _receive(
+        service,
+        {"type": "STATE_DELTA", "changes": {"current_state": "StateMonster", "turn_number": 1}},
+    )
     assert isinstance(service.state(), StateMonster)
     assert service.turn_number == 1
 
-    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": "StateRollDice"}})
+    _receive(
+        service,
+        {"type": "STATE_DELTA", "changes": {"current_state": "StateRollDice", "turn_number": 2}},
+    )
     assert isinstance(service.state(), StateRollDice)
     assert service.turn_number == 2
 
-    _receive(service, {"type": "STATE_DELTA", "changes": {"current_state": "StateRollDice"}})
+    _receive(
+        service,
+        {"type": "STATE_DELTA", "changes": {"current_state": "StateRollDice", "turn_number": 2}},
+    )
     assert service.turn_number == 2
 
 
-def test_restarted_game_resets_turn_counter(bridge: MagicMock) -> None:
+def test_restarted_game_uses_turn_number_from_the_server_snapshot(bridge: MagicMock) -> None:
     service = RemoteGameManagerService("r1", 0, _board())
     service.turn_number = 5
 
@@ -80,7 +89,7 @@ def test_restarted_game_resets_turn_counter(bridge: MagicMock) -> None:
         service,
         {
             "type": "FULL_STATE",
-            "state": {"current_state": "StateRollDice", "level": 0, "round": 1},
+            "state": {"current_state": "StateRollDice", "level": 0, "round": 1, "turn_number": 1},
         },
     )
 

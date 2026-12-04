@@ -52,7 +52,6 @@ class LibGameManagerService(IGameManagerService):
         self.manager = manager
         self._game_id = game_id
         self.save_id = save_id
-        self.turn_number = 1
 
     @classmethod
     def new_game(cls, map_path: str, players: list[AbcPlayer], game_id: str) -> "LibGameManagerService":
@@ -93,6 +92,11 @@ class LibGameManagerService(IGameManagerService):
         game = cls(GameManager.from_save(save_json), game_id, save_id)
         game.crash_id = crash_id
         return game
+
+    @property
+    def turn_number(self) -> int:
+        """Return the turn number tracked and serialized by the game library."""
+        return self.manager.turn_number
 
     def next(self) -> None:
         """Advance the game state to the next turn."""

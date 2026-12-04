@@ -100,14 +100,6 @@ class IGameManagerService(ABC):
     bot_driver: BotDriver | None = None
     turn_number: int
 
-    def advance_turn_counter(self) -> None:
-        """Record that a new turn has started."""
-        self.turn_number += 1
-
-    def reset_turn_counter(self) -> None:
-        """Reset the turn counter when the game restarts."""
-        self.turn_number = 1
-
     @abstractmethod
     def serialise(self) -> str:
         """Return the JSON of the current game, to save it."""
