@@ -54,6 +54,8 @@ class NavigationManager:
             view: The view class (or factory) to instantiate and display.
         """
         self._current_factory = view
+        previous = self.current_view
+        previous.dispose()  # before the new view: it may subscribe to the same view model
         self.current_view = view(self.screen, self)
 
     def set_screen(self, screen: Surface) -> None:
@@ -65,4 +67,5 @@ class NavigationManager:
         """
         self.screen = screen
         if not self.current_view.resize(screen):
+            self.current_view.dispose()
             self.current_view = self._current_factory(self.screen, self)

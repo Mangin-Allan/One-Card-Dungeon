@@ -1,23 +1,34 @@
 """The pause menu, opened from the game: resume, save or quit."""
 
-from collections.abc import Callable
 from typing import ClassVar
 
 import pygame
-from ocd_app.components.Button import Button
+from pygame.event import Event
+from pygame.surface import Surface
+
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
-from ocd_app.view_models.ButtonModel import ButtonModel
+from ocd_app.ui.Align import Align
+from ocd_app.ui.Column import Column
+from ocd_app.ui.controls.ButtonNode import ButtonNode
+from ocd_app.ui.controls.Label import Label
+from ocd_app.ui.controls.Picture import Picture
+from ocd_app.ui.controls.PopupFrame import PopupFrame
+from ocd_app.ui.controls.Shortcut import Shortcut
+from ocd_app.ui.Insets import Insets
+from ocd_app.ui.Node import Node
+from ocd_app.ui.Spacer import Spacer
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuMessage, PauseMenuViewModel
-from ocd_app.views.AbcView import AbcView
-from pygame.rect import Rect
-from pygame.surface import Surface
+from ocd_app.views.ComposedView import ComposedView
 
 
-class PauseMenuView(AbcView):
+class PauseMenuView(ComposedView):
     """
     The settings popup of the game, shown above the game view: resume, save and exit, or exit.
+
+    The view only describes the popup; the message follows the view model, the buttons redraw
+    themselves on hover, and Escape resumes the game.
 
     Attributes:
         PANEL_SIZE (tuple[int, int]): The size of the popup.
@@ -25,21 +36,14 @@ class PauseMenuView(AbcView):
         BUTTON_GAP (int): The space between two buttons.
         theme (Theme): The colors and the fonts to draw with.
         view_model (PauseMenuViewModel): The content and the actions of the popup.
-        backdrop (Surface): A copy of the screen when the popup is created: the game behind.
-        veil (Surface): The translucent layer that darkens the game behind the popup.
-        panel (Rect): The position and the size of the popup.
-        buttons (list[Button]): The buttons of the popup, the first one is the primary action.
-
-    Methods:
-        handle_event(self, event: pygame.event.Event) -> None:
-            Run the actions that match a pygame event, redraw when the hovered button changes.
-        draw(self) -> None:
-            Draw the backdrop, the veil and the popup.
+        backdrop (Surface): The game behind the popup (the screen when the popup opens), darkened.
+        buttons (list[ButtonNode]): The buttons of the popup, the first one is the primary action.
     """
 
     PANEL_SIZE: tuple[int, int] = (400, 300)
     SIDE_MARGIN: int = 48
     BUTTON_GAP: int = 2 * Theme.GRID
+    VEIL_ALPHA: int = 200
     MESSAGE_KEYS: ClassVar[dict[PauseMenuMessage, str]] = {
         PauseMenuMessage.SAVE_FAILED: "pause_save_failed",
     }
@@ -59,78 +63,62 @@ class PauseMenuView(AbcView):
             navigation_manager (NavigationManager): The manager used to change view.
             view_model (PauseMenuViewModel): The content and the actions of the popup.
         """
-        screen_size = screen.get_size()
         self.theme: Theme = navigation_manager.theme
         self.i18n = InternationalisationService.getInstance()
         self.view_model = view_model
+        # The game and its veil, blended once: one blit per drawing instead of two full screen ones.
         self.backdrop: Surface = screen.copy()
-        self.veil = Surface(screen_size, pygame.SRCALPHA)
-        self.veil.fill((*self.theme.CHARBON, 200))
-        self.panel = Rect((0, 0), self.PANEL_SIZE)
-        self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
-
-
-        button_models = [
-            ButtonModel("resume", self.i18n.getValue("pause_resume"), True),
-            ButtonModel("save_and_exit", self.i18n.getValue("pause_save_and_exit"), False),
-            ButtonModel("exit", self.i18n.getValue("pause_exit"), False),
-        ]
-        actions: dict[str, Callable[[], None]] = {
-            "resume": view_model.resume,
-            "save_and_exit": view_model.save_and_exit,
-            "exit": view_model.exit,
-        }
-        step = self.theme.BUTTON_HEIGHT + self.BUTTON_GAP
-        first_top = self.panel.bottom - 32 - len(button_models) * step + self.BUTTON_GAP
-        self.buttons: list[Button] = []
-        for index, model in enumerate(button_models):
-            rect = Rect(0, 0, self.panel.width - 2 * self.SIDE_MARGIN, self.theme.BUTTON_HEIGHT)
-            rect.centerx = self.panel.centerx
-            rect.top = first_top + index * step
-            self.buttons.append(Button(rect, self.theme, model.label, actions[model.action], primary=model.primary))
-
-        self.title = self.theme.get_font(32).render(self.i18n.getValue("pause_title"), False, self.theme.OS_CLAIR)
-        self.title_rect = self.title.get_rect(center=(self.panel.centerx, self.panel.top + 40))
+        veil = Surface(screen.get_size(), pygame.SRCALPHA)
+        veil.fill((*self.theme.CHARBON, self.VEIL_ALPHA))
+        self.backdrop.blit(veil, (0, 0))
+        self.buttons: list[ButtonNode] = []
         super().__init__(screen, navigation_manager)
 
-    def handle_event(self, event: pygame.event.Event) -> None:
-        """
-        Run the actions that match a pygame event.
-        A click runs the action of the button, Escape resumes the game.
+    def compose(self) -> Node:
+        """The darkened game, the popup in the middle, and Escape to resume."""
+        theme, vm, text = self.theme, self.view_model, self.i18n.getValue
+        self.buttons = [
+            ButtonNode(theme, text("pause_resume"), vm.resume, primary=True),
+            ButtonNode(theme, text("pause_save_and_exit"), vm.save_and_exit),
+            ButtonNode(theme, text("pause_exit"), vm.exit),
+        ]
+        width, height = self.PANEL_SIZE
+        return Node(children=[
+            Picture(self.backdrop),
+            Align(
+                PopupFrame(theme, width=width, height=height, children=[
+                    Column(padding=Insets(top=2 * theme.GRID), gap=theme.GRID // 2, children=[
+                        Label(theme, text("pause_title"), size=32, color=theme.OS_CLAIR, height=48),
+                        Label(
+                            theme,
+                            vm.message.map(self._message_text),
+                            size=2 * theme.GRID,
+                            color=theme.ROUGE_HORREUR_CLAIR,
+                            height=20,
+                        ),
+                    ]),
+                    Column(
+                        padding=Insets(self.SIDE_MARGIN, 0, self.SIDE_MARGIN, 4 * theme.GRID),
+                        gap=self.BUTTON_GAP,
+                        children=[Spacer(), *self.buttons],
+                    ),
+                ]),
+                anchor="center",
+            ),
+            Shortcut(pygame.K_ESCAPE, vm.resume),
+        ])
 
-        Args:
-            event (pygame.event.Event): The event to handle.
-        """
+    def _message_text(self, message: PauseMenuMessage) -> str:
+        """The text of a message of the view model (nothing for NONE)."""
+        key = self.MESSAGE_KEYS.get(message)
+        return "" if key is None else self.i18n.getValue(key)
+
+    def handle_event(self, event: Event) -> None:
+        """Go back to the main menu if the other player has left the game, otherwise let the tree act."""
         if self.view_model.leave_if_ended():
             return
-        if event.type == pygame.MOUSEMOTION:
-            self.refresh_rects([button.rect for button in self.buttons if button.update_hover(event.pos)])
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            for button in self.buttons:
-                if button.click(event.pos):
-                    if self.navigation_manager.current_view is self:
-                        self.refresh()  # the game was not saved: show why
-                    break
-        elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            self.view_model.resume()
+        super().handle_event(event)
 
-    def draw(self) -> None:
-        """
-        Draw the backdrop, darkened by the veil, then the popup.
-        The backdrop is drawn again each time, so the translucent veil never piles up.
-        """
-        self.screen.blit(self.backdrop, (0, 0))
-        self.screen.blit(self.veil, (0, 0))
-        pygame.draw.rect(self.screen, (0, 0, 0), self.panel.move(0, 4))
-        pygame.draw.rect(self.screen, self.theme.FER_NOIR, self.panel)
-        pygame.draw.rect(self.screen, self.theme.GRIS_BORD, self.panel, 2)
-        pygame.draw.rect(self.screen, self.theme.CUIVRE, (self.panel.left + 32, self.panel.top, self.panel.width - 64, 2))
-        self.screen.blit(self.title, self.title_rect)
-        if self.view_model.message is not PauseMenuMessage.NONE:
-            message_text = self.i18n.getValue(self.MESSAGE_KEYS[self.view_model.message])
-            message = self.theme.get_font(self.theme.GRID * 2).render(
-                message_text, False, self.theme.ROUGE_HORREUR_CLAIR
-            )
-            self.screen.blit(message, message.get_rect(center=(self.panel.centerx, self.title_rect.bottom + 18)))
-        for button in self.buttons:
-            button.draw(self.screen)
+    def resize(self, screen: Surface) -> bool:
+        """The backdrop is a picture of the old screen: the popup is created again on the new one."""
+        return False

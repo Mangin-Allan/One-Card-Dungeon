@@ -67,7 +67,7 @@ def test_a_failed_save_keeps_the_game_open_and_says_it() -> None:
 
     view_model.save_and_exit()
 
-    assert view_model.message is PauseMenuMessage.SAVE_FAILED
+    assert view_model.message.value is PauseMenuMessage.SAVE_FAILED
     on_exit.assert_not_called()
     navigation.goto.assert_not_called()
 
@@ -80,7 +80,7 @@ def test_saving_again_after_a_failure_leaves_the_game() -> None:
     view_model.save_and_exit()
     view_model.save_and_exit()
 
-    assert view_model.message is PauseMenuMessage.NONE
+    assert view_model.message.value is PauseMenuMessage.NONE
     navigation.goto.assert_called_once_with(HomeView)
 
 
