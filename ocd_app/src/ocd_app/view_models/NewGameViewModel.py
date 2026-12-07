@@ -7,6 +7,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.view_models.BotDriver import BotDriver
 from ocd_lib.ai.BotPlayer import BotPlayer
 from ocd_lib.ai.Genome import Genome
@@ -240,7 +241,7 @@ class NewGameViewModel:
 
     def build_partner(self) -> BotPlayer:
         """The bot partner (player 2), with the finisher of the duo couple of its character (its solo genome while there is none)."""
-        return BotPlayer(Genome.for_duo_player(self.characters[1], 1), player=1)
+        return LocalCoopGameManagerService.partner_for(self.characters[1])
 
     def build_players(self) -> list[AbcPlayer]:
         """Create the selected players with the default starting statistics."""

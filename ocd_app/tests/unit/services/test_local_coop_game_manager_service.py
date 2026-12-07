@@ -115,3 +115,10 @@ def test_the_partner_plays_a_game_shown_on_screen():
     partner_plays_until(coop, StatePlayer)
     coop.next()  # fin du tour du joueur
     partner_plays_until(coop, StateMonster)
+
+
+def test_no_crash_copy_while_the_player_is_dead():
+    coop = new_coop()
+    coop.board().players[0].hp = 0
+
+    assert coop.turn_save() is None

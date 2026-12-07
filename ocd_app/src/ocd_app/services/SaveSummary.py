@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from ocd_app.services.GameId import is_bot_game_id
+
 
 @dataclass(frozen=True)
 class SaveSummary:
@@ -20,6 +22,8 @@ class SaveSummary:
     Methods:
         title (property) -> str:
             The first player of the game, or the name of the save without players.
+        with_bot (property) -> bool:
+            Whether the save is a game of the player with a bot partner.
         save_id, crash_id (property) -> int | None:
             Where a game loaded from this save is saved, and its crash copy.
     """
@@ -39,6 +43,11 @@ class SaveSummary:
     @property
     def is_multiplayer(self) -> bool:
         return len(self.players) > 1
+
+    @property
+    def with_bot(self) -> bool:
+        """Whether the save is a game of the player with a bot partner (named by new_bot_game_id)."""
+        return not self.is_multiplayer and is_bot_game_id(self.name)
 
     @property
     def save_id(self) -> int | None:

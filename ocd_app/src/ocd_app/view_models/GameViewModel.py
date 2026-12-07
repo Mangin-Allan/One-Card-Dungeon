@@ -163,8 +163,7 @@ class GameViewModel:
         self.player_view_model: PlayerViewModel = PlayerViewModelFactory.create(game_manager, self.player_index)
         self.zones_hidden = False
         # The player who saves the game keeps its crash copy (autosave), from screen to screen.
-        # A game with a bot partner is not saved: it is a game to watch the bots.
-        if self.shows_settings and game_manager.auto_save is None and not game_manager.has_partner_bot:
+        if self.shows_settings and game_manager.auto_save is None:
             game_manager.auto_save = AutoSave(game_manager, self.save_service)
         self.autosave()
 
@@ -610,11 +609,13 @@ class GameViewModel:
     def can_save(self) -> bool:
         """The game is paused and saved between two turns only: once the monsters have played
         (StateMonster, the Roll Dice button is waiting) or before the dice are rolled, while the
-        player is alive; by player 1 only in multiplayer."""
+        player is alive; by player 1 only in multiplayer. With a bot partner, not while the player
+        is dead: the game waits for the heal of the next level (or is lost with the bot)."""
         between_turns = self.is_state_active(StateRollDice) or (
             self.is_state_active(StateMonster) and not self.is_game_over
         )
-        return self.shows_settings and between_turns
+        dead_beside_its_bot = self.game_manager.has_partner_bot and self.player.hp <= 0
+        return self.shows_settings and between_turns and not dead_beside_its_bot
 
     def leave_if_ended(self) -> bool:
         """

@@ -8,6 +8,7 @@ from ocd_app.shared.BotThinking import BotThinking
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.ai.BotPlayer import BotPlayer
+from ocd_lib.ai.Genome import Genome
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.CoopTurn import CoopTurn
@@ -29,7 +30,8 @@ class LocalCoopGameManagerService(LibGameManagerService):
     server (CoopTurn), and the partner plays like a remote player whose actions arrive one by one
     (consume_dirty, the callback of set_on_state_updated). The partner rolls and chooses its reward
     at once; its dice and its turn are computed in the background and played one step at a time
-    (play_partner_bot). The game is not saved: it is a game to watch the bots.
+    (play_partner_bot). The game is saved like a solo game, under the name of a game with a bot
+    (new_bot_game_id), so it is loaded again with its bot partner.
 
     Attributes:
         turn (CoopTurn): The order of the turns.
@@ -39,6 +41,10 @@ class LocalCoopGameManagerService(LibGameManagerService):
     Methods:
         start(cls, map_path: str, players: list[AbcPlayer], game_id: str, partner: BotPlayer) -> LocalCoopGameManagerService:
             Start a new game of two players.
+        partner_for(character: str) -> BotPlayer:
+            The bot partner of a character.
+        from_save(cls, save_json: str, game_id: str, save_id: int | None, crash_id: int | None = None) -> LocalCoopGameManagerService:
+            Open a saved game of the player with a bot partner.
         play_partner_bot(self) -> None:
             Play the next step of the bot partner, if it is its turn and its decision is ready.
     """
@@ -92,6 +98,49 @@ class LocalCoopGameManagerService(LibGameManagerService):
     def active_player_index(self) -> int:
         return self.turn.active_player
 
+    @staticmethod
+    def partner_for(character: str) -> BotPlayer:
+        """
+        The bot partner (player 2) of a character: the finisher of the duo couple of its class (its
+        solo genome while there is none). The same bot at the start of a game and once it is loaded.
+
+        Args:
+            character (str): The name of the class of player 2 (Barbarian, Witch, Ranger, Paladin, PlayerBase).
+
+        Returns:
+            BotPlayer: The bot that plays player 2.
+        """
+        return BotPlayer(Genome.for_duo_player(character, 1), player=1)
+
+    @classmethod
+    def from_save(
+        cls, save_json: str, game_id: str, save_id: int | None, crash_id: int | None = None
+    ) -> "LocalCoopGameManagerService":
+        """
+        Open a saved game of the player with a bot partner: player 2 is played by the bot again
+        (partner_for its character). The game was saved while the player was alive (see turn_save).
+
+        Args:
+            save_json (str): The JSON of the saved game.
+            game_id (str): The identifier of the game, the name of the save.
+            save_id (int | None): The save in the API, replaced when the game is saved again
+                (None for the crash copy of a game never saved).
+            crash_id (int | None): The crash copy the game was loaded from, which its autosave goes on writing.
+
+        Returns:
+            LocalCoopGameManagerService: The saved game, ready to be played again.
+
+        Raises:
+            ValueError: If the text is not valid JSON.
+            TypeError: If the JSON is not a valid saved game.
+            IndexError: If the saved game has no player 2.
+        """
+        manager = GameManager.from_save(save_json)
+        game = cls(manager, game_id, cls.partner_for(manager.board.players[1].name))
+        game.save_id = save_id
+        game.crash_id = crash_id
+        return game
+
     # Les listes sont des copies : l'écran ajoute le joueur à son action (comme en réseau, où le
     # serveur renvoie ensuite les siennes). Ici, seul CoopTurn les tient à jour.
     @property
@@ -105,6 +154,18 @@ class LocalCoopGameManagerService(LibGameManagerService):
     @property
     def rewarded_players(self) -> list[int]:
         return list(self.turn.rewarded)
+
+    def turn_save(self) -> str | None:
+        """
+        The JSON of the game between two turns, for its crash copy: none while the player of the
+        screen is dead, like its save (a dead player comes back with the heal of the next level).
+
+        Returns:
+            str | None: The game between two turns while the player of the screen is alive, else None.
+        """
+        if self.manager.board.players[self.player_index].hp <= 0:
+            return None
+        return super().turn_save()
 
     def execute(self, action: IAction) -> None:
         """

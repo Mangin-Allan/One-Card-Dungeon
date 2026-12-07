@@ -53,6 +53,7 @@
   "load_delete_confirm_title": "DELETE THIS SAVE?",
   "load_with_player": "WITH",
   "load_solo": "SOLO",
+  "load_solo_with_bot": "SOLO WITH BOT",
   "load_crash": "CRASH",
 
   "leader_board_title": "LEADERBOARD",

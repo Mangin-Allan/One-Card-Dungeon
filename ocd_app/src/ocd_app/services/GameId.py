@@ -27,3 +27,34 @@ def new_game_id(pseudos: list[str], token: str | None = None) -> str:
     parts.extend(pseudos)
     parts.append(token)
     return "_".join(parts)
+
+
+# The players of a game with a bot partner in its identifier: its save is loaded again with its bot.
+BOT_PLAYERS = "bot"
+
+
+def new_bot_game_id(token: str | None = None) -> str:
+    """
+    Build the identifier of a new game of the player with a bot partner: "game_bot_" then a piece of GUID.
+
+    Args:
+        token (str | None): The unique part of the identifier. A new piece of GUID by default.
+
+    Returns:
+        str: The identifier, for example "game_bot_3f9a1c2e".
+    """
+    return new_game_id([BOT_PLAYERS], token)
+
+
+def is_bot_game_id(game_id: str) -> bool:
+    """
+    Whether an identifier is the one of a game with a bot partner (new_bot_game_id).
+
+    Args:
+        game_id (str): The identifier of a game, the name of its save.
+
+    Returns:
+        bool: True for a game with a bot partner. A game of two players whose first one is called
+            "bot" has the same start: the players of its save tell it apart.
+    """
+    return game_id.startswith(f"game_{BOT_PLAYERS}_")
