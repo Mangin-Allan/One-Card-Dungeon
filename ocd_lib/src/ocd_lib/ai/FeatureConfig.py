@@ -27,6 +27,15 @@ class FeatureConfig:
             against the defense of the player ("degats_restants" in the genome file). Default: False
         range_skill (bool): The reward vector has the chance that the range plus the die of the ranger
             skill beats the range of the next monster, 0 for another class ("skill_portee"). Default: False
+        cooperation (bool): A genome of a couple trained with two players ("cooperation" in the genome
+            file). The threat counts every monster, as
+            alone (the target of a monster changes as soon as a player moves). The action vector has the
+            threat on the partner, the danger for the team, the share of the monsters on the player, the monsters
+            both players can hit, the ones the partner can finish, the distance to the partner, and the
+            threat on the player again when the partner is dead (to play alone with other weights). The
+            reward vector has the team chances to pierce and to tank the next monster, the time for the
+            team to clear the next level and how close the stats of the player are to the partner's.
+            Default: False
 
     Methods:
         action_size(self) -> int:
@@ -50,10 +59,14 @@ class FeatureConfig:
     remaining_levels: bool = False
     remaining_damage: bool = False
     range_skill: bool = False
+    cooperation: bool = False
 
     # Taille des vecteurs sans les features optionnelles
     BASE_ACTION_SIZE = 18
     BASE_REWARD_SIZE = 14
+    # Coopération : 7 features du partenaire et de l'équipe, 3 de la menace quand le partenaire est mort
+    COOPERATION_ACTION_SIZE = 10
+    COOPERATION_REWARD_SIZE = 4
 
     @property
     def action_size(self) -> int:
@@ -64,6 +77,7 @@ class FeatureConfig:
             + (3 if self.relatives else 0)
             + (4 if self.next_turn else 0)
             + (1 if self.skill else 0)
+            + (self.COOPERATION_ACTION_SIZE if self.cooperation else 0)
         )
 
     @property
@@ -76,6 +90,7 @@ class FeatureConfig:
             + (1 if self.remaining_levels else 0)
             + (1 if self.remaining_damage else 0)
             + (1 if self.range_skill else 0)
+            + (self.COOPERATION_REWARD_SIZE if self.cooperation else 0)
         )
 
     @classmethod
@@ -132,4 +147,5 @@ class FeatureConfig:
             remaining_levels=bool(data.get("etages_restants", False)),
             remaining_damage=bool(data.get("degats_restants", False)),
             range_skill=bool(data.get("skill_portee", False)),
+            cooperation=bool(data.get("cooperation", False)),
         )

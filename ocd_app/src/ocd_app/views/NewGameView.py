@@ -16,6 +16,7 @@ from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogSer
 from ocd_app.services.GameId import new_game_id
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
+from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.AsyncTaskRunner import AsyncTask
 from ocd_app.shared.IAuthService import IAuthService
@@ -39,7 +40,9 @@ class NewGameView(AbcView):
     """
     Let the players choose their characters and the difficulty, then start a game.
 
-    In solo mode (player_count=1), it launches a local LibGameManagerService.
+    In solo mode (player_count=1), it launches a local LibGameManagerService, or a local
+    LocalCoopGameManagerService once a bot partner is added (Add bot): player 1 is the player or
+    the bot (Player : Human / AI), player 2 is the bot partner.
     In co-op mode (player_count=2), choices are synchronized in real time via IPartyService
     and only the party leader can start the game on the server.
     """
@@ -78,8 +81,10 @@ class NewGameView(AbcView):
         self.message = ""
         self._right_arrows_x = screen.get_width() - self.MARGIN - self.ARROW_SIZE
 
+        self._partner_arrows: list[Button] = []
         self._add_character_buttons()
         self.bot_button = self._add_bot_button(screen.get_width())
+        self.partner_button = self._add_partner_button()
         self._add_difficulty_buttons(screen.get_width())
         self.start_button = self._add_start_button(screen.get_size())
         self._add_back_button()
@@ -116,6 +121,8 @@ class NewGameView(AbcView):
 
     def _player_label(self, player: int) -> str:
         if not self._is_multiplayer():
+            if player == 1:
+                return ""  # le bouton Add bot / Remove bot tient lieu d'étiquette
             return self.i18n.getValue("new_game_player").format(number=player + 1)
         members = getattr(IPartyService.instance(), "party", {}).get("members", [])
         if 0 <= player < len(members):
@@ -270,13 +277,16 @@ class NewGameView(AbcView):
 
     def _add_character_buttons(self) -> None:
         my_slot = self._my_slot_index()
-        for player in range(self.view_model.player_count):
+        for player in range(self._row_count()):
             for x, label, step in ((self.ARROWS_LEFT_X, "<", -1), (self._right_arrows_x, ">", 1)):
                 rect = Rect(x, self._row_y(player), self.ARROW_SIZE, self.ARROW_SIZE)
                 action = partial(self._cycle_character_click, player, step)
                 button = Button(rect, self.theme, label, action)
                 # En multijoueur, seul le joueur propriétaire de la ligne peut modifier sa classe
                 button.enabled = (not self._is_multiplayer()) or (player == my_slot)
+                if player >= self.view_model.player_count:  # la ligne du bot partenaire
+                    button.enabled = self.view_model.bot_partner
+                    self._partner_arrows.append(button)
                 self.buttons.append(button)
                 self._dirty_on_click[button] = partial(self._character_row_rects, player)
 
@@ -294,6 +304,27 @@ class NewGameView(AbcView):
         self.buttons.append(button)
         self._dirty_on_click[button] = lambda: [button.rect]
         return button
+
+    def _add_partner_button(self) -> Button:
+        """Add the button that adds or removes the bot partner, in place of the label of its row (solo only)."""
+        rect = Rect(
+            self.MARGIN,
+            self._row_y(1) + (self.ARROW_SIZE - self.BOT_BUTTON_HEIGHT) // 2,
+            self.ARROWS_LEFT_X - self.MARGIN - self.theme.GRID,
+            self.BOT_BUTTON_HEIGHT,
+        )
+        button = Button(rect, self.theme, self.view_model.partner_label, self._toggle_partner)
+        button.enabled = self.view_model.can_add_bot_partner
+        self.buttons.append(button)
+        self._dirty_on_click[button] = lambda: [button.rect, *self._character_row_rects(1)]
+        return button
+
+    def _toggle_partner(self) -> None:
+        """Add a bot as player 2 (it gets its own character row), or remove it."""
+        self.view_model.toggle_bot_partner()
+        self.partner_button.label = self.view_model.partner_label
+        for arrow in self._partner_arrows:
+            arrow.enabled = self.view_model.bot_partner
 
     def _toggle_bot(self) -> None:
         """The bot plays the game (with the chosen character and difficulty), or the player again."""
@@ -378,8 +409,15 @@ class NewGameView(AbcView):
                 self.refresh()
             return
 
-        # --- Mode Solo local ---
-        map_path = self._resolve_map_path(config, folder="onePlayer")
+        # --- Mode Solo local, avec ou sans bot partenaire ---
+        map_path = self._resolve_map_path(config, folder=self.view_model.map_folder)
+        if config.bot_partner:
+            coop = LocalCoopGameManagerService.start(
+                str(map_path), self.view_model.build_players(), new_game_id([]), self.view_model.build_partner()
+            )
+            coop.bot_driver = self.view_model.build_bot_driver(coop.manager, coop.turn)
+            self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, coop))
+            return
         game_manager = LibGameManagerService.new_game(
             str(map_path), self.view_model.build_players(), new_game_id([])
         )
@@ -424,8 +462,12 @@ class NewGameView(AbcView):
     def _row_y(self, player: int) -> int:
         return self.FIRST_ROW_Y + player * self.ROW_GAP
 
+    def _row_count(self) -> int:
+        """The character rows: the players of the screen, and in solo the row of the bot partner."""
+        return self.view_model.player_count + (1 if self.view_model.can_add_bot_partner else 0)
+
     def _difficulty_y(self) -> int:
-        return self._row_y(self.view_model.player_count) + 24
+        return self._row_y(self._row_count()) + 24
 
     def _draw_text(self, text: str, size: int, color: Color, **anchor: tuple[int, int]) -> None:
         """

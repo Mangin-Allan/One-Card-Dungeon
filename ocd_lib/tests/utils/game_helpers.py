@@ -18,9 +18,9 @@ def new_player(hp: int = 10, move: int = 1, attack: int = 1, defense: int = 1, r
     return PlayerBase(hp, 10, move, attack, defense, range, 0, 0, move, attack, defense)
 
 
-def new_game(levels: list[list[str]], monster: Monster, player: AbcPlayer) -> GameManager:
-    """A game on the first level, one grid (ascii drawing) per level."""
-    board = Board(grids=[make_grid(rows, monster) for rows in levels], players=[player])
+def new_game(levels: list[list[str]], monster: Monster, player: AbcPlayer, *others: AbcPlayer) -> GameManager:
+    """A game on the first level, one grid (ascii drawing) per level. The players take the 'P' tiles in reading order."""
+    board = Board(grids=[make_grid(rows, monster) for rows in levels], players=[player, *others])
     board.createMap(0)
     game = GameManager.__new__(GameManager)
     game.board = board

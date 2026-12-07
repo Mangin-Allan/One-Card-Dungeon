@@ -18,9 +18,9 @@ class BoardFeatures:
         config (FeatureConfig): The features to build.
 
     Methods:
-        action_vector(self, board: Board) -> list[float]:
+        action_vector(self, board: Board, player_index: int = 0) -> list[float]:
             The vector of a board during the turn of the player (after the monsters answer).
-        reward_vector(self, board: Board) -> list[float]:
+        reward_vector(self, board: Board, player_index: int = 0) -> list[float]:
             The vector of a board at the end of a level, after a reward (with the levels to come).
     """
 
@@ -33,6 +33,8 @@ class BoardFeatures:
     ESCAPE_MAX = 8.0
     HALF_TURNS = 15.0
     TURNS_WITHOUT_HIT = 200.0
+    # Prochains tours gardés en mémoire (vidée une fois pleine)
+    MEMORY_SIZE = 20_000
 
     def __init__(self, config: FeatureConfig) -> None:
         """
@@ -42,17 +44,21 @@ class BoardFeatures:
             config (FeatureConfig): The features the genome was trained with.
         """
         self.config = config
+        # Le prochain tour ne dépend que des positions et des stats de base, pas des dés du tour : le bot
+        # le recalculait à l'identique pour chaque façon de placer ses dés (la moitié du temps d'une partie).
+        self._next_turns: dict[tuple[object, ...], list[float]] = {}
 
     # ------------------------------------------------------------------
     # Vecteur d'action
     # ------------------------------------------------------------------
 
-    def action_vector(self, board: Board) -> list[float]:
+    def action_vector(self, board: Board, player_index: int = 0) -> list[float]:
         """
         The vector of a board during the turn of the player, or after the monsters answer.
 
         Args:
             board (Board): The board, with a current map.
+            player_index (int): The index of the player seen by the vector. Default: 0
 
         Returns:
             list[float]: The features, in the order of the action weights.
@@ -68,7 +74,7 @@ class BoardFeatures:
         height = len(tiles)
         width = len(tiles[0]) if height > 0 else 1
         total_levels = max(1, len(board.grids) - 1)
-        player = board.players[0]
+        player = board.players[player_index]
         base_monster = current_map.grid.monster
 
         free_neighbors = sum(
@@ -110,7 +116,10 @@ class BoardFeatures:
                 vector += [1.0, 0.0, 0.0]
             if self.config.next_turn:
                 vector += [1.0, 1.0, 0.0, 1.0]
-            return vector + self._skill(player)
+            return (
+                vector + self._skill(player)
+                + self._cooperation(player_index, current_map, alive, vector[6], vector[7], threat_attack)
+            )
 
         # 2. Monstres agrégés (invariants par permutation)
         base_hp = max(1, base_monster.hp)
@@ -154,14 +163,83 @@ class BoardFeatures:
 
         # 4. Ce que le joueur pourra faire au prochain tour
         if self.config.next_turn:
-            vector += self._next_turn(player, alive, current_map, threat_attack)
-        return vector + self._skill(player)
+            vector += self._remembered_next_turn(board.current_map_index, player, alive, current_map, threat_attack)
+        return (
+            vector + self._skill(player)
+            + self._cooperation(player_index, current_map, alive, vector[6], vector[7], threat_attack)
+        )
+
+    def _cooperation(
+        self,
+        player_index: int,
+        current_map: Map,
+        alive: list[AbcEntity],
+        damage: float,
+        threat: float,
+        threat_attack: int,
+    ) -> list[float]:
+        """
+        6. The partner and the team (cooperation genome): threat and lethal threat on the partner (every
+        monster that can reach it, as for the player: the target of a monster changes as soon as one of the
+        players moves), danger for the team (both can die), share of the monsters whose closest player is
+        the player, monsters both players can hit, monsters the partner can finish (in its range, killed by
+        one hit with a mean die), distance to the partner. Then the damage, threat and lethal threat of the player
+        again when the partner is dead: the player is alone and its death ends the game, a linear genome
+        needs other weights for it. damage and threat are the features of the player (already / 6).
+        """
+        if not self.config.cooperation:
+            return []
+        player = current_map.players[player_index]
+        lethal = 1.0 if threat_attack // (player.defense + self.MEAN_DIE) >= player.hp else 0.0
+        others = [i for i in range(len(current_map.players)) if i != player_index]
+        if not others or current_map.players[others[0]].hp <= 0:
+            return [0.0, 0.0, lethal, len(alive) / 4.0, 0.0, 0.0, 1.0, damage, threat, lethal]
+        partner = current_map.players[others[0]]
+        partner_attack = self._threat_attack(alive, partner, current_map)
+        partner_lethal = 1.0 if partner_attack // (partner.defense + self.MEAN_DIE) >= partner.hp else 0.0
+        partner_hits = [m for m in alive if VerifManager.is_in_range(partner, m, current_map)]
+        distance = VerifManager.optimal_travel(player.posx, player.posy, partner.posx, partner.posy, current_map)
+        return [
+            min(1.0, (partner_attack // max(1, partner.defense_total)) / 6.0),
+            partner_lethal,
+            lethal * partner_lethal,
+            sum(1 for m in alive if VerifManager.more_close_player(m, current_map) == player_index) / 4.0,
+            sum(1 for m in partner_hits if VerifManager.is_in_range(player, m, current_map)) / 4.0,
+            sum(1 for m in partner_hits if m.hp * m.defense <= partner.attack + self.MEAN_DIE) / 4.0,
+            min(1.0, distance / self.DISTANCE_MAX),
+            0.0,
+            0.0,
+            0.0,
+        ]
 
     def _skill(self, player: AbcPlayer) -> list[float]:
         """5. Whether the skill can still be used (a player without skill never has one)."""
         if not self.config.skill:
             return []
         return [1.0 if player.skill(0) is not None and player.skill_available else 0.0]
+
+    def _remembered_next_turn(
+        self,
+        level: int,
+        player: AbcPlayer,
+        alive: list[AbcEntity],
+        current_map: Map,
+        threat_attack: int,
+    ) -> list[float]:
+        """_next_turn, computed once for the same level, entities and base stats of the player."""
+        key = (
+            level,
+            player.posx, player.posy, player.move, player.attack, player.defense, player.range, threat_attack,
+            tuple((p.posx, p.posy) for p in current_map.players if p is not player and p.hp > 0),
+            tuple((m.posx, m.posy, m.hp, m.move, m.range, m.attack, m.defense) for m in alive),
+        )
+        known = self._next_turns.get(key)
+        if known is None:
+            if len(self._next_turns) >= self.MEMORY_SIZE:
+                self._next_turns.clear()
+            known = self._next_turn(player, alive, current_map, threat_attack)
+            self._next_turns[key] = known
+        return list(known)
 
     def _next_turn(
         self, player: AbcPlayer, alive: list[AbcEntity], current_map: Map, threat_attack: int
@@ -213,12 +291,13 @@ class BoardFeatures:
     # Vecteur de récompense
     # ------------------------------------------------------------------
 
-    def reward_vector(self, board: Board) -> list[float]:
+    def reward_vector(self, board: Board, player_index: int = 0) -> list[float]:
         """
         The vector of a board at the end of a level, after a reward: the player against the next level.
 
         Args:
             board (Board): The board, with a current level.
+            player_index (int): The index of the player seen by the vector. Default: 0
 
         Returns:
             list[float]: The features, in the order of the reward weights.
@@ -229,7 +308,7 @@ class BoardFeatures:
         if board.current_map_index is None:
             raise ValueError("The board has no current level.")
 
-        player = board.players[0]
+        player = board.players[player_index]
         next_index = min(board.current_map_index + 1, len(board.grids) - 1)
         next_grid = board.grids[next_index]
         next_monster = next_grid.monster
@@ -269,7 +348,9 @@ class BoardFeatures:
             hits = sum((player.attack + die) // max(1, hardest.defense) for die in range(1, 7)) / 6.0
             turns = hardest.hp / hits if hits > 0 else self.TURNS_WITHOUT_HIT
             vector.append(turns / (turns + self.HALF_TURNS))
-        outlooks = [self._level_outlook(player, max(1, self._monster_count(grid)), grid.monster) for grid in remaining]
+        outlooks = [
+            self._level_outlook(player, max(1, self._monster_count(grid)), grid.monster) for grid in remaining
+        ]
         if self.config.remaining_levels:
             vector.append(sum(outlook[1] for outlook in outlooks) / len(outlooks))
         if self.config.remaining_damage:
@@ -277,7 +358,42 @@ class BoardFeatures:
         if self.config.range_skill:
             has_skill = isinstance(player.skill(0), RangerAction)
             vector.append(self._die_chance(next_monster.range - player.range + 1) if has_skill else 0.0)
+        if self.config.cooperation:
+            vector += self._team_reward(board, player_index, next_monster, self._monster_count(next_grid))
         return vector
+
+    def _team_reward(self, board: Board, player_index: int, next_monster: AbcEntity, count: int) -> list[float]:
+        """
+        The team against the next level (cooperation genome): the best chances to pierce and to tank the
+        next monster between the players (one player enough), the time to clear the next level with the
+        attacks of both, and how close the stats of the player are to the partner's (cosine of the
+        attack, defense, range and move once their mean is removed: 1 for the same build, -1 for opposite
+        ones, 0 without a partner).
+        """
+        players = board.players
+        hits = sum(
+            sum((p.attack + die) // max(1, next_monster.defense) for die in range(1, 7)) / 6.0 for p in players
+        )
+        turns = max(1, count) * next_monster.hp / hits if hits > 0 else self.TURNS_WITHOUT_HIT
+        others = [p for i, p in enumerate(players) if i != player_index]
+        return [
+            max(self._die_chance(next_monster.defense - p.attack) for p in players),
+            max(self._die_chance(next_monster.attack - p.defense + 1) for p in players),
+            turns / (turns + self.HALF_TURNS),
+            self._build_similarity(players[player_index], others[0]) if others else 0.0,
+        ]
+
+    @staticmethod
+    def _build_similarity(player: AbcPlayer, partner: AbcPlayer) -> float:
+        """Cosine of the stats of two players once their mean is removed (0 if one has all its stats equal)."""
+        profiles: list[list[float]] = []
+        for p in (player, partner):
+            stats = [p.attack, p.defense, p.range, p.move]
+            mean = sum(stats) / len(stats)
+            profiles.append([stat - mean for stat in stats])
+        mine, theirs = profiles
+        norms = sum(x * x for x in mine) ** 0.5 * sum(x * x for x in theirs) ** 0.5
+        return sum(a * b for a, b in zip(mine, theirs)) / norms if norms > 0 else 0.0
 
     @staticmethod
     def _monster_count(grid: Grid) -> int:
@@ -285,7 +401,7 @@ class BoardFeatures:
         return sum(1 for row in grid.tiles for tile in row if tile.spawn_monster)
 
     def _level_outlook(self, player: AbcPlayer, count: int, monster: AbcEntity) -> tuple[float, float, float]:
-        """Estimated damage per turn, length and survival of a level, from the base stats."""
+        """Estimated damage per turn, length and survival of a level, from the base stats (count: monsters on the player)."""
         total_attack = count * monster.attack
         damage = sum(total_attack // max(1, player.defense + die) for die in range(1, 7)) / 6.0
         hits = sum((player.attack + die) // max(1, monster.defense) for die in range(1, 7)) / 6.0

@@ -42,6 +42,61 @@ FastAPI -> Controller -> Service -> Repository -> SqlEngine / S3Engine
                                                    -> Base SQL / SeaweedFS
 ```
 
+## Decision : pourquoi SeaweedFS
+
+Le JSON des sauvegardes est stocke a part de la base : la base ne garde que le
+chemin du fichier. C'est un choix de l'equipe, le sujet ne l'impose pas.
+
+Le stockage doit respecter deux contraintes :
+
+- **un seul port** : le composant de deploiement de la CI n'expose qu'un port
+  par conteneur ;
+- **configuration par variables d'environnement** : les cles viennent des
+  variables GitLab, sans fichier de config ni commande a lancer apres le
+  demarrage.
+
+| Option | Un seul port | Cles par variables d'env | Client Python simple | Sans privileges | Adapte a une API |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| ProFTPD (FTP) | non | non | moyen | oui | non |
+| WebDAV | oui | non (`htpasswd`) | oui | oui | moyen |
+| SMB (Samba) | oui (TCP 445) | non (`smbpasswd`) | non | oui | non |
+| NFS | oui (v4) | non | non | non | non |
+| Garage (S3) | oui | non | oui (boto3) | oui | oui |
+| Micro-service FastAPI | oui | oui | oui | oui | oui, mais a coder |
+| **SeaweedFS (S3)** | **oui** | **oui** | **oui (boto3)** | **oui** | **oui** |
+
+Options ecartees :
+
+- **ProFTPD** : FTP ouvre une plage de ports passifs pour les transferts,
+  impossible avec un seul port expose. Identifiants en clair sans FTPS.
+- **WebDAV** : passerait cote ports (HTTP), mais les serveurs courants (Apache,
+  nginx) demandent un fichier `htpasswd` a generer, et le module `dav` de nginx
+  ne sait pas lister les fichiers. Protocole moins standard que S3.
+- **SMB** : `smb.conf` et utilisateurs `smbpasswd`, client Python lourd
+  (`smbprotocol`), fait pour partager des dossiers en reseau local. Exposer le
+  port 445 est une mauvaise pratique.
+- **NFS** : se monte au niveau du noyau, il faut des conteneurs privilegies
+  (serveur et client). Authentification par IP/UID seulement, sauf Kerberos.
+- **Garage** : S3 aussi, mais il demande un fichier de config et des commandes
+  apres le demarrage (layout, creation des cles) que le deploiement CI ne sait
+  pas lancer.
+- **Micro-service FastAPI maison** : possible, mais il faudrait recoder et
+  securiser a la main (cles du type `../`, ecritures atomiques, listing).
+- **Alternatives Python** : `pyftpdlib` a le probleme de FTP, `WsgiDAV` celui
+  de WebDAV, `moto` est un faux S3 pour les tests (donnees perdues au
+  redemarrage).
+- **Serveurs S3 plus legers** : `rclone serve s3` ou Versity Gateway
+  marcheraient avec le meme code, pour un gain negligeable. MinIO est evite :
+  son edition gratuite est en maintenance depuis 2025.
+- **JSON dans Postgres (`JSONB`)** : le plus simple, mais ne respecte pas le
+  choix de separer les fichiers de la base.
+
+SeaweedFS remplit toutes les contraintes : un Dockerfile d'une ligne
+(`weed server -dir=/data -s3`), les cles lues dans `AWS_ACCESS_KEY_ID` et
+`AWS_SECRET_ACCESS_KEY`, un seul port HTTP (`8333`), et une API S3 standard
+utilisee avec boto3. Changer de serveur S3 plus tard ne demanderait aucune
+modification du code.
+
 ## Demarrage local
 
 Depuis la racine du depot, creer un fichier `.env` (ignore par git) avec les

@@ -1,6 +1,6 @@
 # Décisions de conception de l'IA génétique
 
-**Branches :** `feat/ia/optiGenetique` → `feat/ia/multiDifficulte` → `feat/ia/skills` | **Fichiers :** `test_ia/` (entraînement), `ocd_lib/src/ocd_lib/ai/` (bot du jeu) | **Mis à jour :** 2 décembre 2026
+**Branches :** `feat/ia/optiGenetique` → `feat/ia/multiDifficulte` → `feat/ia/skills` → `feat/ia/multijoueur` | **Fichiers :** `test_ia/` (entraînement), `ocd_lib/src/ocd_lib/ai/` (bot du jeu) | **Mis à jour :** 4 décembre 2026
 
 Ce document garde la trace des choix faits sur l'IA, de leurs raisons, et des idées écartées. Deux rapports détaillent des points précis : [rapport_record_validation.md](rapport_record_validation.md) (record jugé sur des parties fixes) et [rapport_planification_des.md](rapport_planification_des.md) (choix des dés par simulation du tour).
 
@@ -11,6 +11,7 @@ Ce document garde la trace des choix faits sur l'IA, de leurs raisons, et des id
 - **La fitness est le score brut** d'une partie : étages franchis, bonus de victoire, dégâts, durée.
 - **On entraîne sur Medium uniquement.** Easy et Hard servent à vérifier que l'IA a appris le jeu et pas la carte.
 - **Génomes du jeu, en Medium :** Barbarian sim 020 (**72 %**), Witch sim 022 (**70 %**), Ranger sim 028 (46,5 %), PlayerBase et Paladin sim 013 (41 %).
+- **Duo :** un couple de génomes (ouvreur, finisseur) entraîné depuis une sim solo, sur une carte Medium duo rééquilibrée après des dizaines de sims sans progrès : la carte était trop dure pour un PlayerBase, humain compris (section 8). PlayerBase : 11 186 en validation (~85-90 % de victoires).
 
 ---
 
@@ -164,3 +165,89 @@ Sims avec la durée moyenne des étages restants, 1er lot de 200 seeds Medium :
 - Le bot (`ocd_lib/ai`) prend **exactement** les mêmes décisions que l'entraînement. Vérifié en jouant les mêmes seeds avec le trainer et avec le bot du jeu : parties identiques, relances comprises, en Barbarian, Ranger et Witch.
 - `Genome.for_player` choisit le génome de la classe du joueur : sim 020 pour le Barbarian, 022 pour la Witch, 028 pour le Ranger, 013 pour PlayerBase et le Paladin (sans skill). Chaque génome garde son propre vecteur (`features` du fichier) : le bot reconstruit le bon, il n'y a pas besoin d'aligner les vecteurs. Vérifié pour la 022 et la 028 : 20 parties identiques entre le bot du jeu et l'entraînement (code du commit de la sim). Pour ajouter une classe : copier son `best_genome.json` dans `ocd_lib/src/ocd_lib/ai/genomes/` et l'ajouter à `Genome.PLAYER_FILES`.
 - Le mode spectateur accepte tous les personnages et toutes les difficultés.
+
+## 8. Le multijoueur (duo)
+
+**Branche :** `feat/ia/multijoueur` | **Fichiers :** `test_ia/duo.py`, `ocd_lib/ai/BoardFeatures.py` (réglage `cooperation`), `ocd_lib/managers/CoopTurn.py`, `ocd_lib/loaders/difficultyLevel/twoPlayer/DifficultyMapMedium.json`
+
+**Entraînement IA-IA seulement, sans API.** Les parties sont jouées avec `ocd_lib`, en local ou sur les workers SSH, comme en solo. `CoopTurn` reprend l'ordre des tours du serveur de jeu sans réseau : les deux joueurs lancent, puis assignent, le joueur 1 joue, puis le joueur 2, puis les monstres ; un joueur mort passe ses tours jusqu'au soin du niveau suivant. Les décisions sont celles du bot du jeu (`ocd_lib.ai`), seul à calculer les features duo : le génome entraîné joue exactement comme dans l'application. Les simulations duo sont rangées dans `simulations/duo/`, à part des simulations solo.
+
+```
+python test_ia/distributed_trainer_duo.py PlayerBase --depart simulations/simulation_013/checkpoints_population/population_gen_100.json
+```
+
+### Le cheminement : on a longtemps piétiné
+
+Le duo a demandé beaucoup plus d'essais que le solo. Pendant une trentaine de sims, le score ne montait pas, quelle que soit l'idée essayée. Dans l'ordre :
+
+1. **Un génome joué sur les deux sièges** (sims duo 001 à 012). Un seul génome par individu, joué contre lui-même et avec le génome solo d'une autre classe, avec 4 features partenaire ajoutées au vecteur solo. La 012 gagne 34 % des parties contre elle-même et 24 % en mixte (100 parties). Mais 30 de ses 34 victoires finissent avec un joueur mort : un survivant gagne seul, ce n'est pas de la coopération. La menace « ciblée » (seulement les monstres dont le joueur est le plus proche) avait déjà été retirée dans les sims 001 à 009 : 15 % de victoires sans, 6 % avec.
+2. **Un individu = un couple, parti des génomes solo** (sims duo 013 à 017). Deux génomes par individu, formés à partir des 20 meilleurs de la sim solo 013. Les sims 013 et 014 restaient à ~300 de moyenne à cause d'un bug : les poids absents du solo étaient tirés au hasard et cassaient le génome. Une fois corrigé (poids à 0), **la sim duo 017 n'a rien appris en 100 générations** : record de la génération 5 (2 896, ~17 % de victoires, le niveau de deux génomes solo côte à côte) jamais battu. La population s'est dispersée au hasard dès la génération 25 : écart moyen entre couples de 1,84 sur 2, contre 0,71 entre les génomes de départ. Un enfant muté faisait ~50 % de son parent, un enfant croisé ~70 %, et aucun ne dépassait le plateau du solo.
+3. **Un vecteur repensé pour le duo, depuis des poids aléatoires** (sims duo 018 et 019). On a fait la liste de ce qui compte vraiment à deux (voir plus bas le vecteur coopération). Mais la sim 018 est restée à ~350 à la génération 15, contre ~3 700 pour le solo parti lui aussi du hasard. Cause trouvée : la menace était de nouveau ciblée, et le Ranger 028 joué à deux passe de 4 étages à 2,15 avec ce seul changement. Menace corrigée, la sim 019 ne faisait pas mieux (~370 à la génération 10). Sur le Medium duo, des couples aléatoires mouraient presque tous aux étages 1-2 : max 134 à la génération 1, contre 968 en solo. Le tri départageait surtout la chance.
+4. **Des rôles fixes : ouvreur et finisseur** (idée de l'équipe, sims duo 019 et suivantes). Jusque-là, le génome qui jouait en premier changeait avec la seed, et le croisement mêlait les joueurs des deux couples au hasard. Aucun génome ne pouvait se spécialiser. Ce changement est gardé, mais seul il n'a rien débloqué.
+5. **L'Easy d'abord** (sims duo 020 à 022). L'Easy + Medium à moitié donnait du signal, mais doublait le nombre de parties. L'Easy seul est maîtrisé dès la génération 3 (11 775, ~90 % de victoires). Mais le couple record ne fait que ~100 sur le Medium, autant qu'un couple aléatoire : en Easy, rien n'oblige à apprendre la défense.
+6. **Une nouvelle sim solo PlayerBase comme base** (sim solo 029, 7 639 en solo, sim duo 023). Plus forte en solo, mais inutilisable à deux : 0,15 étage seule sur la carte duo, 1,2 étage à deux, aucune victoire. La 013, au même endroit, fait 3,8 étages et 4 victoires sur 40. Le meilleur solo n'est pas le meilleur à deux.
+7. **La tactique humaine réglée à la main** depuis la 013, 40 parties. D'abord tank (défense, va au contact) + tireur (portée, attaque), puis « groupés, frapper ensemble, se spécialiser dans les récompenses », comme l'équipe joue. Toutes les versions font **pire** que la 013 jouée deux fois : 1,35 à 2,1 étages contre 3,8. Régler 61 poids au jugé revient à deviner, et ces essais ont été abandonnés.
+
+**Ce qui a débloqué : jouer soi-même la carte.** En jouant le Medium duo en PlayerBase, l'équipe s'est rendu compte qu'il était extrêmement dur : mort à l'étage 2. Les parties « jusqu'à l'étage 8-9 » dont on se souvenait avaient été jouées avec les pouvoirs des classes. Chaque monstre y était plus fort qu'en solo (Spider 3 PV attaque 5, Démon portée 6…), avec en plus un monstre de plus aux étages 1 à 4. **Ce n'était pas l'IA qui piétinait, c'était la carte qui était trop dure pour un PlayerBase**, humain ou bot. La difficulté a donc été revue avec l'équipe, en testant chaque version avec des génomes solo joués à deux (40 parties Medium) :
+
+| Carte duo Medium | 013 PlayerBase ×2 | 028 Ranger ×2 |
+| :--- | :---: | :---: |
+| Ancienne | 3,8 étages, 4/40 | 4 étages, 6/40 |
+| Stats du solo, nombres de monstres de l'ancienne | 11,75 étages, 39/40 | 12 étages, 40/40 |
+| Stats du solo + 1 PV | 9,2 étages, 29/40 | 10,4 étages, 34/40 |
+| Stats du solo + 1 attaque | 8,5 étages, 26/40 | 4,75 étages, 11/40 |
+| Stats du solo, nouveaux nombres de monstres | 11,75 étages, 39/40 | 12 étages, 40/40 |
+| … + 1 stat au hasard (attaque ou défense) par étage, 1er tirage | 2 étages, 0/40 | 2 étages, 0/40 |
+| … + 1 attaque partout | 6,6 étages, 10/40 | 2,1 étages, 0/40 |
+| … + 1 attaque sauf aux orcs | 8,45 étages, 19/40 | 9,35 étages, 20/40 |
+| **… araignées +1 déplacement, démons +1 attaque (retenue)** | **9,65 étages, 26/40** | **11,6 étages, 36/40** |
+
+- **Le nombre de monstres change peu la difficulté pour deux joueurs, leur attaque beaucoup.** +1 en défense aux orcs (7 → 8) les rend presque impossibles à percer en PlayerBase : tout le monde bloque à l'étage 2. Le tirage au hasard a servi à choisir, puis la version retenue est écrite en dur dans le JSON.
+- **Carte retenue** : stats du Medium solo, araignées +1 en déplacement, démons +1 en attaque, et plus de monstres qu'en solo, surtout pour les araignées et les squelettes. Étages 1 à 12 : 3, 3, 2, 2, 5, 4, 3, 3, 7, 6, 4, 4, contre 2, 2, 1, 1, 3, 3, 2, 2, 4, 4, 3, 3 en solo. Les fitness duo d'avant ne sont plus comparables.
+- **Résultat** : la sim duo 026, partie de la 013, atteint **11 186** en validation dès la génération 2, soit ~85-90 % de victoires. Le meilleur couple de départ, non entraîné, faisait déjà 10 739. Le gain propre à l'entraînement reste à confirmer sur la suite de la sim.
+
+**Leçon :** avant de chercher pourquoi l'IA n'apprend pas, vérifier qu'un humain avec les mêmes moyens (même classe, mêmes pouvoirs) gagne sur la carte.
+
+### L'entraînement duo actuel
+
+- **Un individu est un couple** : deux génomes de 61 poids mis bout à bout. Le livrable est un couple : `best_genome.json` a un génome par joueur (`joueurs`), dans l'ordre ouvreur puis finisseur.
+- **Rôles fixes** : le premier génome joue toujours le joueur 1, l'ouvreur, qui joue en premier à chaque tour. Le second joue le joueur 2, le finisseur, qui joue sur ce que l'ouvreur a fait. Le croisement associe ouvreur avec ouvreur et finisseur avec finisseur (BLX-alpha), avec mutation gaussienne et normalisation sur chaque génome.
+- **Départ depuis une sim solo** (`--depart`) : les 20 meilleurs génomes d'un checkpoint solo, de n'importe quelle version du vecteur, sont mis dans le vecteur coopération avec les blocs absents à 0. Ils forment 80 couples ordonnés tirés au hasard, sans doublon. Pour PlayerBase, c'est la 013 (génération 100), pas la 029. `--depart` accepte aussi une sim duo (un checkpoint, ou son `best_genome.json` plus des mutants). Sans `--depart`, le duo part de poids aléatoires sur l'Easy.
+- **Carte Medium duo**, 80 couples × 20 parties par génération, comme en solo, puis affinage des 5 meilleurs à 60 parties et validation sur 60 seeds fixes. Score d'équipe : étages franchis ensemble, monstres tués, dégâts des deux joueurs, PV restants de l'équipe.
+- **Mutation deux fois plus douce qu'en solo** (sigma 0,07, et 0,14 en stagnation) : les couples partent de génomes qui savent jouer, et une mutation à 0,14 coupait la fitness d'un enfant de moitié environ.
+- **Pas d'immigrants aléatoires** : un couple aléatoire ne gagne presque rien, il prendrait la place d'un enfant.
+- **Temps** : une partie qui va loin coûte cher, surtout dans le choix des dés, où le bot planifie un tour pour chaque façon de les placer. Les features du prochain tour ne dépendent pas des dés et sont gardées en mémoire dans `BoardFeatures`, avec exactement les mêmes décisions : -18 % sur 12 parties Easy.
+
+### Le vecteur coopération
+
+Ce qui compte à deux, d'après le moteur : les deux joueurs jouent l'un après l'autre, puis les monstres. **Chaque monstre frappe le joueur le plus proche qu'il peut toucher.** Un joueur mort revient à l'étage suivant (soin forcé) : **l'équipe ne perd que si les deux meurent**. Même règle qu'en solo : une feature ne sert que si mon choix la fait varier. Les stats brutes du partenaire, par exemple, sont inutiles telles quelles. Une feature « je suis l'ouvreur » le serait aussi : elle a la même valeur pour toutes les actions d'un tour, et chaque rôle a de toute façon son propre génome.
+
+| Feature | Poids | Pourquoi |
+| :--- | :---: | :--- |
+| Features solo, inchangées | (26) | menace de tous les monstres qui peuvent m'atteindre, comme en solo |
+| Menace et menace mortelle sur le partenaire | 2 | tous les monstres qui peuvent l'atteindre : ce que mon placement laisse au partenaire |
+| Équipe en danger | 1 | la riposte peut tuer les deux : la seule vraie défaite |
+| Part des monstres dont je suis le plus proche | 1 | le poids choisit tank ou caché |
+| Monstres à portée des deux | 1 | concentrer les coups |
+| Monstres que le partenaire peut achever | 1 | d'un coup, dé moyen : les lui laisser |
+| Distance au partenaire | 1 | groupés ou séparés |
+| Dégâts, menace et menace mortelle **quand le partenaire est mort** | 3 | seul, ma mort finit la partie : un génome linéaire a besoin d'autres poids pour ça |
+| Percer et encaisser le prochain monstre en équipe (récompense) | 2 | le meilleur des deux : un point d'attaque ou de défense compte moins si le partenaire l'a déjà |
+| Durée du prochain étage avec les deux attaques (récompense) | 1 | les deux frappent |
+| Builds semblables (récompense) | 1 | cosinus des stats, moyenne retirée : pousse ou non à se spécialiser |
+
+- **Menace ciblée, essayée deux fois et retirée deux fois.** Ne compter que les monstres dont le joueur est le plus proche : sims duo 001 à 009 (génome 013 joué à deux, 15 % de victoires sans, 6 % avec), puis sim duo 018, première du vecteur coopération (meilleur couple : 1,2 étage franchi en moyenne et aucune victoire sur 40 parties, fitness ~350 à la génération 15 contre ~3 700 pour le solo 013 parti lui aussi du hasard). Le génome Ranger 028 joué à deux avec les mêmes poids passe de 4 étages et 6 victoires sur 40 à 2,15 étages et 0 victoire avec la seule menace ciblée. La cible d'un monstre change dès qu'un joueur bouge : chacun se croit à l'abri derrière l'autre. Le soin n'y était pour rien (même couple avec soin forcé sous la moitié des PV : même étage). Les menaces (les miennes et celles du partenaire) comptent donc tous les monstres qui peuvent atteindre le joueur ; avec les poids coopération à 0, un génome solo joue exactement comme en solo (vérifié sur 40 parties).
+- **Le solo ne change pas :** le vecteur coopération n'existe qu'en mode duo (`OCD_MODE=duo`), les génomes solo se jouent comme avant.
+- **Les anciens vecteurs duo ont été retirés du code** une fois les couples coopération livrés dans le jeu : les 4 features partenaire et la percée d'équipe (réglage `duo`, sims duo 001 à 017), la menace ciblée et les monstres des étages à venir partagés entre les joueurs (sans `menace_totale_duo`). Ces simulations restent dans `simulations/duo/` avec leurs chiffres ci-dessus, mais `ocd_lib` ne sait plus les rejouer. Le code est encore dans l'historique git, au commit `0bcc3a8` (`BoardFeatures._partner`, `_targeted`, `_hits_me`, `FeatureConfig.duo` et `full_threat`). Après ce retrait, les vecteurs des génomes solo et des couples du jeu restent identiques au bit près (2 556 vecteurs comparés sur des parties Medium à un et à deux joueurs).
+
+### Le bot partenaire dans le jeu
+
+New Game (solo) : le bouton **Add bot** ajoute un joueur 2 joué par l'IA, avec son personnage ; **Player : Human / AI** choisit qui joue le joueur 1. Les quatre combinaisons marchent : solo, IA seule, joueur + bot, 2 IA. La partie se joue sur les cartes twoPlayer. Chaque bot prend, dans le couple duo de sa classe (`Genome.DUO_PLAYER_FILES`), le génome de son siège : l'ouvreur pour le joueur 1, le finisseur pour le joueur 2. Une classe sans couple joue avec son génome solo. PlayerBase et Paladin ont le couple de la sim duo 026 (`duo_simulation_026.json`, 11 895 en validation), Barbarian celui de la sim duo 027 (`duo_simulation_027.json`, 11 123, base solo 020), Witch celui de la sim duo 028 (`duo_simulation_028.json`, 11 485 dès la génération 1, base solo 022), Ranger celui de la sim duo 029 (`duo_simulation_029.json`, 11 867 dès la génération 1, base solo 028). Les deux joueurs peuvent être de classes différentes (40 parties Medium duo) :
+
+| Duo dans le jeu | Étage moyen | Victoires |
+| :--- | :---: | :---: |
+| PlayerBase 026 (ouvreur) + PlayerBase 026 (finisseur) | 11 | 35/40 |
+| PlayerBase 026 (ouvreur) + Ranger (génome solo 028) | 10,4 | 31/40 |
+| Ranger (génome solo 028) + PlayerBase 026 (finisseur) | 10,35 | 29/40 |
+
+Un duo mixte joue deux génomes qui n'ont pas été entraînés ensemble : il gagne un peu moins que le couple, mais reste bon. Pour l'écran, le bot partenaire est un joueur distant dont les actions arrivent une par une ; une partie avec un bot partenaire n'est pas sauvegardée.

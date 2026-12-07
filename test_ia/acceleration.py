@@ -9,13 +9,24 @@ Les propriétés des modèles (posx, hp, move_total, walkable...) ne font que re
 privé pydantic, mais pydantic le cherche par un __getattr__ lent (~60 % du temps d'une partie).
 Elles lisent ici directement le dictionnaire des attributs privés.
 
+Les écritures (posx, hp, move_total...) passent aussi par pydantic (__setattr__, puis le setter qui
+réécrit l'attribut privé et prévient l'écran) : elles écrivent ici directement l'attribut privé, et ne
+préviennent que les entités qui ont des abonnés (aucune pendant l'entraînement).
+
+Les monstres cherchent leur case de tir en se plaçant sur chaque case candidate (MonsterManager) :
+le test de portée est fait ici depuis les coordonnées de la case, sans déplacer le monstre.
+
+Les copies des entités pour les simulations (copy_for_simulation, des dizaines de milliers par partie)
+passent par model_copy de pydantic : elles copient ici directement leurs attributs privés.
+
 Le moteur (ocd_lib) n'est pas modifié : seules les classes du processus d'entraînement sont
 modifiées, par `activer_caches()`. Les résultats restent identiques.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
+from ocd_lib.managers.MonsterManager import MonsterManager
 from ocd_lib.managers.VerifManager import VerifManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Grid import Grid
@@ -24,8 +35,11 @@ from ocd_lib.models.board.Tile import Tile
 from ocd_lib.models.entities.AbcEntity import AbcEntity
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 
-# Au-delà, le cache est vidé (protection mémoire sur les très longs entraînements).
-TAILLE_MAX_CACHE = 500_000
+# Au-delà, le cache est vidé. Les chemins avec cases bloquées (positions des autres entités) varient
+# sans fin et pèsent environ 4,5 Ko chacun : avec 500 000, un processus montait vers 2 Go, soit plus
+# que la RAM d'un PC pour ses 24 processus (gel puis plantage). 20 000 garde la même vitesse
+# (~140 Mo par processus).
+TAILLE_MAX_CACHE = 20_000
 
 # id(grid) -> (grid, murs) : la grille est gardée pour que son id ne soit jamais réutilisé.
 _murs_par_grille: dict[int, tuple[Grid, tuple[tuple[bool, ...], ...]]] = {}
@@ -112,6 +126,76 @@ def _activer_lecture_directe() -> None:
                 setattr(cls, nom, _lecture_directe(nom, original))
 
 
+# Setters qui ne font que `self._<nom> = valeur` puis `self._notify_change()` (ou rien) : vérifié dans ocd_lib.
+ECRITURES_SIMPLES = frozenset({
+    "hp", "move", "attack", "defense", "range", "posx", "posy", "name",
+    "move_total", "attack_total", "defense_total", "range_total", "skill_available", "max_hp", "dices",
+})
+
+
+def _activer_ecriture_directe() -> None:
+    ecriture_lente = AbcEntity.__setattr__
+
+    def ecrire(self: Any, nom: str, valeur: Any) -> None:
+        prives = getattr(self, "__pydantic_private__", None)
+        if prives is not None:
+            if nom in ECRITURES_SIMPLES and "_" + nom in prives:
+                prives["_" + nom] = valeur
+                if prives.get("_change_listeners"):
+                    self._notify_change()
+                return
+            if nom in prives:  # attribut privé (_posx, _change_listeners...) : même écriture que pydantic
+                prives[nom] = valeur
+                return
+        ecriture_lente(self, nom, valeur)
+
+    setattr(AbcEntity, "__setattr__", ecrire)
+
+
+def _copie_rapide(self: Any) -> Any:
+    """AbcEntity.copy_for_simulation sans model_copy : mêmes attributs privés (des valeurs immuables), sans abonné."""
+    cls = type(self)
+    clone = cls.__new__(cls)
+    prives = dict(self.__pydantic_private__)
+    prives["_change_listeners"] = []
+    object.__setattr__(clone, "__dict__", dict(self.__dict__))
+    object.__setattr__(clone, "__pydantic_fields_set__", set(self.__pydantic_fields_set__))
+    object.__setattr__(clone, "__pydantic_extra__", self.__pydantic_extra__)
+    object.__setattr__(clone, "__pydantic_private__", prives)
+    return clone
+
+
+def _cases_de_tir(
+    monster: AbcEntity, target: AbcPlayer, map_actuelle: Map, tiles: dict[tuple[int, int], int]
+) -> list[tuple[int, int]]:
+    """MonsterManager._firing_tiles sans déplacer le monstre : distance et ligne de vue depuis chaque case."""
+    portee = monster.range
+    tx, ty = target.posx, target.posy
+    murs = _murs(map_actuelle.grid)
+    tir: list[tuple[int, int]] = []
+    for x, y in tiles:
+        dx, dy = abs(tx - x), abs(ty - y)
+        if min(dx, dy) * 3 + abs(dx - dy) * 2 > portee:
+            continue
+        cle = (murs, x, y, tx, ty)
+        visible = _lignes_de_vue.get(cle)
+        if visible is None:
+            visible = VerifManager.has_line_of_sight(cast(AbcEntity, _Position(x, y)), target, map_actuelle)
+        if visible:
+            tir.append((x, y))
+    return tir
+
+
+class _Position:
+    """Une case vue comme une entité par la ligne de vue (qui ne lit que posx et posy)."""
+
+    __slots__ = ("posx", "posy")
+
+    def __init__(self, x: int, y: int) -> None:
+        self.posx = x
+        self.posy = y
+
+
 def activer_caches() -> None:
     """Remplace les calculs de VerifManager par leur version avec cache (une seule fois par processus)."""
     global _actif
@@ -123,3 +207,6 @@ def activer_caches() -> None:
     VerifManager._get_shortest_paths = staticmethod(_avec_cache_chemins(chemins))
     VerifManager.has_line_of_sight = staticmethod(_avec_cache_ligne_de_vue(VerifManager.has_line_of_sight))
     _activer_lecture_directe()
+    _activer_ecriture_directe()
+    setattr(AbcEntity, "copy_for_simulation", _copie_rapide)
+    setattr(MonsterManager, "_firing_tiles", staticmethod(_cases_de_tir))

@@ -14,6 +14,7 @@ import numpy as np
 from acceleration import activer_caches
 from convertor import (
     DICE_VEC_SIZE,
+    FEATURES_DUO,
     FEATURES_GENOME,
     GENOME_SIZE,
     PLANIFIER_DES,
@@ -21,6 +22,7 @@ from convertor import (
     board_to_action_vector,
     board_to_dice_vector,
     board_to_reward_vector,
+    features_differentes,
     normalize_genome,
     precompute_dice_context,
     split_genome,
@@ -62,21 +64,34 @@ BASE_GRIDS = GridLoader().load(MAP_PATH)
 
 # Cartes d'entraînement : chaque seed est jouée sur chaque carte, avec son poids. La fitness est le
 # score brut (moyenne pondérée des cartes).
-CARTES_ENTRAINEMENT = {"Medium": 1.0}
+# Duo : le Medium depuis les génomes d'une sim solo de la classe (ou les couples d'une sim duo), donnés par
+# OCD_DEPART_DUO (python test_ia/distributed_trainer_duo.py <Classe> --depart <fichier>), sinon l'Easy
+# depuis des poids aléatoires. Sur le Medium, des couples partis du hasard meurent presque tous aux étages
+# 1 et 2 : max 134 à la génération 1 (968 en solo) et ~370 à la génération 10 (sims duo 018 et 019). En
+# Easy, la sim duo 022 gagne ~90 % des parties dès la génération 3, mais son couple record fait ~100 sur le
+# Medium : un couple aléatoire gagne parfois en Easy, rien n'y oblige à apprendre la défense.
+DEPART_DUO = os.environ.get("OCD_DEPART_DUO") if FEATURES_DUO else None
+CARTES_ENTRAINEMENT = {"Easy": 1.0} if FEATURES_DUO and DEPART_DUO is None else {"Medium": 1.0}
 GRILLES = {carte: GridLoader().load(f"{DOSSIER_CARTES}/DifficultyMap{carte}.json") for carte in ("Easy", "Medium", "Hard")}
 
-POPULATION_SIZE = 90
+# Duo : un individu est un couple de deux génomes (duo.py), 80 couples joués 20 parties chacun, comme en solo (15 laissaient
+# trop de place à la chance des dés pour départager des couples à ~15 % de victoires).
+POPULATION_SIZE = 80 if FEATURES_DUO else 90
 NB_GENERATIONS = 100
 NB_PARTIES_EVAL = 20
 NB_SEEDS_RENOUVELEES = 8
 MAX_TOURS_PAR_ETAGE = 50
 TOURS_ATTENDUS_PAR_ETAGE = 12
 ELITE_COUNT = 3
-RANDOM_IMMIGRANTS = 6
+# Pas d'immigrants en duo : un couple aléatoire ne gagne rien (sim duo 007 : 1 % de victoires), il prenait
+# la place d'un enfant. La stagnation n'y garde que la mutation forte.
+RANDOM_IMMIGRANTS = 0 if FEATURES_DUO else 6
 TOURNAMENT_K = 2
 CROSSOVER_RATE = 0.8
 MUTATION_RATE = 0.15
-MUTATION_SIGMA = 0.14
+# Duo : mutation deux fois plus douce. Les couples partent de génomes solo qui savent déjà jouer, une
+# mutation à 0,14 coupait la fitness d'un enfant de moitié environ (sim duo 017, en solo comme en duo).
+MUTATION_SIGMA = 0.07 if FEATURES_DUO else 0.14
 
 # Les meilleurs de chaque génération sont rejoués jusqu'à 60 parties pour filtrer le bruit des dés.
 NB_FINALISTES = 5
@@ -91,6 +106,10 @@ SEEDS_VALIDATION = [_rng_validation.randint(0, 10_000_000) for _ in range(NB_PAR
 # Avec 2000, une victoire (~9 650) valait à peine plus qu'une mort au dernier étage (~6 800) :
 # sur 100 parties, simulation_009 gagnait 26 % contre 43 % pour simulation_007 à fitness égale.
 BONUS_VICTOIRE = 5000.0
+
+# Génomes d'un individu, mis bout à bout : un en solo, deux en duo (un par joueur).
+JOUEURS_PAR_INDIVIDU = 2 if FEATURES_DUO else 1
+TAILLE_INDIVIDU = GENOME_SIZE * JOUEURS_PAR_INDIVIDU
 
 # Générations sans nouveau record avant une génération d'exploration forte (sigma et immigrants).
 GENS_AVANT_STAGNATION = 8
@@ -687,10 +706,22 @@ def jouer_une_partie(w: np.ndarray, seed: int, carte: str = "Medium") -> float:
     )
 
 
-def jouer_partie_tache(args: tuple[np.ndarray, int, str]) -> float:
-    """Une partie d'un génome sur une seed et une carte : unité de travail parallèle optimale."""
-    w, seed, carte = args
+def jouer_partie_tache(args: tuple[np.ndarray, int, str, str]) -> float:
+    """
+    Une partie d'un individu sur une seed et une carte : unité de travail parallèle optimale.
+    En mode duo (OCD_MODE=duo), la partie du couple (voir duo.py).
+    """
+    w, seed, carte, _ = args
+    if FEATURES_DUO:
+        from duo import jouer_partie_couple
+
+        return jouer_partie_couple(w, seed, carte, classe_entrainement(), MAX_TOURS_PAR_ETAGE, compute_fitness)
     return jouer_une_partie(w, seed, carte)
+
+
+def parties_par_seed() -> tuple[str, ...]:
+    """Les parties jouées sur chaque seed (moyennées) : une, en solo comme en duo."""
+    return ("duo",) if FEATURES_DUO else ("solo",)
 
 
 
@@ -704,15 +735,16 @@ def evaluer_population(
     """
     Fitness de chaque génome : sur chaque carte, la moyenne de ses parties, puis la moyenne
     pondérée des cartes (CARTES_ENTRAINEMENT par défaut).
-    Chaque triplet (génome, carte, seed) est une tâche, pour exploiter tous les cœurs.
+    Chaque partie (génome, carte, seed, et en duo self-play ou mixte) est une tâche, pour exploiter tous les cœurs.
     """
     cartes = CARTES_ENTRAINEMENT if cartes is None else cartes
-    taches = [(w, seed, carte) for w in population for carte in cartes for seed in seeds]
+    parties = parties_par_seed()
+    taches = [(w, seed, carte, partie) for w in population for carte in cartes for seed in seeds for partie in parties]
     if not taches:
         return []
     chunksize = max(1, len(taches) // ((os.cpu_count() or 1) * 4))
     scores = list(executor.map(jouer_partie_tache, taches, chunksize=chunksize))
-    n, poids = len(seeds), list(cartes.values())
+    n, poids = len(seeds) * len(parties), list(cartes.values())
     par_genome = len(cartes) * n
     fitnesses = []
     for i in range(len(population)):
@@ -722,13 +754,57 @@ def evaluer_population(
     return fitnesses
 
 
+def evaluer_paires(
+    executor: Executor,
+    population: list[np.ndarray],
+    paires: list[tuple[int, int]],
+    cartes: dict[str, float] | None = None,
+) -> list[float]:
+    """
+    Score de chaque paire (indice du génome, seed) : sur chaque carte la moyenne de ses parties, puis la
+    moyenne pondérée des cartes. La fitness d'un génome (evaluer_population) est la moyenne de ses paires :
+    les paires d'un génome peuvent donc être jouées sur des machines différentes.
+    """
+    cartes = CARTES_ENTRAINEMENT if cartes is None else cartes
+    parties = parties_par_seed()
+    taches = [(population[i], seed, carte, partie) for i, seed in paires for carte in cartes for partie in parties]
+    if not taches:
+        return []
+    chunksize = max(1, len(taches) // ((os.cpu_count() or 1) * 4))
+    scores = list(executor.map(jouer_partie_tache, taches, chunksize=chunksize))
+    n, poids = len(parties), list(cartes.values())
+    par_paire = len(cartes) * n
+    resultats = []
+    for k in range(len(paires)):
+        bloc = scores[k * par_paire : (k + 1) * par_paire]
+        par_carte = [float(np.mean(bloc[j * n : (j + 1) * n])) for j in range(len(cartes))]
+        resultats.append(float(np.average(par_carte, weights=poids)))
+    return resultats
+
+
+def valider_genomes(
+    evaluer: Callable[[list[np.ndarray], list[int], dict[str, float]], list[float]], genomes: list[np.ndarray]
+) -> list[tuple[float, dict[str, float]]]:
+    """Score de validation de chaque génome (SEEDS_VALIDATION) sur chaque carte, et leur moyenne pondérée."""
+    scores = {carte: evaluer(genomes, SEEDS_VALIDATION, {carte: 1.0}) for carte in CARTES_ENTRAINEMENT}
+    poids = list(CARTES_ENTRAINEMENT.values())
+    resultats = []
+    for k in range(len(genomes)):
+        par_carte = {carte: scores_carte[k] for carte, scores_carte in scores.items()}
+        resultats.append((float(np.average(list(par_carte.values()), weights=poids)), par_carte))
+    return resultats
+
+
 def valider_par_carte(
     evaluer: Callable[[list[np.ndarray], list[int], dict[str, float]], list[float]], genome: np.ndarray
 ) -> tuple[float, dict[str, float]]:
     """Score de validation du génome (SEEDS_VALIDATION) sur chaque carte, et leur moyenne pondérée."""
-    par_carte = {carte: evaluer([genome], SEEDS_VALIDATION, {carte: 1.0})[0] for carte in CARTES_ENTRAINEMENT}
-    total = float(np.average(list(par_carte.values()), weights=list(CARTES_ENTRAINEMENT.values())))
-    return total, par_carte
+    return valider_genomes(evaluer, [genome])[0]
+
+
+def choisir_finalistes(fitnesses: list[float]) -> list[int]:
+    """Les indices des NB_FINALISTES meilleurs génomes, rejoués par affiner_finalistes."""
+    return sorted(range(len(fitnesses)), key=lambda i: fitnesses[i], reverse=True)[:NB_FINALISTES]
 
 
 def affiner_finalistes(
@@ -744,7 +820,7 @@ def affiner_finalistes(
     extra = NB_PARTIES_FINALISTES - NB_PARTIES_EVAL
     if extra <= 0 or NB_FINALISTES <= 0:
         return fitnesses
-    finalistes = sorted(range(len(population)), key=lambda i: fitnesses[i], reverse=True)[:NB_FINALISTES]
+    finalistes = choisir_finalistes(fitnesses)
     seeds = [rng_seeds.randint(0, 10_000_000) for _ in range(extra)]
     scores = evaluer([population[i] for i in finalistes], seeds)
     affinees = list(fitnesses)
@@ -753,11 +829,76 @@ def affiner_finalistes(
     return affinees
 
 
-def creer_population_initiale(taille_pop: int, taille_genome: int) -> list[np.ndarray]:
+def membres(individu: np.ndarray) -> list[np.ndarray]:
+    """Les génomes d'un individu : lui-même en solo, les deux joueurs du couple en duo."""
+    return np.split(individu, JOUEURS_PAR_INDIVIDU)
+
+
+def normaliser_individu(individu: np.ndarray) -> np.ndarray:
+    """Normalisation L2 de chaque génome de l'individu (chaque joueur garde sa propre échelle)."""
+    return np.concatenate([normalize_genome(genome) for genome in membres(individu)])
+
+
+def creer_population_initiale(taille_pop: int) -> list[np.ndarray]:
     return [
-        normalize_genome(np.random.uniform(-1.0, 1.0, size=taille_genome).astype(np.float32))
+        normaliser_individu(np.random.uniform(-1.0, 1.0, size=TAILLE_INDIVIDU).astype(np.float32))
         for _ in range(taille_pop)
     ]
+
+
+# Départ du duo depuis une sim solo : les meilleurs génomes, en couples ordonnés (ouvreur, finisseur)
+# tirés au hasard parmi eux, sans couple en double. Leurs poids coopération sont à 0 : ils jouent d'abord
+# comme en solo (génome Ranger 028 à deux : 4 étages et 6 victoires sur 40 en Medium).
+NB_GENOMES_SOLO_DEPART = 20
+
+
+def population_de_depart() -> list[np.ndarray]:
+    """
+    La première génération : des poids aléatoires, ou en duo (DEPART_DUO) les couples formés avec les
+    génomes d'un checkpoint de population solo, ou ceux d'une sim duo (checkpoint de population, ou le
+    couple record de best_genome.json et des mutants).
+    """
+    if DEPART_DUO is None:
+        return creer_population_initiale(POPULATION_SIZE)
+    donnees = json.loads(Path(DEPART_DUO).read_text(encoding="utf-8"))
+    individus = sorted(donnees.get("individuals", [donnees]), key=lambda individu: individu.get("rank", 0))
+    if "joueurs" not in individus[0]:
+        return couples_depuis_solo(donnees, individus)
+    differences = features_differentes(donnees.get("features"))
+    if differences:
+        raise ValueError(f"{DEPART_DUO} : features différentes du code actuel ({', '.join(differences)}).")
+    couples = [
+        np.concatenate([
+            np.array(j.get("weights_dices", []) + j["weights_action"] + j["weights_reward"], dtype=np.float32)
+            for j in individu["joueurs"]
+        ])
+        for individu in individus[:POPULATION_SIZE]
+    ]
+    if any(len(couple) != TAILLE_INDIVIDU for couple in couples):
+        raise ValueError(f"{DEPART_DUO} : des couples n'ont pas {TAILLE_INDIVIDU} poids.")
+    repris = len(couples)
+    while len(couples) < POPULATION_SIZE:
+        couples.append(mutation_gaussienne(couples[len(couples) % repris], MUTATION_RATE, MUTATION_SIGMA))
+    print(f"Départ : {repris} couples repris de {DEPART_DUO}, {POPULATION_SIZE - repris} mutants")
+    return couples
+
+
+def couples_depuis_solo(donnees: dict, individus: list[dict]) -> list[np.ndarray]:
+    """
+    Les couples de départ formés avec les NB_GENOMES_SOLO_DEPART meilleurs génomes d'une sim solo, de
+    n'importe quelle version du vecteur : chacun est mis dans le vecteur coopération (duo.genome_solo_vers_duo,
+    blocs absents à 0), puis POPULATION_SIZE couples ordonnés différents sont tirés parmi eux.
+    """
+    from duo import config_solo, genome_solo_vers_duo
+
+    config = config_solo(donnees, individus[0], Path(DEPART_DUO) if DEPART_DUO else None)
+    genomes = [
+        genome_solo_vers_duo(individu["weights_action"], individu["weights_reward"], config)
+        for individu in individus[:NB_GENOMES_SOLO_DEPART]
+    ]
+    paires = random.sample(list(permutations(range(len(genomes)), 2)), POPULATION_SIZE)
+    print(f"Départ : {POPULATION_SIZE} couples formés avec les {len(genomes)} meilleurs génomes de {DEPART_DUO}")
+    return [normaliser_individu(np.concatenate([genomes[i], genomes[j]])) for i, j in paires]
 
 
 def selection_tournoi(population: list[np.ndarray], fitnesses: list[float], k: int) -> np.ndarray:
@@ -769,14 +910,20 @@ def selection_tournoi(population: list[np.ndarray], fitnesses: list[float], k: i
 def croisement_blx_alpha(
     p1: np.ndarray, p2: np.ndarray, taux: float, alpha: float = 0.35
 ) -> np.ndarray:
-    """Croisement continu BLX-alpha préservant les corrélations et explorant autour des parents."""
+    """
+    Croisement continu BLX-alpha préservant les corrélations et explorant autour des parents.
+    En duo, chaque joueur de l'enfant est croisé avec le joueur du même rôle de l'autre couple (ouvreur
+    avec ouvreur, finisseur avec finisseur) : chacun a sa propre stratégie.
+    """
     if random.random() > taux:
         return p1.copy()
-    lo = np.minimum(p1, p2)
-    hi = np.maximum(p1, p2)
-    diff = hi - lo
-    enfant = np.random.uniform(lo - alpha * diff, hi + alpha * diff).astype(np.float32)
-    return normalize_genome(enfant)
+    enfant = []
+    for g1, g2 in zip(membres(p1), membres(p2)):
+        lo = np.minimum(g1, g2)
+        hi = np.maximum(g1, g2)
+        diff = hi - lo
+        enfant.append(np.random.uniform(lo - alpha * diff, hi + alpha * diff).astype(np.float32))
+    return normaliser_individu(np.concatenate(enfant))
 
 
 def mutation_gaussienne(genome: np.ndarray, taux: float, sigma: float) -> np.ndarray:
@@ -784,11 +931,11 @@ def mutation_gaussienne(genome: np.ndarray, taux: float, sigma: float) -> np.nda
     masque = np.random.rand(len(enfant)) < taux
     if np.any(masque):
         enfant[masque] += np.random.normal(0.0, sigma, size=int(np.sum(masque)))
-    return normalize_genome(enfant)
+    return normaliser_individu(enfant)
 
 
 def sigma_mutation(gens_sans_progres: int) -> float:
-    return 0.28 if gens_sans_progres >= GENS_AVANT_STAGNATION else MUTATION_SIGMA
+    return 2 * MUTATION_SIGMA if gens_sans_progres >= GENS_AVANT_STAGNATION else MUTATION_SIGMA
 
 
 def nouvelle_population(
@@ -806,12 +953,12 @@ def nouvelle_population(
     """
     stagnation = gens_sans_progres >= GENS_AVANT_STAGNATION
     sigma_courant = sigma_mutation(gens_sans_progres)
-    nb_immigrants = POPULATION_SIZE // 4 if stagnation else RANDOM_IMMIGRANTS
+    nb_immigrants = POPULATION_SIZE // 4 if stagnation and RANDOM_IMMIGRANTS else RANDOM_IMMIGRANTS
 
     suivante = [ind.copy() for _, ind in classement[:ELITE_COUNT]]
     if record is not None and not any(np.array_equal(record, ind) for ind in suivante):
         suivante.append(record.copy())
-    suivante.extend(creer_population_initiale(nb_immigrants, GENOME_SIZE))
+    suivante.extend(creer_population_initiale(nb_immigrants))
     while len(suivante) < POPULATION_SIZE:
         p1 = selection_tournoi(population, fitnesses, TOURNAMENT_K)
         p2 = selection_tournoi(population, fitnesses, TOURNAMENT_K)
@@ -825,23 +972,38 @@ def texte_cartes(par_carte: dict[str, float]) -> str:
     return " | ".join(f"{carte} {score:.0f}" for carte, score in par_carte.items())
 
 
+def poids_individu(individu: np.ndarray) -> dict[str, object]:
+    """
+    Les poids d'un individu pour les fichiers JSON : ceux du génome en solo, ceux de chaque joueur du
+    couple en duo ("joueurs").
+    """
+    par_genome = []
+    for genome in membres(individu):
+        w_dices, w_action, w_reward = split_genome(genome)
+        par_genome.append({
+            "weights_dices": w_dices.tolist(),
+            "weights_action": w_action.tolist(),
+            "weights_reward": w_reward.tolist(),
+        })
+    if FEATURES_DUO:
+        return {"joueurs": par_genome, "weights": individu.tolist()}
+    return {**par_genome[0], "weights": individu.tolist()}
+
+
 def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.ndarray) -> None:
-    """Écrit le génome record et sa fitness sur les seeds de validation."""
-    w_dices, w_action, w_reward = split_genome(genome)
+    """Écrit l'individu record (génome, ou couple en duo) et sa fitness sur les seeds de validation."""
     fichier.write_text(
         json.dumps(
             {
                 "generation": gen,
                 "fitness": score,
                 "classe": classe_entrainement(),
+                "mode": "duo" if FEATURES_DUO else "solo",
                 "dice_vec_size": DICE_VEC_SIZE,
                 "features": FEATURES_GENOME,
                 "cartes": CARTES_ENTRAINEMENT,
                 "reward_vec_size": REWARD_VEC_SIZE,
-                "weights_dices": w_dices.tolist(),
-                "weights_action": w_action.tolist(),
-                "weights_reward": w_reward.tolist(),
-                "weights": genome.tolist(),
+                **poids_individu(genome),
             },
             indent=2,
         ),
@@ -850,7 +1012,7 @@ def ecrire_meilleur_genome(fichier: Path, gen: int, score: float, genome: np.nda
 
 
 def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
-    population = creer_population_initiale(POPULATION_SIZE, GENOME_SIZE)
+    population = population_de_depart()
     meilleur_global_w = population[0].copy()
     meilleur_global_score = -float("inf")
     gens_sans_progres = 0
@@ -906,5 +1068,5 @@ def lancer_entrainement(fichier_sortie: str = "best_genome.json") -> np.ndarray:
 
 
 if __name__ == "__main__":
-    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)}")
+    print(f"Classe entraînée : {choisir_classe_lancement(sys.argv)} ({'duo' if FEATURES_DUO else 'solo'})")
     lancer_entrainement()
