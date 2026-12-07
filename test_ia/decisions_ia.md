@@ -250,4 +250,4 @@ New Game (solo) : le bouton **Add bot** ajoute un joueur 2 joué par l'IA, avec 
 | PlayerBase 026 (ouvreur) + Ranger (génome solo 028) | 10,4 | 31/40 |
 | Ranger (génome solo 028) + PlayerBase 026 (finisseur) | 10,35 | 29/40 |
 
-Un duo mixte joue deux génomes qui n'ont pas été entraînés ensemble : il gagne un peu moins que le couple, mais reste bon. Pour l'écran, le bot partenaire est un joueur distant dont les actions arrivent une par une ; une partie avec un bot partenaire n'est pas sauvegardée.
+Un duo mixte joue deux génomes qui n'ont pas été entraînés ensemble : il gagne un peu moins que le couple, mais reste bon. Pour l'écran, le bot partenaire est un joueur distant dont les actions arrivent une par une ; une partie joueur + bot partenaire se sauvegarde comme une partie solo (« SOLO WITH BOT » dans la liste) et se recharge avec son bot ; une partie jouée par l'IA seule ne se sauvegarde pas.

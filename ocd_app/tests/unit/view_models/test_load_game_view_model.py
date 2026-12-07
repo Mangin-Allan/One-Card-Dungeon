@@ -7,6 +7,7 @@ import pytest
 from fakes.FakeLobbyService import FakeLobbyService
 from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
+from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.services.SaveSummary import SaveSummary
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
@@ -15,6 +16,8 @@ from ocd_app.view_models.LoadGameViewModel import (
     LoadGameMessage,
     LoadGameViewModel,
 )
+from ocd_lib.ai.BotPlayer import BotPlayer
+from ocd_lib.ai.Genome import Genome
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 
 GRID_PATH = Path(__file__).resolve().parents[4] / "ocd_lib" / "tests" / "unit" / "loader" / "grid.json"
@@ -161,6 +164,38 @@ def test_a_crash_copy_opens_the_game_where_it_crashed_and_goes_on_with_its_save(
     assert game_manager.save_id == base.id
     assert game_manager.crash_id == crash_id
 
+
+
+def test_a_game_with_a_bot_partner_opens_again_with_its_bot(
+    monkeypatch: pytest.MonkeyPatch, save_service: FakeSaveService
+) -> None:
+    players = [PlayerFactory.create_default("PlayerBase"), PlayerFactory.create_default("Ranger")]
+    partner = BotPlayer(Genome.for_duo_player("Ranger", 1), player=1)
+    game = LocalCoopGameManagerService.start(str(TWO_PLAYER_MAP), players, "game_bot_3f9a1c2e", partner)
+    save = save_service.add("game_bot_3f9a1c2e", game.serialise())
+    view_model = make_view_model(save_service)
+    game_view = Mock()
+    monkeypatch.setattr(load_game_module, "GameView", game_view)
+
+    view_model.load_party(save)
+    view_model.navigation_manager.goto.call_args.args[0]("screen", "manager")
+
+    game_manager = game_view.call_args.args[2]
+    assert game_manager.has_partner_bot
+    assert game_manager.partner.player == 1
+    assert game_manager.partner.planner.genome == Genome.for_duo_player("Ranger", 1)
+    assert game_manager.game_id() == "game_bot_3f9a1c2e"
+    assert game_manager.save_id == save.id
+
+
+def test_a_game_with_a_bot_partner_without_its_player_2_is_unreadable(save_service: FakeSaveService) -> None:
+    game = LibGameManagerService.new_game(str(GRID_PATH), [PlayerFactory.create_default("PlayerBase")], "game_bot_3f9a1c2e")
+    save = save_service.add("game_bot_3f9a1c2e", game.serialise())
+    view_model = make_view_model(save_service)
+
+    assert view_model.load_party(save) is LoadGameAction.INVALID_SAVE
+    assert view_model.message is LoadGameMessage.SAVE_UNREADABLE
+    view_model.navigation_manager.goto.assert_not_called()
 
 @pytest.mark.parametrize("data", ["", "not json", "{}"])
 def test_load_party_stays_on_the_screen_when_the_save_is_unreadable(

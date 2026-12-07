@@ -163,8 +163,7 @@ class GameViewModel:
         self.player_view_model: PlayerViewModel = PlayerViewModelFactory.create(game_manager, self.player_index)
         self.zones_hidden = False
         # The player who saves the game keeps its crash copy (autosave), from screen to screen.
-        # A game with a bot partner is not saved: it is a game to watch the bots.
-        if self.shows_settings and game_manager.auto_save is None and not game_manager.has_partner_bot:
+        if self.shows_settings and game_manager.auto_save is None:
             game_manager.auto_save = AutoSave(game_manager, self.save_service)
         self.autosave()
 

@@ -198,7 +198,12 @@ class LoadGameView(AbcView):
     def _get_save_kind(self, save: SaveSummary) -> str:
         """Generate the save kind string to display from the save data"""
 
-        save_kind = f"{self.i18n.getValue('load_with_player')} - {save.players[1]}" if save.is_multiplayer else self.i18n.getValue("load_solo")
+        if save.is_multiplayer:
+            save_kind = f"{self.i18n.getValue('load_with_player')} - {save.players[1]}"
+        elif save.with_bot:
+            save_kind = self.i18n.getValue("load_solo_with_bot")
+        else:
+            save_kind = self.i18n.getValue("load_solo")
         if save.is_crash:
             save_kind += f" - {self.i18n.getValue('load_crash')}"
 

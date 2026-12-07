@@ -10,6 +10,7 @@ from typing import Any, cast
 import httpx
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.LibGameManagerService import LibGameManagerService
+from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.services.SaveSummary import SaveSummary
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
@@ -200,8 +201,9 @@ class LoadGameViewModel:
             self.message = LoadGameMessage.SAVE_UNREADABLE
             return LoadGameAction.INVALID_SAVE
         try:
-            game_manager = LibGameManagerService.from_save(save_json, save.name, save.save_id, save.crash_id)
-        except (ValueError, TypeError, KeyError, ArgumentError):
+            opened = LocalCoopGameManagerService if save.with_bot else LibGameManagerService
+            game_manager = opened.from_save(save_json, save.name, save.save_id, save.crash_id)
+        except (ValueError, TypeError, KeyError, IndexError, ArgumentError):
             self.message = LoadGameMessage.SAVE_UNREADABLE
             return LoadGameAction.INVALID_SAVE
         self.navigation_manager.goto(

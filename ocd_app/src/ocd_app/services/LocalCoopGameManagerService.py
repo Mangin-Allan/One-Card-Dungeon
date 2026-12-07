@@ -8,6 +8,7 @@ from ocd_app.shared.BotThinking import BotThinking
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.ai.BotPlayer import BotPlayer
+from ocd_lib.ai.Genome import Genome
 from ocd_lib.interfaces.IAction import IAction
 from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.managers.CoopTurn import CoopTurn
@@ -29,7 +30,8 @@ class LocalCoopGameManagerService(LibGameManagerService):
     server (CoopTurn), and the partner plays like a remote player whose actions arrive one by one
     (consume_dirty, the callback of set_on_state_updated). The partner rolls and chooses its reward
     at once; its dice and its turn are computed in the background and played one step at a time
-    (play_partner_bot). The game is not saved: it is a game to watch the bots.
+    (play_partner_bot). The game is saved like a solo game, under the name of a game with a bot
+    (new_bot_game_id), so it is loaded again with its bot partner.
 
     Attributes:
         turn (CoopTurn): The order of the turns.
@@ -91,6 +93,36 @@ class LocalCoopGameManagerService(LibGameManagerService):
     @property
     def active_player_index(self) -> int:
         return self.turn.active_player
+
+    @classmethod
+    def from_save(
+        cls, save_json: str, game_id: str, save_id: int | None, crash_id: int | None = None
+    ) -> "LocalCoopGameManagerService":
+        """
+        Open a saved game of the player with a bot partner: player 2 is played by the bot again, with
+        the genome of its seat in the duo couple of its character (see NewGameViewModel.build_partner).
+
+        Args:
+            save_json (str): The JSON of the saved game.
+            game_id (str): The identifier of the game, the name of the save.
+            save_id (int | None): The save in the API, replaced when the game is saved again
+                (None for the crash copy of a game never saved).
+            crash_id (int | None): The crash copy the game was loaded from, which its autosave goes on writing.
+
+        Returns:
+            LocalCoopGameManagerService: The saved game, ready to be played again.
+
+        Raises:
+            ValueError: If the text is not valid JSON.
+            TypeError: If the JSON is not a valid saved game.
+            IndexError: If the saved game has no player 2.
+        """
+        manager = GameManager.from_save(save_json)
+        partner = BotPlayer(Genome.for_duo_player(manager.board.players[1].name, 1), player=1)
+        game = cls(manager, game_id, partner)
+        game.save_id = save_id
+        game.crash_id = crash_id
+        return game
 
     # Les listes sont des copies : l'écran ajoute le joueur à son action (comme en réseau, où le
     # serveur renvoie ensuite les siennes). Ici, seul CoopTurn les tient à jour.

@@ -7,6 +7,7 @@ import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from fakes.FakeSaveService import FakeSaveService
 from ocd_app.services.AutoSave import AutoSave
+from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.BotDriver import BotDriver
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
@@ -17,7 +18,11 @@ from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
+from ocd_lib.ai.BotPlayer import BotPlayer
+from ocd_lib.ai.Genome import Genome
 from ocd_lib.factory.PlayerFactory import PlayerFactory
+from ocd_lib.managers.GameManager import GameManager
+from ocd_lib.models.board.Board import Board
 from ocd_lib.models.board.Grid import Grid
 from ocd_lib.models.board.Map import Map
 from ocd_lib.models.board.Tile import Tile
@@ -1144,3 +1149,25 @@ def test_the_die_put_on_the_range_by_the_bot_ranger_goes_to_the_range_slot() -> 
 
     assert assignment.slots == {DiceSlot.RANGE: 0, DiceSlot.ATTACK: 1, DiceSlot.DEFENSE: 2}
     assert assignment.is_complete
+
+
+def game_with_a_bot_partner(game_id: str = "game_bot_3f9a1c2e") -> LocalCoopGameManagerService:
+    """A real game of the player (player 1) with a bot partner (player 2), at the dice roll."""
+    tiles = [[Tile(True, char == "M", char == "P") for char in row] for row in ["P...", "P...", "...M"]]
+    grid = Grid(tiles=tiles, monster=Monster(5, 2, 2, 1, 1, 0, 0, "Goblin"))
+    players = [PlayerFactory.create_default("PlayerBase"), PlayerFactory.create_default("Ranger")]
+    return LocalCoopGameManagerService(
+        GameManager(Board([grid], players, 0)), game_id, BotPlayer(Genome.default(), player=1)
+    )
+
+
+def test_a_game_with_a_bot_partner_is_saved_like_a_solo_game(save_service: FakeSaveService) -> None:
+    coop = game_with_a_bot_partner()
+    vm = GameViewModel(coop)
+
+    assert vm.save_game() is True
+
+    assert coop.save_id is not None
+    summary, data = save_service.saves[coop.save_id]
+    assert summary.name == "game_bot_3f9a1c2e"
+    assert data == coop.serialise()

@@ -13,7 +13,7 @@ from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.FileDialogService import FILE_DIALOG_CLOSED, FileDialogService
-from ocd_app.services.GameId import new_game_id
+from ocd_app.services.GameId import new_bot_game_id, new_game_id
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
@@ -413,7 +413,7 @@ class NewGameView(AbcView):
         map_path = self._resolve_map_path(config, folder=self.view_model.map_folder)
         if config.bot_partner:
             coop = LocalCoopGameManagerService.start(
-                str(map_path), self.view_model.build_players(), new_game_id([]), self.view_model.build_partner()
+                str(map_path), self.view_model.build_players(), new_bot_game_id(), self.view_model.build_partner()
             )
             coop.bot_driver = self.view_model.build_bot_driver(coop.manager, coop.turn)
             self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, coop))

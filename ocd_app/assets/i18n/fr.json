@@ -53,6 +53,7 @@
   "load_delete_confirm_title": "SUPPRIMER CETTE SAUVEGARDE ?",
   "load_with_player": "AVEC",
   "load_solo": "SOLO",
+  "load_solo_with_bot": "SOLO AVEC BOT",
   "load_crash": "ERREUR",
 
   "leader_board_title": "CLASSEMENT",

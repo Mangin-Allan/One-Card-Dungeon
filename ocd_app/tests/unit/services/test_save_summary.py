@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from ocd_app.services.GameId import new_bot_game_id, new_game_id
 from ocd_app.services.SaveSummary import SaveSummary
 
 SAVED_AT = datetime(2026, 11, 20, 14, 10).astimezone()
@@ -46,3 +47,20 @@ def test_a_game_loaded_from_a_crash_copy_goes_to_the_save_it_comes_from() -> Non
     assert (SaveSummary(2, "g", SAVED_AT, is_crash=True, base_id=1).crash_id) == 2
     # The crash copy of a game never saved: saving it makes a new save.
     assert SaveSummary(3, "g", SAVED_AT, is_crash=True).save_id is None
+
+
+def test_the_save_of_a_game_with_a_bot_partner_is_told_by_its_name() -> None:
+    save = SaveSummary(1, new_bot_game_id(), SAVED_AT, ("testDorian",))
+
+    assert save.with_bot
+    assert not save.is_multiplayer
+
+
+def test_a_solo_save_has_no_bot() -> None:
+    assert not SaveSummary(1, new_game_id([]), SAVED_AT, ("testDorian",)).with_bot
+
+
+def test_a_coop_save_has_no_bot_even_if_its_first_player_is_called_bot() -> None:
+    save = SaveSummary(1, new_game_id(["bot", "testbob"]), SAVED_AT, ("bot", "testbob"))
+
+    assert not save.with_bot
