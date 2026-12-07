@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 import pygame
+from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.services.Themes import Theme
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -123,5 +124,13 @@ class Button:
 
         pygame.draw.rect(surface, background, self.rect)
         pygame.draw.rect(surface, self.theme.GRIS_BORD, self.rect, width=2)
-        text = self.theme.get_font(self.theme.GRID * 2).render(self.label, False, text_color)
+        # Un libellé trop long (une traduction) prend une police plus petite plutôt que de déborder
+        font = fit_text_font(
+            self.label,
+            self.theme.get_font,
+            self.rect.width - 2 * self.theme.GRID,
+            self.theme.GRID * 2,
+            self.theme.GRID,
+        )
+        text = font.render(self.label, False, text_color)
         surface.blit(text, text.get_rect(center=self.rect.center))
