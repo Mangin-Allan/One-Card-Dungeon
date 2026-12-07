@@ -139,7 +139,7 @@
   "game_level_indicator": "NIVEAU {number}",
   "game_turn_indicator": "TOUR {number}",
   "game_undo": "ANNULER",
-  "game_skill": "Compétence",
+  "game_skill": "Atout",
   "loading_default": "CHARGEMENT",
   "load_save_unreadable": "IMPOSSIBLE DE LIRE CETTE SAUVEGARDE",
   "load_save_with_different_players": "SAUVEGARDE INCOMPATIBLE AVEC {partner}",
