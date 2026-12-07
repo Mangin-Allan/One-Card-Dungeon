@@ -36,7 +36,9 @@ class PauseMenuView(ComposedView):
         BUTTON_GAP (int): The space between two buttons.
         theme (Theme): The colors and the fonts to draw with.
         view_model (PauseMenuViewModel): The content and the actions of the popup.
-        backdrop (Surface): The game behind the popup (the screen when the popup opens), darkened.
+        game (Surface): The game as it was when the popup opened, without the veil: the source of
+            the backdrop, kept to build it again when the screen changes shape.
+        backdrop (Surface): The game behind the popup, fitted to the screen and darkened.
         buttons (list[ButtonNode]): The buttons of the popup, the first one is the primary action.
     """
 
@@ -66,11 +68,9 @@ class PauseMenuView(ComposedView):
         self.theme: Theme = navigation_manager.theme
         self.i18n = InternationalisationService.getInstance()
         self.view_model = view_model
-        # The game and its veil, blended once: one blit per drawing instead of two full screen ones.
-        self.backdrop: Surface = screen.copy()
-        veil = Surface(screen.get_size(), pygame.SRCALPHA)
-        veil.fill((*self.theme.CHARBON, self.VEIL_ALPHA))
-        self.backdrop.blit(veil, (0, 0))
+        self.game: Surface = screen.copy()
+        self.backdrop: Surface = self._make_backdrop(screen.get_size())
+        self._backdrop_picture = Picture(self.backdrop)
         self.buttons: list[ButtonNode] = []
         super().__init__(screen, navigation_manager)
 
@@ -84,7 +84,7 @@ class PauseMenuView(ComposedView):
         ]
         width, height = self.PANEL_SIZE
         return Node(children=[
-            Picture(self.backdrop),
+            self._backdrop_picture,
             Align(
                 PopupFrame(theme, width=width, height=height, children=[
                     Column(padding=Insets(top=2 * theme.GRID), gap=theme.GRID // 2, children=[
@@ -120,5 +120,28 @@ class PauseMenuView(ComposedView):
         super().handle_event(event)
 
     def resize(self, screen: Surface) -> bool:
-        """The backdrop is a picture of the old screen: the popup is created again on the new one."""
-        return False
+        """
+        Keep the popup on a screen of another shape: the backdrop is made again from the game.
+
+        The popup must not be created again: it would take the new screen, which already shows
+        the popup and its veil, as the game behind, and darken it once more.
+        """
+        self.backdrop = self._make_backdrop(screen.get_size())
+        self._backdrop_picture.set_surface(self.backdrop)
+        return super().resize(screen)
+
+    def _make_backdrop(self, size: tuple[int, int]) -> Surface:
+        """
+        The game scaled to cover a screen (centered, keeping its proportions), then darkened.
+        The veil is blended once: one blit per drawing instead of two full screen ones.
+        """
+        game_width, game_height = self.game.get_size()
+        scale = max(size[0] / game_width, size[1] / game_height)
+        scaled_size = (max(1, round(game_width * scale)), max(1, round(game_height * scale)))
+        scaled = self.game if scaled_size == self.game.get_size() else pygame.transform.smoothscale(self.game, scaled_size)
+        backdrop = Surface(size)
+        backdrop.blit(scaled, scaled.get_rect(center=backdrop.get_rect().center))
+        veil = Surface(size, pygame.SRCALPHA)
+        veil.fill((*self.theme.CHARBON, self.VEIL_ALPHA))
+        backdrop.blit(veil, (0, 0))
+        return backdrop

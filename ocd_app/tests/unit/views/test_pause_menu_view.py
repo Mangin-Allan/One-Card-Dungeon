@@ -90,3 +90,20 @@ def test_a_replaced_menu_neither_draws_nor_keeps_its_bindings(screen: Surface) -
 
     assert spy.rects == []
     assert message.subscriber_count == 0
+
+
+def test_a_resized_menu_keeps_the_game_behind_it(screen: Surface) -> None:
+    screen.fill((200, 120, 40))  # the game, before the popup opens
+    view, _ = make_menu(screen)
+    behind_at_open = view.backdrop.get_at((5, 5))
+
+    wider = Surface((800, 480))
+    wider.blit(screen, (80, 0))  # the display keeps the old picture (popup and veil) in the middle
+    assert view.resize(wider)
+
+    # The game is darkened once, as at the opening, not a second time over the old veil.
+    assert view.backdrop.get_size() == (800, 480)
+    assert view.backdrop.get_at((5, 5)) == behind_at_open
+    assert view.backdrop.get_at((795, 5)) == behind_at_open
+    # The popup is centered on the new screen.
+    assert view.root.children[0].children[1].children[0].rect.center == (400, 240)
