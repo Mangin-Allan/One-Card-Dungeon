@@ -386,7 +386,7 @@ class BoardFeatures:
     @staticmethod
     def _build_similarity(player: AbcPlayer, partner: AbcPlayer) -> float:
         """Cosine of the stats of two players once their mean is removed (0 if one has all its stats equal)."""
-        profiles = []
+        profiles: list[list[float]] = []
         for p in (player, partner):
             stats = [p.attack, p.defense, p.range, p.move]
             mean = sum(stats) / len(stats)
