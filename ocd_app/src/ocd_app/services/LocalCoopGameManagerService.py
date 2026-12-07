@@ -41,6 +41,10 @@ class LocalCoopGameManagerService(LibGameManagerService):
     Methods:
         start(cls, map_path: str, players: list[AbcPlayer], game_id: str, partner: BotPlayer) -> LocalCoopGameManagerService:
             Start a new game of two players.
+        partner_for(character: str) -> BotPlayer:
+            The bot partner of a character.
+        from_save(cls, save_json: str, game_id: str, save_id: int | None, crash_id: int | None = None) -> LocalCoopGameManagerService:
+            Open a saved game of the player with a bot partner.
         play_partner_bot(self) -> None:
             Play the next step of the bot partner, if it is its turn and its decision is ready.
     """
@@ -94,13 +98,27 @@ class LocalCoopGameManagerService(LibGameManagerService):
     def active_player_index(self) -> int:
         return self.turn.active_player
 
+    @staticmethod
+    def partner_for(character: str) -> BotPlayer:
+        """
+        The bot partner (player 2) of a character: the finisher of the duo couple of its class (its
+        solo genome while there is none). The same bot at the start of a game and once it is loaded.
+
+        Args:
+            character (str): The name of the class of player 2 (Barbarian, Witch, Ranger, Paladin, PlayerBase).
+
+        Returns:
+            BotPlayer: The bot that plays player 2.
+        """
+        return BotPlayer(Genome.for_duo_player(character, 1), player=1)
+
     @classmethod
     def from_save(
         cls, save_json: str, game_id: str, save_id: int | None, crash_id: int | None = None
     ) -> "LocalCoopGameManagerService":
         """
-        Open a saved game of the player with a bot partner: player 2 is played by the bot again, with
-        the genome of its seat in the duo couple of its character (see NewGameViewModel.build_partner).
+        Open a saved game of the player with a bot partner: player 2 is played by the bot again
+        (partner_for its character), which plays at once what needs no thinking (its roll).
 
         Args:
             save_json (str): The JSON of the saved game.
@@ -118,10 +136,13 @@ class LocalCoopGameManagerService(LibGameManagerService):
             IndexError: If the saved game has no player 2.
         """
         manager = GameManager.from_save(save_json)
-        partner = BotPlayer(Genome.for_duo_player(manager.board.players[1].name, 1), player=1)
-        game = cls(manager, game_id, partner)
+        game = cls(manager, game_id, cls.partner_for(manager.board.players[1].name))
         game.save_id = save_id
         game.crash_id = crash_id
+        # Le bot lance ses dés tout de suite, comme après les monstres : sinon, sauvée pendant que le
+        # joueur de l'écran est mort, la partie attendrait un lancer qui ne viendrait jamais
+        while game._play_partner_at_once():
+            pass
         return game
 
     # Les listes sont des copies : l'écran ajoute le joueur à son action (comme en réseau, où le
