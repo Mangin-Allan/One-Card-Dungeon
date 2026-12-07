@@ -451,7 +451,12 @@ class GameViewModel:
 
     @property
     def waiting_button_state(self) -> tuple[bool, WaitingButtonStatus | None]:
-        """Return whether the indicator is visible and its semantic status."""
+        """
+        Return whether the indicator is visible and its semantic status. Never while the bot plays
+        the game: everything goes on by itself, and its buttons (pause, speed, exit) take that place.
+        """
+        if self.is_bot_game:
+            return False, None
         if self.game_manager.is_reconnecting:  # the connection is cut: nothing can be sent
             return True, WaitingButtonStatus.RECONNECTING
         if self.is_spectating and not self.is_end_level:

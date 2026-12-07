@@ -33,3 +33,20 @@ def test_disabled_button_ignores_clicks() -> None:
     button.enabled = False
     assert not button.click(INSIDE)
     assert calls == []
+
+
+def test_a_long_label_stays_inside_the_button() -> None:
+    pygame.init()
+    button = Button(pygame.Rect(40, 10, 90, 32), Theme(), "Soigner (PV : 3/6)", lambda: None)
+    surface = pygame.Surface((170, 52))
+    surface.fill((1, 2, 3))
+
+    button.draw(surface)
+
+    outside = [
+        (x, y)
+        for x in range(surface.get_width())
+        for y in range(surface.get_height())
+        if not button.rect.collidepoint(x, y) and surface.get_at((x, y))[:3] != (1, 2, 3)
+    ]
+    assert outside == []

@@ -3,6 +3,7 @@
 import pygame
 from ocd_app.components.Button import Button
 from ocd_app.components.PixelFrame import PixelFrame
+from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.InternationalisationService import InternationalisationService
@@ -127,16 +128,16 @@ class EndLevelView(AbcView):
             self.buttons.append(stat_button)
 
         title_font = self.theme.get_font(28)
-        subtitle_font = self.theme.get_font(16)
         self._title = title_font.render(self.i18n.getValue("end_level_title"), False, self.theme.OS_CLAIR)
         self._title_rect = self._title.get_rect(midtop=(self.panel.centerx, self.panel.top + 20))
-        self._subtitle = subtitle_font.render(
-            self.i18n.getValue(
-                "end_level_dead_subtitle" if not self.view_model.can_choose_stat else "end_level_subtitle"
-            ),
-            False,
-            self.theme.CUIVRE_TEXTE,
+        subtitle = self.i18n.getValue(
+            "end_level_dead_subtitle" if not self.view_model.can_choose_stat else "end_level_subtitle"
         )
+        # Une phrase longue (le joueur mort, en français) prend une police plus petite pour rester dans la fenêtre
+        subtitle_font = fit_text_font(
+            subtitle, self.theme.get_font, self.panel.width - 2 * self.SIDE_MARGIN, 16, self.theme.GRID
+        )
+        self._subtitle = subtitle_font.render(subtitle, False, self.theme.CUIVRE_TEXTE)
         self._subtitle_rect = self._subtitle.get_rect(
             midtop=(self.panel.centerx, self.panel.top + 56)
         )

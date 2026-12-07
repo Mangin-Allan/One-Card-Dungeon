@@ -84,6 +84,18 @@ def test_a_mouse_position_is_converted_to_the_canvas(display: ResponsiveDisplay)
     assert display.map_event(event).pos == (200, 50)
 
 
+def test_a_mouse_wheel_gets_the_position_of_the_mouse_on_the_canvas(
+    display: ResponsiveDisplay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    resize_window(display, (1600, 932))
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: (400, 100))  # in the window
+    event = pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1)
+
+    mapped = display.map_event(event)
+
+    assert mapped.pos == (200, 50)
+    assert mapped.y == -1
+
 def test_other_events_are_untouched(display: ResponsiveDisplay) -> None:
     event = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a)
 

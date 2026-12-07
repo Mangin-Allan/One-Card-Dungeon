@@ -15,6 +15,7 @@ from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
 from ocd_app.view_models.RerollPlayerViewModel import RerollPlayerViewModel
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.DefinedRollDiceAction import DefinedRollDiceAction
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.actions.player_actions.RangerAction import RangerAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
@@ -1180,3 +1181,15 @@ def test_a_game_with_a_bot_partner_can_not_be_saved_while_the_player_is_dead(sta
     coop.board().players[0].hp = 0
 
     assert GameViewModel(coop).can_save is False
+
+
+def test_no_turn_indicator_while_the_bot_plays_the_game() -> None:
+    coop = game_with_a_bot_partner()
+    coop.bot_driver = BotDriver(BotPlayer(Genome.default()), coop.manager, turn=coop.turn)
+    for player in (0, 1):
+        coop.turn.execute(DefinedRollDiceAction(player, [(3, 4, 5)]))
+    for player in (0, 1):
+        coop.turn.execute(AssignDiceAction(player, 0, 1, 2))
+    coop.turn.end_turn(0)  # au tour du bot partenaire
+
+    assert GameViewModel(coop).waiting_button_state == (False, None)
