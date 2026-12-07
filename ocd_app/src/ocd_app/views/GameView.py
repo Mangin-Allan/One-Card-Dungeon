@@ -6,6 +6,7 @@ from ocd_app.components.DiceTray import DiceTray
 from ocd_app.components.LoadingOverlay import LoadingOverlay
 from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.components.PlayerPanelFactory import PlayerPanelFactory
+from ocd_app.components.RerollPlayerPanel import RerollPlayerPanel
 from ocd_app.components.SettingsButton import SettingsButton
 from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.managers.AssetManager import AssetManager
@@ -59,7 +60,7 @@ class GameView(AbcView):
     DICE_SIZE = 44
     ACTION_BUTTON_SIZE = (232, 48)
     ROLLBACK_BUTTON_SIZE = (48, 48)
-    SKILL_BUTTON_WIDTH = 56
+    SKILL_BUTTON_WIDTH = 88
     SETTINGS_BUTTON_SIZE = 32
     VEIL_ALPHA = 90  # opacity of the veils over the tiles (move zone, monsters in range)
     VEIL_BORDER_ALPHA = 200
@@ -177,13 +178,13 @@ class GameView(AbcView):
         )
         if not hasattr(self, "dice_tray"):
             self.dice_tray = DiceTray(
-                self._get_dice_tray_panel_rect(),
+                self._get_dice_area_rect(),
                 self.theme,
                 self.DICE_SIZE,
                 self.i18n.getValue("game_dice"),
             )
         self.dice_tray.set_layout(
-            self._get_dice_tray_panel_rect(), self._get_slot_rects()
+            self._get_dice_area_rect(), self._get_slot_rects()
         )
         self._sync_action_buttons()
         self._background = Surface(self.screen.get_size())
@@ -463,6 +464,13 @@ class GameView(AbcView):
             self.DICE_SIZE + 32,
         )
 
+    def _get_dice_area_rect(self) -> Rect:
+        """The part of the tray where the dice are centered: on the left of the skill button, if any."""
+        tray_panel = self._get_dice_tray_panel_rect()
+        if isinstance(self.player_panel, RerollPlayerPanel):
+            tray_panel.width -= self.SKILL_BUTTON_WIDTH + 2 * self.theme.GRID
+        return tray_panel
+
     def _get_slot_rects(self) -> dict[DiceSlot, Rect]:
         """Return the drop rectangles of the slots shown, each inside its player card."""
         return self.player_panel.slot_rects(self._slot_order())
@@ -587,7 +595,7 @@ class GameView(AbcView):
             self.dice_tray.set_assignment(None)
         self.dice_tray.set_values(tuple(self.view_model.player_dice))
         self.dice_tray.set_layout(
-            self._get_dice_tray_panel_rect(), self._get_slot_rects()
+            self._get_dice_area_rect(), self._get_slot_rects()
         )
         self.dice_tray.visible = self._is_dice_tray_visible()
 
