@@ -125,9 +125,9 @@ class NewGameViewModel:
         return self.player_count == 1
 
     @property
-    def partner_label(self) -> str:
-        """The text of the button that adds or removes the bot partner."""
-        return "Remove bot" if self.bot_partner else "Add bot"
+    def partner_label_key(self) -> str:
+        """The translation key of the button that adds or removes the bot partner."""
+        return "new_game_remove_bot" if self.bot_partner else "new_game_add_bot"
 
     @property
     def map_folder(self) -> str:
@@ -147,9 +147,9 @@ class NewGameViewModel:
         return self.player_count == 1
 
     @property
-    def player_label(self) -> str:
-        """The text of the button that chooses who plays."""
-        return "Player : AI" if self.bot else "Player : Human"
+    def player_label_key(self) -> str:
+        """The translation key of the button that chooses who plays player 1: the player or the bot."""
+        return "new_game_ai" if self.bot else "new_game_human"
 
     def toggle_bot(self) -> None:
         """Let the bot play the game, or the player again."""

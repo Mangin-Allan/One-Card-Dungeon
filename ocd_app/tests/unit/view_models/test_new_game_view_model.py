@@ -69,7 +69,7 @@ def test_the_bot_plays_with_the_chosen_character_and_difficulty() -> None:
     assert config.bot is True
     assert config.characters == ("Barbarian",)
     assert config.difficulty is Difficulty.HARD
-    assert vm.player_label == "Player : AI"
+    assert vm.player_label_key == "new_game_ai"
 
 
 def test_the_choices_can_still_be_changed_once_the_bot_plays() -> None:
@@ -98,7 +98,7 @@ def test_the_player_plays_again_once_the_bot_is_unselected() -> None:
     vm.toggle_bot()
 
     assert vm.build_config().bot is False
-    assert vm.player_label == "Player : Human"
+    assert vm.player_label_key == "new_game_human"
 
 
 def test_a_bot_drives_only_the_games_it_plays() -> None:
@@ -119,7 +119,7 @@ def test_a_bot_drives_only_the_games_it_plays() -> None:
 
 def test_a_bot_partner_adds_a_second_player_on_the_two_player_maps() -> None:
     vm = NewGameViewModel()
-    assert vm.map_folder == "onePlayer" and vm.partner_label == "Add bot"
+    assert vm.map_folder == "onePlayer" and vm.partner_label_key == "new_game_add_bot"
 
     vm.toggle_bot_partner()
     vm.cycle_character(1, 4)
@@ -128,7 +128,7 @@ def test_a_bot_partner_adds_a_second_player_on_the_two_player_maps() -> None:
     assert config.bot_partner is True
     assert config.characters == ("PlayerBase", "Witch")
     assert vm.map_folder == "twoPlayer"
-    assert vm.partner_label == "Remove bot"
+    assert vm.partner_label_key == "new_game_remove_bot"
     assert [player.name for player in vm.build_players()] == ["PlayerBase", "Witch"]
 
 
