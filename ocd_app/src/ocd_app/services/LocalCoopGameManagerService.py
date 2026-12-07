@@ -4,7 +4,7 @@ from collections.abc import Callable
 from ctypes import ArgumentError
 
 from ocd_app.services.LibGameManagerService import LibGameManagerService
-from ocd_app.shared.AsyncTaskRunner import ProcessTask
+from ocd_app.shared.BotThinking import BotThinking
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.ai.BotPlayer import BotPlayer
@@ -59,8 +59,7 @@ class LocalCoopGameManagerService(LibGameManagerService):
         self.partner = partner
         self._dirty = False
         self._on_state_updated: Callable[[], None] | None = None
-        self._dice_task: ProcessTask[tuple[list[IAction], list[IAction]]] | None = None
-        self._turn_task: ProcessTask[list[IAction]] | None = None
+        self._thinking = BotThinking(partner)
         self._partner_turn: list[IAction] | None = None
 
     @classmethod
@@ -81,9 +80,6 @@ class LocalCoopGameManagerService(LibGameManagerService):
         """
         return cls(GameManager.new_game(map_path, players), game_id, partner)
 
-    # Les listes sont des copies : l'écran ajoute le joueur à son action (comme en réseau, où le
-    # serveur renvoie ensuite les siennes). Ici, seul CoopTurn les tient à jour.
-
     @property
     def is_multiplayer(self) -> bool:
         return True
@@ -96,6 +92,8 @@ class LocalCoopGameManagerService(LibGameManagerService):
     def active_player_index(self) -> int:
         return self.turn.active_player
 
+    # Les listes sont des copies : l'écran ajoute le joueur à son action (comme en réseau, où le
+    # serveur renvoie ensuite les siennes). Ici, seul CoopTurn les tient à jour.
     @property
     def rolled_players(self) -> list[int]:
         return list(self.turn.rolled)
@@ -133,10 +131,7 @@ class LocalCoopGameManagerService(LibGameManagerService):
 
     def leave(self) -> None:
         """Stop the computations of the partner still running."""
-        for task in (self._dice_task, self._turn_task):
-            if task is not None:
-                task.cancel()
-        self._dice_task = self._turn_task = None
+        self._thinking.cancel()
 
     def play_partner_bot(self) -> None:
         """
@@ -153,19 +148,10 @@ class LocalCoopGameManagerService(LibGameManagerService):
             self._play_partner_turn()
 
     def _play_partner_dice(self) -> None:
-        """Start the dice choice in the background, then play it (a roll again is chosen anew)."""
-        if self._dice_task is None:
-            self._dice_task = ProcessTask(_choose_dice, self.partner, self.manager.copy_for_simulation())
+        """Choose the dice in the background, then play them (a roll again is chosen anew)."""
+        actions = self._thinking.dice(self.manager)
+        if actions is None:
             return
-        if not self._dice_task.done:
-            return
-        task, self._dice_task = self._dice_task, None
-        if task.error is not None:
-            raise task.error
-        if task.result is None:
-            raise RuntimeError("The bot process returned no dice result.")
-        actions, plan = task.result
-        self.partner.remember_plan(plan, self.manager)
         for action in actions:
             self.turn.execute(action)
         self._changed()
@@ -173,16 +159,9 @@ class LocalCoopGameManagerService(LibGameManagerService):
     def _play_partner_turn(self) -> None:
         """Plan the turn in the background, then play one action per step, then end the turn."""
         if self._partner_turn is None:
-            if self._turn_task is None:
-                self._turn_task = ProcessTask(_turn_plan, self.partner, self.manager.copy_for_simulation())
+            self._partner_turn = self._thinking.turn(self.manager)
+            if self._partner_turn is None:
                 return
-            if not self._turn_task.done:
-                return
-            task, self._turn_task = self._turn_task, None
-            if task.error is not None:
-                raise task.error
-            self._partner_turn = task.result or []
-            self.partner.planned_turn = None
         if self._partner_turn:
             try:
                 self.turn.execute(self._partner_turn.pop(0))
@@ -224,13 +203,3 @@ class LocalCoopGameManagerService(LibGameManagerService):
             return True
         return False
 
-
-def _choose_dice(bot: BotPlayer, game: GameManager) -> tuple[list[IAction], list[IAction]]:
-    """Process entry point: the dice phase of the partner and the turn planned with it."""
-    actions = bot.choose_dice(game)
-    return actions, bot.planned_turn or []
-
-
-def _turn_plan(bot: BotPlayer, game: GameManager) -> list[IAction]:
-    """Process entry point: the turn of the partner (the one planned with its dice if still valid)."""
-    return bot.turn_plan(game)
