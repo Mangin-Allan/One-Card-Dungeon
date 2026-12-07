@@ -1,3 +1,5 @@
+import pickle
+
 from ocd_lib.actions.MoveAction import MoveAction
 from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateRollDice import StateRollDice
@@ -63,3 +65,23 @@ def test_the_copied_end_of_level_state_has_its_own_list_of_rewarded_players():
     copy.state.rewarded_player.append(0)
 
     assert game.state.rewarded_player == []
+
+
+def test_the_monsters_of_a_map_do_not_share_the_listeners_of_the_screen():
+    game = new_game([["P..MM"]], make_monster(), new_player())
+    first, second = map_of(game).monsters
+    calls: list[int] = []
+    first.add_change_listener(lambda: calls.append(1))
+
+    second.hp -= 1
+
+    assert calls == []
+    assert map_of(game).grid.monster._change_listeners == []
+
+
+def test_the_copy_can_be_sent_to_a_process_while_the_screen_listens_to_the_game():
+    game = new_game([LEVEL], make_monster(), new_player())
+    for entity in [*game.board.players, *map_of(game).monsters]:
+        entity.add_change_listener(lambda: None)  # a lambda cannot be pickled, like a surface
+
+    pickle.dumps(game.copy_for_simulation())

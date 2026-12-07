@@ -178,3 +178,30 @@ def test_the_ranger_skill_comes_with_the_assignment_of_the_dice() -> None:
         assignment.defense_dice_index,
     )
     assert isinstance(step.skill, RangerAction)
+
+
+def watched_by_the_screen(game: GameManager) -> GameManager:
+    """Listen to the players and monsters like the screen does: listeners that cannot be sent to a process."""
+    game_map = game.board.current_map
+    for entity in [*game.board.players, *(game_map.monsters if game_map else [])]:
+        entity.add_change_listener(lambda: None)
+    return game
+
+
+def test_the_bot_assigns_the_dice_of_a_game_shown_on_screen() -> None:
+    game = watched_by_the_screen(new_game())
+    game.execute(DefinedRollDiceAction(0, [(6, 2, 3)]))
+    game.next()
+
+    step = wait_for_step(driver_of(game))
+
+    assert step.kind is BotStepKind.ASSIGN
+
+
+def test_the_bot_plans_the_turn_of_a_game_shown_on_screen() -> None:
+    game = watched_by_the_screen(new_game())
+    roll_and_assign(game, (6, 2, 3))
+
+    step = wait_for_step(driver_of(game))
+
+    assert step.kind in (BotStepKind.MOVE, BotStepKind.ATTACK, BotStepKind.END_TURN)

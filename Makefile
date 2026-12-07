@@ -1,5 +1,8 @@
 # Variables
 VENV = .venv
+# Interpreteur utilise pour creer le venv (>= 3.11). Surchargeable :
+#   make PYTHON_BIN=/chemin/vers/python3.11
+PYTHON_BIN ?= python3
 PYTHON = $(VENV)/bin/python
 PIP = $(VENV)/bin/pip
 
@@ -13,7 +16,7 @@ setup: $(VENV)/bin/activate install-library install-api
 
 $(VENV)/bin/activate: packages.txt
 	@echo "Création de l'environnement virtuel..."
-	python3 -m venv $(VENV)
+	$(PYTHON_BIN) -m venv $(VENV)
 	@echo "Mise à jour de pip..."
 	$(PIP) install --upgrade pip
 	@echo "Installation des dépendances à partir de packages.txt..."
