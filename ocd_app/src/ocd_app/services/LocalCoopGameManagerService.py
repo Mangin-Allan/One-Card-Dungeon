@@ -155,7 +155,7 @@ class LocalCoopGameManagerService(LibGameManagerService):
     def _play_partner_dice(self) -> None:
         """Start the dice choice in the background, then play it (a roll again is chosen anew)."""
         if self._dice_task is None:
-            self._dice_task = ProcessTask(_choose_dice, self.partner, self.manager)
+            self._dice_task = ProcessTask(_choose_dice, self.partner, self.manager.copy_for_simulation())
             return
         if not self._dice_task.done:
             return
@@ -174,7 +174,7 @@ class LocalCoopGameManagerService(LibGameManagerService):
         """Plan the turn in the background, then play one action per step, then end the turn."""
         if self._partner_turn is None:
             if self._turn_task is None:
-                self._turn_task = ProcessTask(_turn_plan, self.partner, self.manager)
+                self._turn_task = ProcessTask(_turn_plan, self.partner, self.manager.copy_for_simulation())
                 return
             if not self._turn_task.done:
                 return

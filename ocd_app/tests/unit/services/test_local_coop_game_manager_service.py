@@ -97,3 +97,21 @@ def test_the_partner_chooses_its_reward_and_the_next_level_starts_with_the_playe
     assert isinstance(coop.state(), StateRollDice)
     assert coop.board().current_map_index == 1
     assert coop.rolled_players == [1]
+
+
+def watched_by_the_screen(coop: LocalCoopGameManagerService) -> LocalCoopGameManagerService:
+    """Listen to the players and monsters like the screen does: listeners that cannot be sent to a process."""
+    current_map = coop.board().current_map
+    for entity in [*coop.board().players, *(current_map.monsters if current_map else [])]:
+        entity.add_change_listener(lambda: None)
+    return coop
+
+
+def test_the_partner_plays_a_game_shown_on_screen():
+    coop = watched_by_the_screen(new_coop())
+    coop.execute(DefinedRollDiceAction(0, [(1, 1, 1)]))
+    coop.execute(AssignDiceAction(0, 0, 1, 2))
+
+    partner_plays_until(coop, StatePlayer)
+    coop.next()  # fin du tour du joueur
+    partner_plays_until(coop, StateMonster)
