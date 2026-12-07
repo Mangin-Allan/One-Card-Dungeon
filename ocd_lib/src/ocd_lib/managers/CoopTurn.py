@@ -70,36 +70,36 @@ class CoopTurn:
             IActionError: If the rules refuse the action.
         """
         player = int(getattr(action, "player", -1))
-        state = self.game.state
-        if isinstance(action, IRollDiceAction):
-            if player in self.rolled:
-                return
-            self.game.execute(action)
-            self.rolled.append(player)
-            if set(self.alive_players()) <= set(self.rolled) and isinstance(self.game.state, StateRollDice):
-                self.game.next()
-        elif isinstance(action, IAssignDiceAction):
-            if player in self.assigned:
-                return
-            self.game.execute(action)
-            self.assigned.append(player)
-            if set(self.alive_players()) <= set(self.assigned) and isinstance(self.game.state, StateAssignDice):
-                self.active_player = min(self.alive_players(), default=0)
-                self.game.next()
-        elif isinstance(action, ISkillAction):
-            if player in self.assigned:
-                return
-            self.game.execute(action)
-        elif isinstance(action, IEndLVLAction):
-            if player in self.rewarded:
-                return
-            self.game.execute(action)
-            self.rewarded.append(player)
-            self._start_next_level_once_rewarded()
-        else:
-            if isinstance(action, IPlayerAction) and isinstance(state, StatePlayer) and player != self.active_player:
+        match action:
+            case IRollDiceAction():
+                if player in self.rolled:
+                    return
+                self.game.execute(action)
+                self.rolled.append(player)
+                if set(self.alive_players()) <= set(self.rolled) and isinstance(self.game.state, StateRollDice):
+                    self.game.next()
+            case IAssignDiceAction():
+                if player in self.assigned:
+                    return
+                self.game.execute(action)
+                self.assigned.append(player)
+                if set(self.alive_players()) <= set(self.assigned) and isinstance(self.game.state, StateAssignDice):
+                    self.active_player = min(self.alive_players(), default=0)
+                    self.game.next()
+            case ISkillAction():
+                if player in self.assigned:
+                    return
+                self.game.execute(action)
+            case IEndLVLAction():
+                if player in self.rewarded:
+                    return
+                self.game.execute(action)
+                self.rewarded.append(player)
+                self._start_next_level_once_rewarded()
+            case IPlayerAction() if isinstance(self.game.state, StatePlayer) and player != self.active_player:
                 raise ArgumentError("It is not the turn of this player.")
-            self.game.execute(action)
+            case _:
+                self.game.execute(action)
         self._end_if_everyone_is_dead()
 
     def end_turn(self, player: int) -> None:
@@ -115,24 +115,24 @@ class CoopTurn:
         Raises:
             ArgumentError: If the player ends the turn of another player.
         """
-        state = self.game.state
-        if isinstance(state, (StateRollDice, StateAssignDice)):
-            return
-        if isinstance(state, StatePlayer):
-            if player != self.active_player:
-                raise ArgumentError("It is not the turn of this player.")
-            current_map = self.game.board.current_map
-            monsters_left = current_map is not None and any(m.hp > 0 for m in current_map.monsters)
-            following = [index for index in self.alive_players() if index > self.active_player]
-            if monsters_left and following:
-                self.active_player = following[0]
+        match self.game.state:
+            case StateRollDice() | StateAssignDice():
                 return
-            self._new_turn()
-            self.game.next()
-        elif isinstance(state, StateEndLvl):
-            self._start_next_level_once_rewarded()
-        else:
-            self.game.next()
+            case StatePlayer() if player != self.active_player:
+                raise ArgumentError("It is not the turn of this player.")
+            case StatePlayer():
+                current_map = self.game.board.current_map
+                monsters_left = current_map is not None and any(m.hp > 0 for m in current_map.monsters)
+                following = [index for index in self.alive_players() if index > self.active_player]
+                if monsters_left and following:
+                    self.active_player = following[0]
+                    return
+                self._new_turn()
+                self.game.next()
+            case StateEndLvl():
+                self._start_next_level_once_rewarded()
+            case _:
+                self.game.next()
         self._end_if_everyone_is_dead()
 
     def waits_for(self, player: int) -> bool:
@@ -146,18 +146,19 @@ class CoopTurn:
         Returns:
             bool: True if the player has something to do.
         """
-        state = self.game.state
-        if isinstance(state, StateEndLvl):
-            return player not in self.rewarded
-        if player not in self.alive_players():
-            return False
-        if isinstance(state, StateRollDice):
-            return player not in self.rolled
-        if isinstance(state, StateAssignDice):
-            return player not in self.assigned
-        if isinstance(state, StatePlayer):
-            return player == self.active_player
-        return False
+        match self.game.state:
+            case StateEndLvl():
+                return player not in self.rewarded
+            case _ if player not in self.alive_players():
+                return False
+            case StateRollDice():
+                return player not in self.rolled
+            case StateAssignDice():
+                return player not in self.assigned
+            case StatePlayer():
+                return player == self.active_player
+            case _:
+                return False
 
     def _new_turn(self) -> None:
         """Forget who rolled and assigned: a new turn starts after the monsters."""
