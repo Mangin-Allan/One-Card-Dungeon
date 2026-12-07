@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "one-card-dungeon-api-websocket"
 version = "0.1.0"
 description = "Websocket Api for One Card Dungeon"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "one-card-dungeon",
 ]
