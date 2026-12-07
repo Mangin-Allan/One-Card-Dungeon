@@ -41,8 +41,8 @@ class NewGameView(AbcView):
     Let the players choose their characters and the difficulty, then start a game.
 
     In solo mode (player_count=1), it launches a local LibGameManagerService, or a local
-    LocalCoopGameManagerService once a bot partner is added (Add bot): player 1 is the player or
-    the bot (Player : Human / AI), player 2 is the bot partner.
+    LocalCoopGameManagerService once a bot partner is added: each row shows the label of its player,
+    then a button (Human / AI for player 1, Add bot / Remove bot for player 2), then its character.
     In co-op mode (player_count=2), choices are synchronized in real time via IPartyService
     and only the party leader can start the game on the server.
     """
@@ -53,8 +53,10 @@ class NewGameView(AbcView):
     FIRST_ROW_Y = 120
     ROW_GAP = 56
     ARROW_SIZE = 44
-    ARROWS_LEFT_X = 200
-    BOT_BUTTON_WIDTH = 200
+    # Ligne d'un joueur : son libellé, le bouton Humain/IA ou Ajouter un bot (solo), puis les flèches
+    LABEL_WIDTH = 104
+    BOT_BUTTON_WIDTH = 168
+    ARROWS_LEFT_X = 320
     BOT_BUTTON_HEIGHT = 32
 
     def __init__(
@@ -83,8 +85,8 @@ class NewGameView(AbcView):
 
         self._partner_arrows: list[Button] = []
         self._add_character_buttons()
-        self.bot_button = self._add_bot_button(screen.get_width())
-        self.partner_button = self._add_partner_button()
+        self.bot_button = self._add_bot_button() if self.view_model.can_choose_bot else None
+        self.partner_button = self._add_partner_button() if self.view_model.can_add_bot_partner else None
         self._add_difficulty_buttons(screen.get_width())
         self.start_button = self._add_start_button(screen.get_size())
         self._add_back_button()
@@ -121,8 +123,6 @@ class NewGameView(AbcView):
 
     def _player_label(self, player: int) -> str:
         if not self._is_multiplayer():
-            if player == 1:
-                return ""  # le bouton Add bot / Remove bot tient lieu d'étiquette
             return self.i18n.getValue("new_game_player").format(number=player + 1)
         members = getattr(IPartyService.instance(), "party", {}).get("members", [])
         if 0 <= player < len(members):
@@ -290,31 +290,27 @@ class NewGameView(AbcView):
                 self.buttons.append(button)
                 self._dirty_on_click[button] = partial(self._character_row_rects, player)
 
-    def _add_bot_button(self, width: int) -> Button:
-        """Add the button that chooses who plays, the player or the bot (solo only)."""
-        # Sur la ligne du titre « Character », au-dessus de la flèche droite de la première ligne
-        rect = Rect(
-            width - self.MARGIN - self.BOT_BUTTON_WIDTH,
-            self.CHARACTER_SECTION_Y - 8,
+    def _row_button_rect(self, player: int) -> Rect:
+        """The place of the button of a row (solo): between the label of the player and its arrows."""
+        return Rect(
+            self.MARGIN + self.LABEL_WIDTH,
+            self._row_y(player) + (self.ARROW_SIZE - self.BOT_BUTTON_HEIGHT) // 2,
             self.BOT_BUTTON_WIDTH,
             self.BOT_BUTTON_HEIGHT,
         )
-        button = Button(rect, self.theme, self.view_model.player_label, self._toggle_bot)
-        button.enabled = self.view_model.can_choose_bot
+
+    def _add_bot_button(self) -> Button:
+        """Add the button that chooses who plays player 1, the player or the bot, on its row (solo only)."""
+        label = self.i18n.getValue(self.view_model.player_label_key)
+        button = Button(self._row_button_rect(0), self.theme, label, self._toggle_bot)
         self.buttons.append(button)
         self._dirty_on_click[button] = lambda: [button.rect]
         return button
 
     def _add_partner_button(self) -> Button:
-        """Add the button that adds or removes the bot partner, in place of the label of its row (solo only)."""
-        rect = Rect(
-            self.MARGIN,
-            self._row_y(1) + (self.ARROW_SIZE - self.BOT_BUTTON_HEIGHT) // 2,
-            self.ARROWS_LEFT_X - self.MARGIN - self.theme.GRID,
-            self.BOT_BUTTON_HEIGHT,
-        )
-        button = Button(rect, self.theme, self.view_model.partner_label, self._toggle_partner)
-        button.enabled = self.view_model.can_add_bot_partner
+        """Add the button that adds or removes the bot partner, on the row of player 2 (solo only)."""
+        label = self.i18n.getValue(self.view_model.partner_label_key)
+        button = Button(self._row_button_rect(1), self.theme, label, self._toggle_partner)
         self.buttons.append(button)
         self._dirty_on_click[button] = lambda: [button.rect, *self._character_row_rects(1)]
         return button
@@ -322,14 +318,16 @@ class NewGameView(AbcView):
     def _toggle_partner(self) -> None:
         """Add a bot as player 2 (it gets its own character row), or remove it."""
         self.view_model.toggle_bot_partner()
-        self.partner_button.label = self.view_model.partner_label
+        if self.partner_button is not None:
+            self.partner_button.label = self.i18n.getValue(self.view_model.partner_label_key)
         for arrow in self._partner_arrows:
             arrow.enabled = self.view_model.bot_partner
 
     def _toggle_bot(self) -> None:
         """The bot plays the game (with the chosen character and difficulty), or the player again."""
         self.view_model.toggle_bot()
-        self.bot_button.label = self.view_model.player_label
+        if self.bot_button is not None:
+            self.bot_button.label = self.i18n.getValue(self.view_model.player_label_key)
 
     def _add_difficulty_buttons(self, width: int) -> None:
         difficulties = list(Difficulty)
@@ -500,10 +498,9 @@ class NewGameView(AbcView):
         character_rect = character_font.render(translated_character, False, self.theme.OS_CLAIR).get_rect(
             center=(middle_x, middle_y)
         )
-        max_label_width = max(
-            self.theme.GRID,
-            character_rect.left - self.MARGIN - self.theme.GRID,
-        )
+        # En solo, le bouton de la ligne suit le libellé : il garde sa colonne
+        label_right = self.MARGIN + self.LABEL_WIDTH if not self._is_multiplayer() else character_rect.left
+        max_label_width = max(self.theme.GRID, label_right - self.MARGIN - self.theme.GRID)
         label_font = fit_text_font(
             label,
             self.theme.get_font,
