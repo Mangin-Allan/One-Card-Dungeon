@@ -63,7 +63,6 @@ def _blocs_action(config: FeatureConfig) -> list[tuple[str, int]]:
         ("menace_relative", 3 if config.relatives else 0),
         ("prochain_tour", 4 if config.next_turn else 0),
         ("skill", 1 if config.skill else 0),
-        ("partenaire", FeatureConfig.DUO_ACTION_SIZE if config.duo else 0),
         ("cooperation", FeatureConfig.COOPERATION_ACTION_SIZE if config.cooperation else 0),
     ]
     return [(nom, taille) for nom, taille in blocs if taille]
@@ -78,7 +77,6 @@ def _blocs_recompense(config: FeatureConfig) -> list[tuple[str, int]]:
         ("etages_restants", 1 if config.remaining_levels else 0),
         ("degats_restants", 1 if config.remaining_damage else 0),
         ("skill_portee", 1 if config.range_skill else 0),
-        ("percage_equipe", 1 if config.duo else 0),
         ("cooperation", FeatureConfig.COOPERATION_REWARD_SIZE if config.cooperation else 0),
     ]
     return [(nom, taille) for nom, taille in blocs if taille]

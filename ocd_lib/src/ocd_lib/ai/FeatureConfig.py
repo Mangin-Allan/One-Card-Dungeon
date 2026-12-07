@@ -27,17 +27,8 @@ class FeatureConfig:
             against the defense of the player ("degats_restants" in the genome file). Default: False
         range_skill (bool): The reward vector has the chance that the range plus the die of the ranger
             skill beats the range of the next monster, 0 for another class ("skill_portee"). Default: False
-        duo (bool): A genome trained with two players. The action vector has the partner features
-            (alive, health, distance, monsters in its range that it can pierce), and the reward vector
-            has the chance that the team (the best of the two) pierces the next monster (see full_threat
-            for the threat and the levels to come). Default: False
-        full_threat (bool): With a duo genome, the threat counts every monster, as alone, and the levels
-            to come keep all their monsters: the duo only adds its features, the meaning of the others
-            doesn't change ("menace_totale_duo" in the genome file). Without it (first duo genomes),
-            the threat only counts the monsters that target the player and the levels to come share their
-            monsters. Default: False
-        cooperation (bool): A genome of a couple trained from scratch with two players ("cooperation" in
-            the genome file), instead of the partner features of duo. The threat counts every monster, as
+        cooperation (bool): A genome of a couple trained with two players ("cooperation" in the genome
+            file). The threat counts every monster, as
             alone (the target of a monster changes as soon as a player moves). The action vector has the
             threat on the partner, the danger for the team, the share of the monsters on the player, the monsters
             both players can hit, the ones the partner can finish, the distance to the partner, and the
@@ -68,15 +59,11 @@ class FeatureConfig:
     remaining_levels: bool = False
     remaining_damage: bool = False
     range_skill: bool = False
-    duo: bool = False
-    full_threat: bool = False
     cooperation: bool = False
 
     # Taille des vecteurs sans les features optionnelles
     BASE_ACTION_SIZE = 18
     BASE_REWARD_SIZE = 14
-    # Features du partenaire : vivant, PV, distance, monstres à sa portée
-    DUO_ACTION_SIZE = 4
     # Coopération : 7 features du partenaire et de l'équipe, 3 de la menace quand le partenaire est mort
     COOPERATION_ACTION_SIZE = 10
     COOPERATION_REWARD_SIZE = 4
@@ -90,7 +77,6 @@ class FeatureConfig:
             + (3 if self.relatives else 0)
             + (4 if self.next_turn else 0)
             + (1 if self.skill else 0)
-            + (self.DUO_ACTION_SIZE if self.duo else 0)
             + (self.COOPERATION_ACTION_SIZE if self.cooperation else 0)
         )
 
@@ -104,7 +90,6 @@ class FeatureConfig:
             + (1 if self.remaining_levels else 0)
             + (1 if self.remaining_damage else 0)
             + (1 if self.range_skill else 0)
-            + (1 if self.duo else 0)
             + (self.COOPERATION_REWARD_SIZE if self.cooperation else 0)
         )
 
@@ -162,7 +147,5 @@ class FeatureConfig:
             remaining_levels=bool(data.get("etages_restants", False)),
             remaining_damage=bool(data.get("degats_restants", False)),
             range_skill=bool(data.get("skill_portee", False)),
-            duo=bool(data.get("duo", False)),
-            full_threat=bool(data.get("menace_totale_duo", False)),
             cooperation=bool(data.get("cooperation", False)),
         )
