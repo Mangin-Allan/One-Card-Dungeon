@@ -98,7 +98,7 @@ class BotDriver:
         state = self.game.state
         if isinstance(state, StateAssignDice) and self._dice_task is None:
             game, bot = self.game, self.bot
-            self._dice_task = ProcessTask(_choose_dice, bot, game)
+            self._dice_task = ProcessTask(_choose_dice, bot, game.copy_for_simulation())
         if self.paused or not ready:
             return None
         self._elapsed_ms += dt_ms
@@ -119,7 +119,7 @@ class BotDriver:
         if isinstance(state, StatePlayer):
             if self._turn is None:
                 if self._turn_task is None:
-                    self._turn_task = ProcessTask(_plan_turn, self.bot, self.game)
+                    self._turn_task = ProcessTask(_plan_turn, self.bot, self.game.copy_for_simulation())
                     return None
                 if not self._turn_task.done:
                     return None

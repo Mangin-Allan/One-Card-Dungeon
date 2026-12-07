@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
-from collections.abc import Callable
-from typing import Self
+from collections.abc import Callable, Mapping
+from typing import Any, Self
 
 from pydantic import BaseModel, PrivateAttr, computed_field
 
@@ -47,6 +47,23 @@ class AbcEntity(ABC,BaseModel):
         for listener in tuple(self._change_listeners):
             listener()
 
+    def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
+        """
+        Copy the entity without its change listeners: they belong to the screen of this entity.
+        (pydantic's shallow copy would share the list: the monsters of a map, made from the
+        monster of the grid, would all redraw each other, and the copies could not be pickled.)
+
+        Args:
+            update (Mapping[str, Any] | None): Values to change in the copy. Default: None
+            deep (bool): Whether to copy the values deeply. Default: False
+
+        Returns:
+            Self: A copy of the same class, with the same values and no listener.
+        """
+        clone = super().model_copy(update=update, deep=deep)
+        clone._change_listeners = []
+        return clone
+
     def copy_for_simulation(self) -> Self:
         """
         Copy the entity to play a move in advance (the bot), without its change listeners:
@@ -55,9 +72,7 @@ class AbcEntity(ABC,BaseModel):
         Returns:
             Self: A copy of the same class, with the same values and no listener.
         """
-        clone = self.model_copy()
-        clone._change_listeners = []
-        return clone
+        return self.model_copy()
     
 
     @abstractmethod

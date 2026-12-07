@@ -1,5 +1,6 @@
 """The entry point of the game: open the window and run the game loop."""
 
+import multiprocessing
 from importlib.resources import files
 from pathlib import Path
 
@@ -84,4 +85,6 @@ def main(start_view: ViewFactory = LoginView) -> None:
 
 
 if __name__ == "__main__":
+    # Executable (PyInstaller): the processes of the bot must run their task, not a new game.
+    multiprocessing.freeze_support()
     main()
