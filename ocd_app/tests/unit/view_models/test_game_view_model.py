@@ -1171,3 +1171,12 @@ def test_a_game_with_a_bot_partner_is_saved_like_a_solo_game(save_service: FakeS
     summary, data = save_service.saves[coop.save_id]
     assert summary.name == "game_bot_3f9a1c2e"
     assert data == coop.serialise()
+
+
+@pytest.mark.parametrize("state_type", [StateRollDice, StateMonster])
+def test_a_game_with_a_bot_partner_can_not_be_saved_while_the_player_is_dead(state_type) -> None:
+    coop = game_with_a_bot_partner()
+    coop.manager.state = state_type(coop.manager.board)
+    coop.board().players[0].hp = 0
+
+    assert GameViewModel(coop).can_save is False

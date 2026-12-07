@@ -609,11 +609,13 @@ class GameViewModel:
     def can_save(self) -> bool:
         """The game is paused and saved between two turns only: once the monsters have played
         (StateMonster, the Roll Dice button is waiting) or before the dice are rolled, while the
-        player is alive; by player 1 only in multiplayer."""
+        player is alive; by player 1 only in multiplayer. With a bot partner, not while the player
+        is dead: the game waits for the heal of the next level (or is lost with the bot)."""
         between_turns = self.is_state_active(StateRollDice) or (
             self.is_state_active(StateMonster) and not self.is_game_over
         )
-        return self.shows_settings and between_turns
+        dead_beside_its_bot = self.game_manager.has_partner_bot and self.player.hp <= 0
+        return self.shows_settings and between_turns and not dead_beside_its_bot
 
     def leave_if_ended(self) -> bool:
         """

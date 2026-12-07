@@ -117,11 +117,8 @@ def test_the_partner_plays_a_game_shown_on_screen():
     partner_plays_until(coop, StateMonster)
 
 
-def test_a_game_saved_while_the_player_is_dead_goes_on_with_the_partner_once_loaded():
+def test_no_crash_copy_while_the_player_is_dead():
     coop = new_coop()
     coop.board().players[0].hp = 0
 
-    loaded = LocalCoopGameManagerService.from_save(coop.serialise(), "game_bot_3f9a1c2e", 1)
-
-    assert loaded.rolled_players == [1]
-    assert isinstance(loaded.state(), StateAssignDice)
+    assert coop.turn_save() is None

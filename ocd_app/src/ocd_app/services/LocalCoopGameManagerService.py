@@ -118,7 +118,7 @@ class LocalCoopGameManagerService(LibGameManagerService):
     ) -> "LocalCoopGameManagerService":
         """
         Open a saved game of the player with a bot partner: player 2 is played by the bot again
-        (partner_for its character), which plays at once what needs no thinking (its roll).
+        (partner_for its character). The game was saved while the player was alive (see turn_save).
 
         Args:
             save_json (str): The JSON of the saved game.
@@ -139,10 +139,6 @@ class LocalCoopGameManagerService(LibGameManagerService):
         game = cls(manager, game_id, cls.partner_for(manager.board.players[1].name))
         game.save_id = save_id
         game.crash_id = crash_id
-        # Le bot lance ses dés tout de suite, comme après les monstres : sinon, sauvée pendant que le
-        # joueur de l'écran est mort, la partie attendrait un lancer qui ne viendrait jamais
-        while game._play_partner_at_once():
-            pass
         return game
 
     # Les listes sont des copies : l'écran ajoute le joueur à son action (comme en réseau, où le
@@ -158,6 +154,18 @@ class LocalCoopGameManagerService(LibGameManagerService):
     @property
     def rewarded_players(self) -> list[int]:
         return list(self.turn.rewarded)
+
+    def turn_save(self) -> str | None:
+        """
+        The JSON of the game between two turns, for its crash copy: none while the player of the
+        screen is dead, like its save (a dead player comes back with the heal of the next level).
+
+        Returns:
+            str | None: The game between two turns while the player of the screen is alive, else None.
+        """
+        if self.manager.board.players[self.player_index].hp <= 0:
+            return None
+        return super().turn_save()
 
     def execute(self, action: IAction) -> None:
         """
