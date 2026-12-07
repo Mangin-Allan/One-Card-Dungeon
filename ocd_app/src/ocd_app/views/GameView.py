@@ -734,7 +734,7 @@ class GameView(AbcView):
             self.view_model.end_turn()
             self._waiting_elapsed_ms = 0
             self._set_waiting_button_label(self.i18n.getValue("game_monster_turn"))
-            self._waiting_button.enabled = True
+            self._waiting_button.enabled = not self.view_model.is_bot_game
             self.action_buttons[StatePlayer].enabled = False
             self.rollback_button.enabled = self.view_model.can_rollback_last_action()
             self.rollback_button.update_hover(self._mouse_pos)
