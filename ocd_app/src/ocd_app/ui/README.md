@@ -1,0 +1,564 @@
+# Vues composées : nodes et Observable
+
+Ce dossier contient un système pour construire les écrans du jeu **en décrivant leur
+contenu** au lieu de le dessiner à la main.
+
+Une vue classique (`AbcView`) fait tout elle-même : elle calcule les positions au pixel près,
+dessine chaque élément, regarde où est la souris et pense à rafraîchir l'écran.
+Une vue composée (`ComposedView`) se contente de décrire un **arbre de nodes** (« un titre,
+un message et trois boutons empilés, au centre »). Les nodes se placent, se dessinent, réagissent
+à la souris et se mettent à jour toutes seules quand les données du view model changent.
+
+> État actuel : seul `PauseMenuView` utilise ce système. Les autres vues héritent toujours
+> directement d'`AbcView` ; les deux cohabitent sans problème.
+
+## Sommaire
+
+- [Vue d'ensemble](#vue-densemble)
+- [Les Observable : des données qui préviennent](#les-observable--des-données-qui-préviennent)
+- [Les nodes](#les-nodes)
+  - [Cycle de vie](#cycle-de-vie-dune-node)
+  - [Placement](#placement-layout)
+  - [Dessin et zones à rafraîchir](#dessin-et-zones-à-rafraîchir)
+  - [Événements](#événements-souris-et-clavier)
+  - [Nodes disponibles](#nodes-disponibles)
+  - [Créer une node](#créer-une-node)
+- [Les ComposedView](#les-composedview)
+  - [Cycle de vie](#cycle-de-vie-dune-composedview)
+  - [Créer une vue](#créer-une-composedview)
+- [Pièges à éviter](#pièges-à-éviter)
+- [Tests](#tests)
+
+---
+
+## Vue d'ensemble
+
+```mermaid
+flowchart LR
+    subgraph VM["View model"]
+        O["Observable<br/>(ex : message)"]
+        A["Actions<br/>(ex : resume())"]
+    end
+
+    subgraph V["ComposedView"]
+        C["compose()<br/>décrit l'arbre une fois"]
+        R["RootNode"]
+        N1["Label"]
+        N2["ButtonNode"]
+        C --> R
+        R --> N1
+        R --> N2
+    end
+
+    NM["NavigationManager"] -- "handle_event / update<br/>resize / dispose" --> V
+    O -- "prévient quand<br/>la valeur change" --> N1
+    N2 -- "clic" --> A
+    A -- "modifie .value" --> O
+    R -- "zones à rafraîchir" --> S[("Écran<br/>pygame")]
+```
+
+Qui fait quoi :
+
+| Élément | Rôle | Fichier |
+|---|---|---|
+| `Observable` | une donnée du view model qui prévient ses abonnés quand elle change | [Observable.py](Observable.py) |
+| `Node` | une brique de l'écran : un rectangle qui se dessine, a des enfants et réagit aux événements | [Node.py](Node.py) |
+| `RootNode` | le sommet de l'arbre : place les nodes, distribue les événements, note les zones à rafraîchir | [RootNode.py](RootNode.py) |
+| `ComposedView` | relie l'arbre au reste de l'application (`AbcView`, `NavigationManager`) | [../views/ComposedView.py](../views/ComposedView.py) |
+
+---
+
+## Les Observable : des données qui préviennent
+
+Au lieu de vérifier régulièrement si une donnée a changé, on **s'abonne** à elle, comme à une
+newsletter : on est prévenu à chaque changement.
+
+```python
+from ocd_app.ui.Observable import Observable
+
+count = Observable(0)
+subscription = count.subscribe(lambda n: print("nouvelle valeur :", n))
+
+count.value = 1      # affiche « nouvelle valeur : 1 »
+count.value = 1      # même valeur : personne n'est prévenu
+subscription.cancel()
+count.value = 2      # plus abonné : rien
+```
+
+```mermaid
+classDiagram
+    class Readable~T~ {
+        <<abstract>>
+        +value T
+        +subscribe(callback) Subscription
+        +map(transform) Readable~S~
+        +subscriber_count int
+    }
+    class Observable~T~ {
+        +value T  (lecture ET écriture)
+    }
+    class _Mapped~S,T~ {
+        valeur calculée depuis une autre
+    }
+    class Subscription {
+        +cancel()
+    }
+    Readable <|-- Observable
+    Readable <|-- _Mapped
+    Readable ..> Subscription : renvoie
+```
+
+- **`Observable`** : la valeur qu'on modifie dans le view model (`self.message.value = ...`).
+  Remettre la **même** valeur (comparée avec `==`) ne prévient personne : un view model peut
+  réécrire tout son état après chaque action, seul ce qui a vraiment changé sera redessiné.
+- **`Readable`** : ce qu'une node a besoin de connaître, une valeur qu'on peut lire et suivre
+  mais pas modifier.
+- **`.map(f)`** : une valeur calculée à partir d'une autre, et mise à jour avec elle.
+  Exemple : `vm.message.map(self._message_text)` transforme un code d'erreur en texte traduit.
+  Elle ne suit sa source que tant que quelqu'un l'écoute : une valeur calculée oubliée ne
+  garde rien en vie.
+- **`Subscription.cancel()`** : arrête l'abonnement. Les nodes le font automatiquement dans
+  `dispose()`.
+
+Les Observable ne sont **pas thread safe** : on ne les modifie que depuis la boucle pygame
+(le thread réseau poste un événement pygame, le view model se met à jour quand il le traite).
+
+---
+
+## Les nodes
+
+Toutes les briques héritent de [`Node`](Node.py). Un écran est un arbre de nodes, comme des
+boîtes rangées dans d'autres boîtes. L'arbre du menu pause :
+
+```mermaid
+flowchart TD
+    Root["RootNode"] --> Screen["Node<br/>(plein écran)"]
+    Screen --> Pic["Picture<br/>jeu assombri"]
+    Screen --> Al["Align<br/>anchor=center"]
+    Screen --> Sc["Shortcut<br/>Échap → resume"]
+    Al --> Pop["PopupFrame<br/>400×300"]
+    Pop --> Col1["Column<br/>(haut)"]
+    Pop --> Col2["Column<br/>(bas)"]
+    Col1 --> T["Label<br/>« Pause »"]
+    Col1 --> M["Label<br/>message ← vm.message"]
+    Col2 --> Sp["Spacer"]
+    Col2 --> B1["ButtonNode<br/>Reprendre"]
+    Col2 --> B2["ButtonNode<br/>Sauver et quitter"]
+    Col2 --> B3["ButtonNode<br/>Quitter"]
+```
+
+Les enfants sont dessinés **par-dessus** leur parent, dans l'ordre de la liste : ici la popup
+passe au-dessus de l'image du jeu.
+
+### Cycle de vie d'une node
+
+```mermaid
+stateDiagram-v2
+    [*] --> Construite : Node(children=[...])<br/>bind_prop(...)
+    Construite --> Attachée : ajoutée sous un RootNode
+    Attachée --> Placée : arrange(rect)
+    Placée --> Placée : render / dispatch / update<br/>(tant que l'écran est affiché)
+    Placée --> Placée : invalidate_layout()<br/>(un enfant apparaît, disparaît…)
+    Placée --> Libérée : dispose()<br/>(abonnements annulés)
+    Libérée --> [*]
+```
+
+1. **Construction** : la node reçoit ses enfants, sa taille souhaitée (`width` / `height`,
+   `None` = « je prends la place qu'on me donne ») et s'abonne aux données qu'elle affiche.
+2. **Placement** : son parent lui donne un rectangle (`arrange`), elle range ses enfants dedans.
+3. **Affichage** : elle se dessine, reçoit les événements et, si elle est animée, `update(dt_ms)`
+   à chaque image.
+4. **Libération** : `dispose()` annule tous ses abonnements et ceux de ses enfants.
+
+#### Lier une propriété à une donnée : `Prop`, `bind`, `bind_prop`
+
+Une propriété de node est un `Prop[T]` : **soit une valeur fixe, soit un `Readable` à suivre**.
+
+```python
+Label(theme, "Pause", ...)                                  # texte fixe
+Label(theme, vm.message.map(self._message_text), ...)       # texte qui suit le view model
+```
+
+Dans la node, `bind_prop(prop, setter)` gère les deux cas :
+
+```mermaid
+flowchart LR
+    P{"prop est un<br/>Readable ?"}
+    P -- non --> F["setter(prop)<br/>une seule fois"]
+    P -- oui --> B["bind(prop, setter)"]
+    B --> S1["s'abonne :<br/>setter(nouvelle valeur)<br/>à chaque changement"]
+    B --> S2["setter(prop.value)<br/>tout de suite"]
+```
+
+L'abonnement est gardé dans la node et annulé par `dispose()`.
+
+### Placement (layout)
+
+Le placement descend l'arbre : chaque parent donne un rectangle à chacun de ses enfants.
+
+```mermaid
+flowchart TD
+    A["parent.layout_children()"] --> B["child.arrange(rect)"]
+    B --> C["self.rect = rect"]
+    C --> D["on_arranged()<br/>« on vient de me placer »"]
+    D --> E["layout_children()<br/>je place mes propres enfants"]
+    E --> B2["grandchild.arrange(...)"]
+```
+
+- Par défaut (`Node.layout_children`), **chaque enfant prend tout le rectangle** : ils sont
+  empilés les uns sur les autres.
+- Les conteneurs remplacent `layout_children` :
+  - `Column` : de haut en bas. Un enfant avec une hauteur la garde ; ceux **sans** hauteur se
+    partagent le reste (un `Spacer()` pousse donc les suivants vers le bas). Les enfants
+    cachés ne prennent pas de place.
+  - `Align` : place son enfant au centre, sur un bord ou dans un coin (`anchor`).
+- Les tailles ne dépendent **jamais** du contenu : un nouveau placement déplace seulement les
+  enfants à l'intérieur du rectangle du parent.
+
+Si un enfant apparaît, disparaît (`visible = False`) ou est ajouté pendant l'affichage, la node
+appelle `invalidate_layout()` : la racine refera le placement de ses enfants avant le prochain
+dessin.
+
+### Dessin et zones à rafraîchir
+
+Une node **ne dessine jamais à l'écran d'elle-même**. Quand elle change, elle appelle
+`invalidate()`, qui veut dire « ma zone (`bounds()`) doit être renvoyée à l'écran ».
+La racine note ces zones, et la vue les envoie à l'écran après chaque événement et chaque image.
+
+```mermaid
+sequenceDiagram
+    actor J as Joueur
+    participant V as ComposedView
+    participant R as RootNode
+    participant B as ButtonNode
+    participant VM as View model
+    participant O as Observable
+    participant L as Label
+    participant E as Écran
+
+    J->>V: clic
+    V->>R: dispatch_event(event)
+    R->>B: handle_event(event)
+    B->>VM: on_click() → save_and_exit()
+    VM->>O: message.value = SAVE_FAILED
+    O->>L: set_text("Sauvegarde impossible")
+    L->>R: invalidate() → add_dirty(zone)
+    V->>R: take_dirty()
+    R-->>V: [zone du Label]
+    V->>E: refresh_rects([zone du Label])
+```
+
+- `render(surface)` dessine la node (`draw`) puis ses enfants, sauf si elle est cachée.
+- `draw(surface)` est vide par défaut : c'est là qu'on met le code pygame.
+- `bounds()` vaut `rect` par défaut. On l'agrandit si la node dessine en dehors de son
+  rectangle (le `Label` le fait si son texte est plus large que lui).
+
+> À savoir : tout l'arbre est redessiné **en mémoire** à chaque rafraîchissement ; seul l'envoi
+> à l'écran (`pygame.display.update`) est limité aux zones notées. C'est cet envoi qui coûte
+> cher. Si rien n'a changé, rien n'est ni dessiné ni envoyé.
+
+**Si seule une partie de la node change**, ne réécrivez pas `invalidate()`. Découpez plutôt la
+node en enfants (chaque partie qui change seule devient sa propre node), ou, en dernier recours,
+indiquez la zone vous-même avec `self.root.add_dirty(zone)`.
+
+Pour voir ce qui est redessiné : **F3** dans l'app (ou `OCD_DEBUG_REDRAW=1`).
+
+### Événements (souris et clavier)
+
+C'est `RootNode.dispatch_event` qui distribue les événements :
+
+```mermaid
+flowchart TD
+    E["événement pygame"] --> T{"événement souris<br/>avec une position ?"}
+
+    T -- "non (touche…)" --> K["dispatch(event)<br/>proposé à chaque node,<br/>de la plus haute à la plus basse"]
+    K --> K2{"une node<br/>renvoie True ?"}
+    K2 -- oui --> STOP1["consommé"]
+    K2 -- non --> IGN["ignoré"]
+
+    T -- oui --> H["si MOUSEMOTION :<br/>mise à jour du survol"]
+    H --> CAP{"une node a<br/>capturé la souris ?"}
+    CAP -- oui --> CN["captured.handle_event(event)"]
+    CAP -- non --> HT["hit_test(position)<br/>node interactive la plus haute<br/>sous la souris"]
+    HT --> HE{"node.handle_event(event)<br/>renvoie True ?"}
+    HE -- oui --> STOP2["consommé"]
+    HE -- non --> P["node = node.parent<br/>(l'événement remonte)"]
+    P --> HE
+```
+
+- **`interactive = True`** : seules ces nodes sont trouvées par `hit_test`. Une node non
+  interactive (un `Label`…) laisse passer la souris vers ce qu'il y a dessous.
+- **La remontée vers le parent** : la node sous la souris n'est pas forcément celle qui veut
+  l'événement. Par exemple, la molette sur un bouton dans une liste défilante : le bouton
+  renvoie `False`, l'événement remonte jusqu'à la liste, qui défile.
+- **Le survol** : la racine retient la node survolée et appelle `set_hovered(True/False)` quand
+  la souris entre ou sort ; la node reçoit `on_hover_changed()`. Le survol est aussi recalculé
+  après un nouveau placement, au cas où une node aurait bougé sous la souris.
+- **La capture** (`root.capture(node)`) envoie tous les événements souris à une node, où que
+  soit la souris : c'est fait pour le glisser-déposer. `root.capture(None)` pour arrêter.
+- **Les animations** : `self.animated = True` pour recevoir `update(dt_ms)` à chaque image.
+  Seules les nodes animées et visibles sont appelées.
+
+### Nodes disponibles
+
+**Pour ranger les autres** (dossier `ui/`) :
+
+| Node | Rôle |
+|---|---|
+| [`Column`](Column.py) | empile ses enfants de haut en bas (`gap`, `padding`) |
+| [`Align`](Align.py) | place un enfant au centre, sur un bord ou dans un coin (`anchor`, `margin`) |
+| [`Spacer`](Spacer.py) | un espace vide ; sans hauteur, prend le reste d'une `Column` |
+| [`Insets`](Insets.py) | des marges (ce n'est pas une node, on le passe à `padding` / `margin`) |
+
+**Visibles ou interactives** (dossier `ui/controls/`) :
+
+| Node | Rôle | Props |
+|---|---|---|
+| [`Label`](controls/Label.py) | une ligne de texte centrée | `text`, `color` |
+| [`ButtonNode`](controls/ButtonNode.py) | un bouton (même aspect que `components/Button`) | `label`, `enabled` |
+| [`Picture`](controls/Picture.py) | une image, non redimensionnée | `surface` |
+| [`PopupFrame`](controls/PopupFrame.py) | le cadre décoré d'une popup ; interactif, pour que les clics sur la popup n'atteignent pas ce qu'il y a dessous | — |
+| [`Shortcut`](controls/Shortcut.py) | une touche liée à une action (invisible) | — |
+
+### Créer une node
+
+Ce qu'on remplace selon le besoin :
+
+| Je veux… | Je fais |
+|---|---|
+| dessiner quelque chose | remplacer `draw(surface)` |
+| suivre une donnée du view model | `bind_prop(prop, setter)` dans le constructeur ; le setter appelle `invalidate()` |
+| réagir au clic | `interactive = True` et remplacer `handle_event(event)` (renvoyer `True` si consommé) |
+| changer d'aspect au survol | remplacer `on_hover_changed()` et appeler `invalidate()` |
+| ranger des enfants (conteneur) | remplacer `layout_children()` |
+| savoir quand j'ai été placée | remplacer `on_arranged()` |
+| être animée | `self.animated = True` et remplacer `update(dt_ms)` |
+| dessiner hors de mon rectangle | remplacer `bounds()` |
+
+**Exemple : une barre de vie qui suit le view model**
+
+```python
+import pygame
+from pygame.rect import Rect
+from pygame.surface import Surface
+
+from ocd_app.services.Themes import Theme
+from ocd_app.ui.Node import Node, Prop
+
+
+class HealthBar(Node):
+    def __init__(self, theme: Theme, hp: Prop[int], max_hp: int,
+                 *, width: int | None = None, height: int = 12) -> None:
+        super().__init__(width=width, height=height)   # 1. toujours en premier
+        self._theme = theme                            # 2. les attributs utilisés par set_hp…
+        self._max = max_hp
+        self._hp = -1
+        self.bind_prop(hp, self.set_hp)                # 3. …AVANT bind_prop (il appelle set_hp tout de suite)
+
+    def set_hp(self, hp: int) -> None:
+        if hp != self._hp:                             # rien à faire si rien n'a changé
+            self._hp = hp
+            self.invalidate()
+
+    def draw(self, surface: Surface) -> None:          # dessiner uniquement dans self.rect
+        pygame.draw.rect(surface, self._theme.FER_NOIR, self.rect)
+        filled = Rect(self.rect)
+        filled.width = self.rect.width * max(0, self._hp) // self._max
+        pygame.draw.rect(surface, self._theme.ROUGE_HORREUR_CLAIR, filled)
+```
+
+`HealthBar(theme, vm.hp, 10)` suit les PV ; `HealthBar(theme, 7, 10)` affiche une valeur fixe.
+
+**Exemple : un conteneur qui range ses enfants en ligne**
+
+```python
+class Row(Node):
+    def __init__(self, *, children=(), gap: int = 0, width=None, height=None) -> None:
+        self.gap = gap                                 # avant super() : super() ajoute les enfants
+        super().__init__(children=children, width=width, height=height)
+
+    def layout_children(self) -> None:
+        shown = [c for c in self.children if c.visible]
+        if not shown:
+            return
+        fixed = sum(c.width for c in shown if c.width is not None)
+        fillers = [c for c in shown if c.width is None]
+        free = max(0, self.rect.width - fixed - self.gap * (len(shown) - 1))
+        share = free // len(fillers) if fillers else 0
+        left = self.rect.left
+        for child in shown:
+            w = child.width if child.width is not None else share
+            h = self.rect.height if child.height is None else child.height
+            child.arrange(Rect(left, self.rect.centery - h // 2, w, h))
+            left += w + self.gap
+```
+
+Pour une node cliquable, prenez [`ButtonNode`](controls/ButtonNode.py) comme modèle.
+
+---
+
+## Les ComposedView
+
+[`ComposedView`](../views/ComposedView.py) hérite d'`AbcView` : pour le `NavigationManager`, c'est
+une vue comme les autres. Une vue qui en hérite n'a qu'une méthode à écrire : **`compose()`**,
+qui renvoie son arbre. Tout le reste (`draw`, `handle_event`, `update`, `resize`, `dispose`) est
+déjà fait.
+
+```mermaid
+classDiagram
+    class AbcView {
+        <<abstract>>
+        +refresh()
+        +refresh_rects(rects)
+        +handle_event(event)
+        +update(dt_ms)
+        +resize(screen) bool
+        +dispose()
+        +draw()
+    }
+    class ComposedView {
+        <<abstract>>
+        +root RootNode
+        +compose()* Node
+    }
+    class PauseMenuView {
+        +compose() Node
+    }
+    class RootNode
+    AbcView <|-- ComposedView
+    ComposedView <|-- PauseMenuView
+    ComposedView *-- RootNode
+```
+
+### Cycle de vie d'une ComposedView
+
+```mermaid
+sequenceDiagram
+    participant NM as NavigationManager
+    participant Old as Vue précédente
+    participant V as Nouvelle vue
+    participant R as RootNode
+
+    NM->>Old: dispose()
+    Note over Old: annule ses abonnements,<br/>ne dessine plus
+    NM->>V: __init__(screen, nm, ...)
+    Note over V: crée view model, thème…<br/>PUIS super().__init__()
+    V->>V: compose()
+    V->>R: RootNode(arbre)
+    V->>R: arrange(screen.get_rect())
+    V->>V: refresh() : premier dessin complet
+
+    loop chaque événement / chaque image
+        NM->>V: handle_event(event) / update(dt_ms)
+        V->>R: dispatch_event / update
+        V->>R: take_dirty()
+        R-->>V: zones modifiées
+        V->>V: refresh_rects(zones) si besoin
+    end
+
+    alt la fenêtre change de forme
+        NM->>V: resize(screen)
+        V->>R: arrange(nouvel écran)
+        V-->>NM: True (vue gardée)
+    end
+```
+
+- **`resize(screen)`** : par défaut, garde le même arbre et le replace sur le nouvel écran ; l'état
+  des nodes (texte, survol…) est conservé. Renvoyer `False` demande au `NavigationManager` de
+  recréer la vue.
+- **`dispose()`** : appelé par le `NavigationManager` **avant** de créer la vue suivante (qui peut
+  s'abonner au même view model). Après, la vue ne dessine plus rien, même si un clic de cet
+  écran vient d'en ouvrir un autre.
+
+### Créer une ComposedView
+
+Il faut trois choses : un view model avec des `Observable`, une vue avec `compose()`, et un
+`goto` pour l'ouvrir.
+
+```python
+# view_models/CounterViewModel.py
+from ocd_app.ui.Observable import Observable
+
+class CounterViewModel:
+    def __init__(self, navigation_manager, back_view) -> None:
+        self.navigation_manager = navigation_manager
+        self.back_view = back_view
+        self.count: Observable[int] = Observable(0)    # donnée affichée → Observable
+
+    def increment(self) -> None:
+        self.count.value += 1                          # la vue est prévenue toute seule
+
+    def back(self) -> None:
+        self.navigation_manager.goto(self.back_view)
+```
+
+```python
+# views/CounterView.py
+import pygame
+from ocd_app.ui.Align import Align
+from ocd_app.ui.Column import Column
+from ocd_app.ui.Node import Node
+from ocd_app.ui.controls.ButtonNode import ButtonNode
+from ocd_app.ui.controls.Label import Label
+from ocd_app.ui.controls.Shortcut import Shortcut
+from ocd_app.views.ComposedView import ComposedView
+
+
+class CounterView(ComposedView):
+    def __init__(self, screen, navigation_manager, view_model) -> None:
+        self.theme = navigation_manager.theme          # tout ce dont compose() a besoin…
+        self.view_model = view_model
+        super().__init__(screen, navigation_manager)   # …AVANT super() (qui appelle compose)
+
+    def compose(self) -> Node:
+        theme, vm = self.theme, self.view_model
+        return Node(children=[
+            Align(
+                Column(width=300, height=200, gap=theme.GRID, children=[
+                    Label(theme, vm.count.map(lambda n: f"Compteur : {n}"),
+                          size=32, color=theme.OS_CLAIR, height=48),
+                    ButtonNode(theme, "+1", vm.increment, primary=True),
+                    ButtonNode(theme, "Retour", vm.back),
+                ]),
+                anchor="center",
+            ),
+            Shortcut(pygame.K_ESCAPE, vm.back),
+        ])
+```
+
+```python
+vm = CounterViewModel(navigation_manager, current_view_factory)
+navigation_manager.goto(lambda screen, manager: CounterView(screen, manager, vm))
+```
+
+Inutile d'écrire `draw`, `handle_event`, des calculs de position, la gestion du survol ou des
+appels à `refresh`.
+
+Si la vue doit faire une vérification avant que l'arbre traite l'événement, elle remplace
+`handle_event` et appelle ensuite `super().handle_event(event)` (voir `PauseMenuView`, qui
+revient au menu principal si l'autre joueur a quitté la partie).
+
+---
+
+## Pièges à éviter
+
+| Piège | Conséquence | À faire |
+|---|---|---|
+| Initialiser des attributs **après** `super().__init__()` dans une vue | `compose()` a déjà été appelée : `AttributeError` | tout préparer avant `super().__init__()` |
+| Appeler `bind_prop` avant d'initialiser les attributs utilisés par le setter | le setter est appelé tout de suite : `AttributeError` | `super().__init__()`, puis les attributs, puis `bind_prop` |
+| Remplacer l'Observable : `self.count = 5` | les nodes écoutent l'ancien objet, plus rien ne bouge | toujours `self.count.value = 5` |
+| Modifier une liste à l'intérieur : `obs.value.append(x)` | la valeur reste « égale » : personne n'est prévenu | affecter une nouvelle liste : `obs.value = [*obs.value, x]` |
+| Appeler `invalidate()` même quand rien n'a changé | redessins inutiles | comparer avant (`if text != self._text`) |
+| Lire la souris ou dessiner hors de `self.rect` dans une node | survol faux, traces à l'écran | passer par `handle_event` / `on_hover_changed`, remplacer `bounds()` si besoin |
+| Copier l'écran (`screen.copy()`) dans une vue recréée au redimensionnement | on recopie l'image de la vue elle-même (le menu pause assombrissait le jeu une 2ᵉ fois) | garder l'image d'origine et gérer `resize` (voir `PauseMenuView._make_backdrop`) |
+
+---
+
+## Tests
+
+- [`tests/unit/ui/test_observable.py`](../../../tests/unit/ui/test_observable.py) : abonnements, `map`, désabonnement.
+- [`tests/unit/ui/test_nodes.py`](../../../tests/unit/ui/test_nodes.py) : placement, événements, zones à rafraîchir.
+- [`tests/unit/views/test_pause_menu_view.py`](../../../tests/unit/views/test_pause_menu_view.py) : un exemple de
+  test de vue composée. `UpdateSpy` (dans `services/RedrawCheck.py`) enregistre les zones
+  envoyées à l'écran, ce qui permet de vérifier qu'une action ne rafraîchit que ce qu'elle change.
+  Pensez aussi à vérifier que `dispose()` remet `subscriber_count` à 0.
