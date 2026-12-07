@@ -80,7 +80,8 @@ class AdminUsersView(AbcView):
         self._small_font = self.theme.get_font(self.theme.GRID)
         super().__init__(screen, navigation_manager)
     def handle_event(self, event: Event) -> None:
-        if event.type == pygame.MOUSEWHEEL and self.list_rect.collidepoint(pygame.mouse.get_pos()):
+        # La position de la molette est celle de la souris sur le canevas (ResponsiveDisplay.map_event)
+        if event.type == pygame.MOUSEWHEEL and self.list_rect.collidepoint(getattr(event, "pos", (-1, -1))):
             self.view_model.scroll_by(-event.y, self._visible_rows)
             self.refresh()
         elif event.type == pygame.MOUSEMOTION:

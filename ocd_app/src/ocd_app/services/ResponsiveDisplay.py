@@ -20,7 +20,7 @@ from pygame.surface import Surface
 UpdateArgument = Rect | Sequence[Rect] | None
 Size = tuple[int, int]
 
-_MOUSE_EVENTS = (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+_MOUSE_EVENTS = (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEWHEEL)
 
 
 def _display_surface() -> Surface | None:
@@ -119,7 +119,9 @@ class ResponsiveDisplay:
 
     def map_event(self, event: Event) -> Event:
         """
-        Convert the position of a mouse event from the window to the canvas.
+        Convert the position of a mouse event from the window to the canvas. A mouse wheel has no
+        position in pygame: it gets the one of the mouse, so a view knows what is under it (the
+        position of the window would be outside its lists once the window is bigger than the canvas).
 
         Args:
             event (Event): The event received from pygame.
@@ -131,7 +133,8 @@ class ResponsiveDisplay:
             return event
         scale_x, scale_y = self._scale()
         attributes = dict(event.dict)
-        attributes["pos"] = (math.floor(event.pos[0] / scale_x), math.floor(event.pos[1] / scale_y))
+        x, y = pygame.mouse.get_pos() if event.type == pygame.MOUSEWHEEL else event.pos
+        attributes["pos"] = (math.floor(x / scale_x), math.floor(y / scale_y))
         if "rel" in attributes:
             attributes["rel"] = (round(event.rel[0] / scale_x), round(event.rel[1] / scale_y))
         return Event(event.type, attributes)
