@@ -100,8 +100,8 @@ class NewGameViewModel:
         if not 1 <= player_count <= self.MAX_PLAYERS:
             raise ValueError(f"A game has 1 to {self.MAX_PLAYERS} players.")
         self.player_count = player_count
-        # En solo, une place est gardée pour le personnage du bot partenaire
-        self.character_indices = [0] * self.MAX_PLAYERS if player_count == 1 else [0] * player_count
+        # Une place par joueur possible : en solo, la seconde garde le personnage du bot partenaire
+        self.character_indices = [0] * self.MAX_PLAYERS
         self.difficulty = Difficulty.EASY
         self.custom_file: Path | None = None
         self.navigation_manager = navigation_manager
