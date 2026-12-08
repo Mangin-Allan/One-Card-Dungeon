@@ -18,9 +18,9 @@ from ocd_app.services.InternationalisationService import InternationalisationSer
 from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.services.Themes import Color, Theme
-from ocd_app.shared.AsyncTaskRunner import AsyncTask
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.view_models.NewGameViewModel import (
     Difficulty,
     NewGameConfig,
@@ -99,8 +99,20 @@ class NewGameView(AbcView):
                 service.select_class(my_class)
 
         self._loading: LoadingOverlay | None = None
-        self._launch_task: AsyncTask[dict[str, Any]] | None = None
+        self.tasks = Tasks()  # the launch of the game, and the lobby followed in co-op
         super().__init__(screen, navigation_manager)
+
+        if self._is_multiplayer():
+            service = IPartyService.instance()
+            self.tasks.watch(service.party_state, self._sync_party, now=False)
+            self.tasks.watch(service.game_ready, self._on_game_ready, now=False)
+            # What the lobby already says: at the first frame, not while the screen is being built.
+            self.tasks.later(lambda: self._sync_party(IPartyService.instance().party))
+            self.tasks.later(lambda: self._on_game_ready(IPartyService.instance().game_ready_event))
+
+    def dispose(self) -> None:
+        """The screen is replaced: the lobby is no longer followed, a late launch failure is ignored."""
+        self.tasks.cancel()
 
     # --- multiplayer helpers -------------------------------------------------
 
@@ -111,20 +123,20 @@ class NewGameView(AbcView):
         if not self._is_multiplayer():
             return 0
         me = IAuthService.instance().session.player
-        members = getattr(IPartyService.instance(), "party", {}).get("members", [])
+        members = IPartyService.instance().party.get("members", [])
         return members.index(me) if me in members else 0
 
     def _is_leader(self) -> bool:
         if not self._is_multiplayer():
             return True
         me = IAuthService.instance().session.player
-        leader = getattr(IPartyService.instance(), "party", {}).get("leader")
+        leader = IPartyService.instance().party.get("leader")
         return leader == me
 
     def _player_label(self, player: int) -> str:
         if not self._is_multiplayer():
             return self.i18n.getValue("new_game_player").format(number=player + 1)
-        members = getattr(IPartyService.instance(), "party", {}).get("members", [])
+        members = IPartyService.instance().party.get("members", [])
         if 0 <= player < len(members):
             return members[player]
         return self.i18n.getValue("new_game_player").format(number=player + 1)
@@ -158,22 +170,14 @@ class NewGameView(AbcView):
                 return
 
     def update(self, dt_ms: int) -> None:
-        """Synchronise les choix du salon en temps réel et bascule vers GameView au lancement."""
-        if not self._is_multiplayer():
-                    return
-        if self._loading is not None:
-            if self._loading.update(dt_ms):
-                self.refresh()
-            if self._launch_task is not None and self._launch_task.done:
-                err = self._launch_task.error
-                self._launch_task = None
-                if err is not None:
-                    self._loading = None
-                    self.message = f"{self.i18n.getValue('new_game_creation_error')}: {err}"
-                    self.refresh()
-        
-        service = IPartyService.instance()
-        party = getattr(service, "party", {})
+        """Animate the loading while the game server opens the game."""
+        if self._loading is not None and self._loading.update(dt_ms):
+            self.refresh()
+
+    # --- the lobby (co-op) ---------------------------------------------------
+
+    def _sync_party(self, party: dict[str, Any]) -> None:
+        """Show the choices of the party as the lobby gives them: the classes and the difficulty."""
         dirty: list[Rect] = []
 
         # 1. Synchronise les classes sélectionnées par chaque joueur
@@ -200,11 +204,18 @@ class NewGameView(AbcView):
         if dirty:
             self.refresh_rects(dirty)
 
-        # 3. Dès que le serveur diffuse GAME_READY -> les 2 joueurs entrent dans GameView
-        ready_event = getattr(service, "game_ready_event", None)
-        if ready_event:
-            service.game_ready_event = None
-            self._enter_multiplayer_game(ready_event)
+    def _on_game_ready(self, ready_event: dict[str, Any] | None) -> None:
+        """The game server opened the game: both players enter it."""
+        if not ready_event:
+            return
+        IPartyService.instance().game_ready_event = None  # joined: no other screen joins it again
+        self._enter_multiplayer_game(ready_event)
+
+    def _on_launch_failed(self, error: Exception) -> None:
+        """The game server could not open the game: the leader can try again."""
+        self._loading = None
+        self.message = f"{self.i18n.getValue('new_game_creation_error')}: {error}"
+        self.refresh()
 
     def _update_hover(self, position: tuple[int, int]) -> None:
         self.refresh_rects(
@@ -403,7 +414,8 @@ class NewGameView(AbcView):
             service = IPartyService.instance()
             if hasattr(service, "launch_game"):
                 self._loading = LoadingOverlay(self.theme, self.i18n.getValue("new_game_creating_room"))
-                self._launch_task = AsyncTask(service.launch_game)
+                # The game is entered when the lobby says it is ready (_on_game_ready).
+                self.tasks.run(service.launch_game, lambda _room: None, self._on_launch_failed)
                 self.refresh()
             return
 

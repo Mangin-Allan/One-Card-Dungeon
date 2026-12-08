@@ -1,42 +1,9 @@
 import multiprocessing
 import queue
-import threading
 from collections.abc import Callable
 from typing import Generic, TypeVar
 
 T = TypeVar("T")
-
-
-class AsyncTask(Generic[T]):
-    """Exécute une tâche dans un thread daemon sans bloquer Pygame."""
-
-    def __init__(self, fn: Callable[[], T]) -> None:
-        self._done = threading.Event()
-        self._cancelled = threading.Event()
-        self.result: T | None = None
-        self.error: Exception | None = None
-        self._thread = threading.Thread(target=self._worker, args=(fn,), daemon=True)
-        self._thread.start()
-
-    @property
-    def done(self) -> bool:
-        """Whether the task finished (or was cancelled)."""
-        return self._done.is_set()
-
-    def cancel(self) -> None:
-        """Prevent a finished result from being published to the caller."""
-        self._cancelled.set()
-
-    def _worker(self, fn: Callable[[], T]) -> None:
-        try:
-            result = fn()
-            if not self._cancelled.is_set():
-                self.result = result
-        except Exception as exc: # noqa: BLE001
-            if not self._cancelled.is_set():
-                self.error = exc
-        finally:
-            self._done.set()
 
 
 class ProcessTask(Generic[T]):
