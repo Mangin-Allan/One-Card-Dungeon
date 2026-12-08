@@ -31,9 +31,9 @@ def fill(view_model: LoginViewModel, pseudo: str, password: str) -> None:
 def test_the_screen_starts_on_login_with_the_pseudo_field() -> None:
     view_model, _ = make()
 
-    assert view_model.mode is AuthMode.LOGIN
-    assert view_model.focused is LoginField.PSEUDO
-    assert view_model.pseudo == view_model.password == ""
+    assert view_model.mode.value is AuthMode.LOGIN
+    assert view_model.focused.value is LoginField.PSEUDO
+    assert view_model.pseudo.value == view_model.password.value == ""
 
 
 def test_typed_text_goes_in_the_focused_field() -> None:
@@ -41,24 +41,24 @@ def test_typed_text_goes_in_the_focused_field() -> None:
 
     fill(view_model, "bob", "pw")
 
-    assert view_model.pseudo == "bob"
-    assert view_model.password == "pw"
+    assert view_model.pseudo.value == "bob"
+    assert view_model.password.value == "pw"
 
 
 def test_the_password_is_hidden() -> None:
     view_model, _ = make()
     fill(view_model, "bob", "abc")
 
-    assert view_model.password_display == "***"
+    assert view_model.password_display.value == "***"
 
 
 def test_tab_goes_to_the_next_field_and_back() -> None:
     view_model, _ = make()
 
     view_model.focus_next()
-    assert view_model.focused is LoginField.PASSWORD
+    assert view_model.focused.value is LoginField.PASSWORD
     view_model.focus_next()
-    assert view_model.focused is LoginField.PSEUDO
+    assert view_model.focused.value is LoginField.PSEUDO
 
 
 def test_erase_removes_the_last_character() -> None:
@@ -66,7 +66,7 @@ def test_erase_removes_the_last_character() -> None:
     view_model.type_text("bob")
 
     assert view_model.erase()
-    assert view_model.pseudo == "bo"
+    assert view_model.pseudo.value == "bo"
 
 
 def test_erase_in_an_empty_field_changes_nothing() -> None:
@@ -81,7 +81,7 @@ def test_pseudo_is_limited_to_32_characters() -> None:
 
     view_model.type_text(long_pseudo)
 
-    assert view_model.pseudo == "a" * 32
+    assert view_model.pseudo.value == "a" * 32
     assert LoginViewModel.MAX_PSEUDO_LENGTH == 32
 
 
@@ -91,14 +91,14 @@ def test_password_keeps_its_existing_length_limit() -> None:
 
     view_model.type_text("a" * 40)
 
-    assert len(view_model.password) == LoginViewModel.MAX_PASSWORD_LENGTH
+    assert len(view_model.password.value) == LoginViewModel.MAX_PASSWORD_LENGTH
 
 
 def test_control_characters_are_ignored() -> None:
     view_model, _ = make()
 
     assert not view_model.type_text("\r\t")
-    assert view_model.pseudo == ""
+    assert view_model.pseudo.value == ""
 
 
 def test_the_test_account_logs_in_and_opens_the_session() -> None:
@@ -116,8 +116,8 @@ def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
 
     assert view_model.submit()
     assert view_model.finish() is False
-    assert view_model.message is LoginMessage.WRONG_CREDENTIALS
-    assert view_model.password == ""
+    assert view_model.message.value is LoginMessage.WRONG_CREDENTIALS
+    assert view_model.password.value == ""
     assert session.player is None
 
 
@@ -125,7 +125,7 @@ def test_empty_fields_are_refused_before_asking_the_server() -> None:
     view_model, _ = make()
 
     assert not view_model.submit()
-    assert view_model.message is LoginMessage.CREDENTIALS_REQUIRED
+    assert view_model.message.value is LoginMessage.CREDENTIALS_REQUIRED
 
 
 def test_register_creates_the_account_and_opens_the_session() -> None:
@@ -133,7 +133,7 @@ def test_register_creates_the_account_and_opens_the_session() -> None:
     view_model.toggle_mode()
     fill(view_model, "alice", "secret")
 
-    assert view_model.mode is AuthMode.REGISTER
+    assert view_model.mode.value is AuthMode.REGISTER
     assert view_model.submit()
     assert view_model.finish() is True
     assert session.player == "alice"
@@ -146,7 +146,7 @@ def test_register_with_a_taken_pseudo_shows_a_message() -> None:
 
     assert view_model.submit()
     assert view_model.finish() is False
-    assert view_model.message is LoginMessage.PSEUDO_TAKEN
+    assert view_model.message.value is LoginMessage.PSEUDO_TAKEN
 
 
 def test_switching_mode_clears_the_message() -> None:
@@ -155,7 +155,7 @@ def test_switching_mode_clears_the_message() -> None:
 
     view_model.toggle_mode()
 
-    assert view_model.message is LoginMessage.NONE
+    assert view_model.message.value is LoginMessage.NONE
 
 
 def test_without_service_the_shared_one_is_used() -> None:
@@ -166,9 +166,9 @@ def test_an_expired_session_is_told_once_on_the_login_screen() -> None:
     auth = FakeAuthService()
     auth.expire()
 
-    assert LoginViewModel(auth).message is LoginMessage.SESSION_EXPIRED
+    assert LoginViewModel(auth).message.value is LoginMessage.SESSION_EXPIRED
     assert auth.session.expired is False
-    assert LoginViewModel(auth).message is LoginMessage.NONE
+    assert LoginViewModel(auth).message.value is LoginMessage.NONE
 
 
 def test_the_request_is_sent_in_the_background_without_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -179,7 +179,7 @@ def test_the_request_is_sent_in_the_background_without_waiting(monkeypatch: pyte
     fill(view_model, "testplayer", "testmdp")
 
     assert view_model.submit()
-    assert view_model.sending is True
+    assert view_model.sending.value is True
     assert view_model.finish() is None  # no answer yet
     assert view_model.submit() is False  # one request at a time
     assert len(jobs) == 1
@@ -187,7 +187,7 @@ def test_the_request_is_sent_in_the_background_without_waiting(monkeypatch: pyte
     jobs[0]()
 
     assert view_model.finish() is True
-    assert view_model.sending is False
+    assert view_model.sending.value is False
     assert session.player == "testplayer"
 
 
@@ -207,4 +207,33 @@ def test_an_unreachable_server_shows_a_message(monkeypatch: pytest.MonkeyPatch) 
     view_model.submit()
 
     assert view_model.finish() is False
-    assert view_model.message is LoginMessage.SERVER_UNREACHABLE
+    assert view_model.message.value is LoginMessage.SERVER_UNREACHABLE
+
+
+def test_once_logged_in_the_main_menu_opens() -> None:
+    from unittest.mock import Mock
+
+    from ocd_app.views.HomeView import HomeView
+
+    navigation = Mock()
+    view_model = LoginViewModel(FakeAuthService(), navigation)
+    fill(view_model, "testplayer", "testmdp")
+    view_model.submit()
+
+    view_model.poll()
+
+    navigation.goto.assert_called_once_with(HomeView)
+
+
+def test_a_refused_login_stays_on_the_screen() -> None:
+    from unittest.mock import Mock
+
+    navigation = Mock()
+    view_model = LoginViewModel(FakeAuthService(), navigation)
+    fill(view_model, "testplayer", "bad")
+    view_model.submit()
+
+    view_model.poll()
+
+    navigation.goto.assert_not_called()
+    assert view_model.sending.value is False
