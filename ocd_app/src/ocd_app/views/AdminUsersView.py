@@ -16,7 +16,6 @@ from ocd_app.ui.controls.Panel import Panel
 from ocd_app.ui.controls.ScrollBar import ScrollBar
 from ocd_app.ui.controls.Shortcut import Shortcut
 from ocd_app.ui.controls.TextField import TextField
-from ocd_app.ui.controls.Ticker import Ticker
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import computed
@@ -148,7 +147,6 @@ class AdminUsersView(ComposedView):
                 Label(theme, vm.status.map(self._status_text), size=grid, color=theme.CUIVRE_TEXTE, height=12),
             ]),
             Shortcut(pygame.K_ESCAPE, vm.escape),
-            Ticker(vm.update),
         ])
 
     def handle_event(self, event: Event) -> None:

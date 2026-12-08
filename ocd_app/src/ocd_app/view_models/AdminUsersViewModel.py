@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol
 
@@ -12,6 +11,7 @@ from ocd_app.services.HttpAdminService import (
     HttpAdminService,
 )
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.ui.Observable import Observable, Readable, computed
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ class AdminUsersViewModel:
     """
     The accounts, the selected one, the typed password, and the requests sent to the API.
 
-    The requests run in a thread; ``update`` (called at each frame) applies their result.
+    The requests run in the background (``tasks``); their answer is applied when it comes.
 
     Attributes:
         MAX_PASSWORD_LENGTH (int): The maximum number of characters of a password.
@@ -55,6 +55,7 @@ class AdminUsersViewModel:
         status (Readable[AdminStatus]): What the status line says now.
         can_set_password, can_delete, can_toggle_admin_role (Readable[bool]): Which actions are allowed.
         role_button_key (Readable[str]): The translation key of the role action (promote or demote).
+        tasks (Tasks): The request in progress (cancelled when the screen goes away).
     """
 
     MAX_PASSWORD_LENGTH: int = 16
@@ -94,9 +95,7 @@ class AdminUsersViewModel:
         self.can_toggle_admin_role: Readable[bool] = computed(self._can_toggle_admin_role, *selection)
         self.role_button_key: Readable[str] = computed(self._role_button_key, self.players, self.selected_id)
 
-        self._result: tuple[list[AdminPlayer] | None, int | None] | None = None
-        self._success_message = "admin_loaded"
-        self._clear_password = False
+        self.tasks = Tasks()
         self._start_request(self.service.list_players)
 
     # --- derived state ------------------------------------------------------------
@@ -237,59 +236,54 @@ class AdminUsersViewModel:
 
     # --- requests -------------------------------------------------------------------
 
-    def update(self, dt_ms: int = 0) -> bool:
-        """
-        Apply the result of the request run in the background, once it came (called at each frame).
-
-        Args:
-            dt_ms (int): The time since the last frame (unused).
-
-        Returns:
-            bool: Whether a result was applied.
-        """
-        del dt_ms
-        result = self._result
-        if result is None:
-            return False
-        self._result = None
-        players, status = result
-        if status is not None:
-            self.status_code.value = status
-            self.status_key.value = "admin_request_failed"
-        else:
-            self.players.value = tuple(players or ())
-            if self.selected_player is None:
-                self.selected_id.value = None
-            self.status_code.value = None
-            self.status_key.value = self._success_message
-            if self._clear_password:
-                self.password.value = ""
-                self._clear_password = False
-        self.confirming_delete.value = False
-        self.busy.value = False
-        return True
-
     def _start_request(
         self,
         operation: Callable[[], list[AdminPlayer]],
         success_message: str = "admin_loaded",
         clear_password: bool = False,
     ) -> bool:
+        """
+        Send a request in the background; it ends by reading the accounts again.
+
+        Args:
+            operation (Callable[[], list[AdminPlayer]]): The request, run in a thread.
+            success_message (str): The translation key of the status once it succeeded.
+            clear_password (bool): Whether the typed password is cleared once it succeeded.
+
+        Returns:
+            bool: False if another request is still waiting.
+        """
         if self.busy.value:
             return False
         self.status_key.value = "admin_loading"
         self.status_code.value = None
         self.busy.value = True
-        self._success_message = success_message
-        self._clear_password = clear_password
-
-        def request() -> None:
-            try:
-                players = operation()
-            except AdminRequestError as error:
-                self._result = (None, error.status_code)
-            else:
-                self._result = (players, None)
-
-        threading.Thread(target=request, daemon=True).start()
+        self.tasks.run(
+            operation,
+            lambda players: self._on_players(players, success_message, clear_password),
+            self._on_failure,
+        )
         return True
+
+    def _on_players(self, players: list[AdminPlayer], success_message: str, clear_password: bool) -> None:
+        """The request succeeded: show the accounts as the API gives them now."""
+        self.players.value = tuple(players)
+        if self.selected_player is None:
+            self.selected_id.value = None  # the selected account was deleted
+        self.status_code.value = None
+        self.status_key.value = success_message
+        if clear_password:
+            self.password.value = ""
+        self._end_request()
+
+    def _on_failure(self, error: Exception) -> None:
+        """The API refused the request or could not be reached: show its status."""
+        if not isinstance(error, AdminRequestError):
+            raise error  # a bug, not an answer of the API
+        self.status_code.value = error.status_code
+        self.status_key.value = "admin_request_failed"
+        self._end_request()
+
+    def _end_request(self) -> None:
+        self.confirming_delete.value = False
+        self.busy.value = False

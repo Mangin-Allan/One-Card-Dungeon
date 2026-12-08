@@ -1,6 +1,4 @@
 import os
-import threading
-import time
 from collections.abc import Iterator
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -18,6 +16,8 @@ from ocd_app.services.RedrawCheck import (
     play,
 )
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.view_models.AdminUsersViewModel import AdminUsersViewModel
 from ocd_app.views.AdminUsersView import AdminUsersView
 from ocd_app.views.HomeView import HomeView
@@ -29,7 +29,6 @@ class StubAdminService:
     """The accounts of the API, kept in memory."""
 
     def __init__(self, _auth: object) -> None:
-        self.loaded = threading.Event()
         self.players = [
             AdminPlayer(1, "testplayer", True),
             AdminPlayer(2, "alice", False),
@@ -37,7 +36,6 @@ class StubAdminService:
         self.password_updates: list[tuple[int, str]] = []
 
     def list_players(self) -> list[AdminPlayer]:
-        self.loaded.set()
         return self.players.copy()
 
     def set_password(self, player_id: int, password: str) -> None:
@@ -65,6 +63,7 @@ def screen(i18n_service: object) -> Iterator[Surface]:
 def view(screen: Surface, monkeypatch: pytest.MonkeyPatch) -> AdminUsersView:
     """The admin screen, once the accounts are loaded."""
     monkeypatch.setattr("ocd_app.view_models.AdminUsersViewModel.HttpAdminService", StubAdminService)
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(lambda job: job()))  # the API answers at once
     IAuthService.instance().session.player = "testplayer"
     IAuthService.instance().session.is_admin = True
     view = make_view(screen, AdminUsersView)
@@ -74,11 +73,8 @@ def view(screen: Surface, monkeypatch: pytest.MonkeyPatch) -> AdminUsersView:
 
 
 def settle(view: AdminUsersView) -> None:
-    """Wait for the request of the view model, then let a frame apply it."""
-    deadline = time.monotonic() + 2
-    while view.view_model._result is None and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert view.view_model._result is not None
+    """The game loop applies the answer of the API, then the frame pushes what changed."""
+    assert MainThreadExecutor.run_pending() == 1
     view.update(16)
 
 
