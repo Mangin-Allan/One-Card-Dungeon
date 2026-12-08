@@ -10,6 +10,7 @@ from ocd_app.services.FakeAuthService import FakeAuthService
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.ISaveService import ISaveService
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
 
 
 class FakeInternationalisationService:
@@ -60,3 +61,9 @@ def autosave_now(monkeypatch: pytest.MonkeyPatch) -> None:
         job()
 
     monkeypatch.setattr(AutoSave, "start_thread", staticmethod(run_now))
+
+
+@pytest.fixture(autouse=True)
+def main_thread_executor() -> None:
+    """No call left by a previous test reaches this one."""
+    MainThreadExecutor.clear()

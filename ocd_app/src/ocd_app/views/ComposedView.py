@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import TYPE_CHECKING
 
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.ui.Node import Node
 from ocd_app.ui.RootNode import RootNode
 from ocd_app.views.AbcView import AbcView
@@ -25,7 +26,9 @@ class ComposedView(AbcView):
     and nothing else; nothing is drawn while nothing changes.
 
     A concrete view creates its view model and what compose needs, then calls
-    ``super().__init__`` (which composes, lays out and draws).
+    ``super().__init__`` (which composes, lays out and draws). When the view is replaced, the
+    ``tasks`` of its ``view_model`` (if it has some) are cancelled: an answer that comes later
+    is ignored.
 
     Attributes:
         root (RootNode): The root of the tree.
@@ -83,6 +86,9 @@ class ComposedView(AbcView):
         """Cancel the bindings of the tree: the view is replaced, it must not draw anymore."""
         self._disposed = True
         self.root.dispose()
+        tasks = getattr(getattr(self, "view_model", None), "tasks", None)
+        if isinstance(tasks, Tasks):
+            tasks.cancel()
 
     def _flush(self) -> None:
         # The event may have opened another view: this one must not draw over it.

@@ -18,13 +18,14 @@ un message et trois boutons empilés, au centre »). Les nodes se placent, se de
 
 - [Vue d'ensemble](#vue-densemble)
 - [Les Observable : des données qui préviennent](#les-observable--des-données-qui-préviennent)
+- [Travail en arrière-plan : `MainThreadExecutor` et `Tasks`](#travail-en-arrière-plan--mainthreadexecutor-et-tasks)
 - [Les nodes](#les-nodes)
   - [Cycle de vie](#cycle-de-vie-dune-node)
   - [Placement](#placement-layout)
   - [Dessin et zones à rafraîchir](#dessin-et-zones-à-rafraîchir)
   - [Événements](#événements-souris-et-clavier)
   - [Nodes disponibles](#nodes-disponibles)
-  - [Popups, chargement, sondage](#popups-chargement-sondage)
+  - [Popups, chargement, animations](#popups-chargement-animations)
   - [Créer une node](#créer-une-node)
 - [Les ComposedView](#les-composedview)
   - [Cycle de vie](#cycle-de-vie-dune-composedview)
@@ -135,8 +136,126 @@ classDiagram
 - **`Subscription.cancel()`** : arrête l'abonnement. Les nodes le font automatiquement dans
   `dispose()`.
 
-Les Observable ne sont **pas thread safe** : on ne les modifie que depuis la boucle pygame
-(le thread réseau poste un événement pygame, le view model se met à jour quand il le traite).
+Les Observable ne sont **pas thread safe** : on ne les modifie que depuis le thread de la boucle
+du jeu. Un autre thread (une requête, le WebSocket) passe par `MainThreadExecutor` ou `Tasks`
+(section suivante).
+
+---
+
+## Travail en arrière-plan : `MainThreadExecutor` et `Tasks`
+
+Une requête à l'API peut prendre du temps (le login vérifie le mot de passe avec Argon2) : elle
+tourne dans un thread pour que le jeu ne gèle pas. Mais ce thread **ne doit toucher ni aux
+Observable, ni aux nodes, ni à pygame** : la boucle du jeu est peut-être en train de dessiner. Sa
+réponse doit être appliquée par le thread de la boucle.
+
+### `MainThreadExecutor` : revenir sur le thread de la boucle
+
+[`shared/MainThreadExecutor.py`](../shared/MainThreadExecutor.py) est une file partagée entre les
+threads :
+
+- **`MainThreadExecutor.call_soon(f)`**, depuis n'importe quel thread : dépose `f`.
+- **`MainThreadExecutor.run_pending()`**, appelé par la boucle de [`app.py`](../app.py) une fois
+  par image, **entre les événements et `update`** : exécute ce qui a été déposé. La vue pousse
+  ensuite à l'écran ce que ces appels ont changé, dans la même image.
+
+```mermaid
+sequenceDiagram
+    participant T as Thread de la requête
+    participant Q as MainThreadExecutor
+    participant L as Boucle du jeu
+    participant VM as View model
+
+    L->>VM: clic : submit()
+    VM->>T: tasks.run(job, on_done)
+    Note over L: le jeu continue :<br/>aucun sondage
+    T->>T: job() (la requête)
+    T->>Q: call_soon(on_done(résultat))
+    L->>Q: run_pending() (image suivante)
+    Q->>VM: on_done(résultat)
+    Note over VM: modifie ses Observable,<br/>navigue…
+    L->>L: view.update() : pousse ce qui a changé
+```
+
+On l'utilise rarement directement : c'est `Tasks` qui s'en sert. Exception : un service qui reçoit
+des messages d'un thread (le lobby, via son WebSocket) y dépose leur traitement.
+
+### `Tasks` : les tâches d'un view model
+
+[`shared/Tasks.py`](../shared/Tasks.py) regroupe ce qu'un view model attend, pour tout annuler
+quand l'écran disparaît :
+
+| Méthode | Rôle |
+|---|---|
+| `run(job, on_done, on_error=None)` | `job()` tourne dans un thread ; `on_done(résultat)` (ou `on_error(exception)`) est appelé ensuite **sur le thread de la boucle**. Sans `on_error`, l'exception est relevée dans la boucle : un bug ne passe pas inaperçu. |
+| `watch(source, callback)` | `callback` reçoit la valeur d'un Observable tout de suite, puis à chaque changement : pour suivre un service partagé, qui vit plus longtemps que l'écran. |
+| `child()` | un sous-groupe, annulé avec le groupe ou seul avant (un popup qui se ferme). |
+| `cancel()` | les réponses encore en route sont ignorées, les `watch` sont arrêtés, les sous-groupes annulés. |
+
+Le view model crée son groupe dans `self.tasks` ; **`ComposedView.dispose()` l'annule tout
+seul** quand la vue est remplacée. Une réponse qui arrive après que le joueur a quitté l'écran ne
+modifie donc rien et ne navigue pas.
+
+```python
+class ExampleViewModel:
+    def __init__(self, service: Service, navigation_manager: NavigationManager | None = None) -> None:
+        self.service = service
+        self.navigation_manager = navigation_manager
+        self.tasks = Tasks()                       # annulé par ComposedView.dispose()
+        self.name = Observable("")
+        self.sending = Observable(False)
+        self.error = Observable(False)
+
+    def submit(self) -> None:
+        if self.sending.value:
+            return                                 # une requête à la fois
+        self.sending.value = True
+        name = self.name.value                     # lu ici : le job ne lit pas les Observable
+        self.tasks.run(lambda: self.service.send(name), self._on_answer, self._on_failure)
+
+    def _on_answer(self, accepted: bool) -> None:  # thread de la boucle : tout est permis
+        self.sending.value = False
+        if accepted and self.navigation_manager is not None:
+            from ocd_app.views.HomeView import HomeView
+            self.navigation_manager.goto(HomeView)
+
+    def _on_failure(self, error: Exception) -> None:
+        self.sending.value = False
+        self.error.value = True
+```
+
+La vue n'a rien de particulier à faire : `Loading(theme, message, visible=vm.sending)` couvre
+l'écran pendant la requête, et il n'y a **pas de `Ticker`** à mettre pour attendre la réponse.
+
+Règles :
+
+- **Le `job` ne fait que calculer ou attendre.** Il lit ce dont il a besoin **avant** (variables
+  locales capturées), et **renvoie** ce que `on_done` appliquera.
+- **Tout ce qui change l'écran va dans `on_done` / `on_error`** : Observable, navigation.
+- **Un `watch` plutôt qu'un `subscribe`** quand un view model suit un service partagé : sinon le
+  service garde le view model en vie après la fermeture de l'écran.
+
+### Tester
+
+`Tasks.start_thread` lance le thread : les tests le remplacent pour décider du moment où la
+requête « répond », puis appellent `MainThreadExecutor.run_pending()` comme la boucle du jeu :
+
+```python
+@pytest.fixture
+def jobs(monkeypatch: pytest.MonkeyPatch) -> list[Callable[[], None]]:
+    started: list[Callable[[], None]] = []
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(started.append))
+    return started
+
+def test_the_answer_opens_the_menu(jobs: list[Callable[[], None]]) -> None:
+    vm.submit()
+    assert vm.sending.value            # la requête attend
+    jobs[0]()                          # l'API répond (le thread se termine)
+    MainThreadExecutor.run_pending()   # la boucle du jeu applique la réponse
+    assert not vm.sending.value
+```
+
+Un `conftest.py` vide la file avant chaque test (`MainThreadExecutor.clear()`).
 
 ---
 
@@ -373,9 +492,9 @@ flowchart TD
 Toutes acceptent aussi `visible`. Les nodes propres au menu principal (`MenuButton`,
 `PartyProfiles` et ses `ProfileBadge` / `ProfileIcon`, `ProfilePopup`, `InvitePopup`) sont dans [`../views/home/`](../views/home/).
 
-### Popups, chargement, sondage
+### Popups, chargement, animations
 
-L'arbre est construit une fois. Trois nodes couvrent ce qui change de forme ou vient de l'extérieur :
+L'arbre est construit une fois. Trois nodes couvrent ce qui change de forme ou dans le temps :
 
 - **Un popup avec son propre view model** : le view model de l'écran expose
   `Observable[PopupViewModel | None]`, et la vue le confie à `Dynamic`. Quand la valeur change,
@@ -389,8 +508,10 @@ L'arbre est construit une fois. Trois nodes couvrent ce qui change de forme ou v
   Pour une partie qui garde sa forme, `visible` suffit (les boutons de confirmation de
   `AdminUsersView`).
 - **Une requête en cours** : `Loading(theme, message, visible=vm.sending)`, en **dernier** enfant.
-- **Un service à scruter** (réponse d'un thread, messages du lobby) : `Ticker(vm.poll)`. Le view
-  model lit le service et met à jour ses `Observable` ; les nodes liées se redessinent seules.
+- **Quelque chose qui dépend du temps** (des points d'attente animés, un délai dépassé) :
+  `Ticker(vm.tick)`, qui reçoit `dt_ms` à chaque image. **Pas pour attendre une réponse** : une
+  requête passe par `Tasks`, qui prévient le view model quand elle a fini (voir
+  [Travail en arrière-plan](#travail-en-arrière-plan--mainthreadexecutor-et-tasks)).
 
 ### Créer une node
 
@@ -548,7 +669,8 @@ sequenceDiagram
   recréer la vue.
 - **`dispose()`** : appelé par le `NavigationManager` **avant** de créer la vue suivante (qui peut
   s'abonner au même view model). Après, la vue ne dessine plus rien, même si un clic de cet
-  écran vient d'en ouvrir un autre.
+  écran vient d'en ouvrir un autre. Les `tasks` du view model sont annulées : une réponse de
+  l'API qui arrive ensuite est ignorée.
 
 ### Créer une ComposedView
 
@@ -619,7 +741,8 @@ Si la vue doit faire une vérification avant que l'arbre traite l'événement, e
 revient au menu principal si l'autre joueur a quitté la partie, ou `AdminUsersView`, où un clic
 hors du champ de mot de passe lui retire le clavier).
 
-Le view model fait la navigation lui-même (`back()`, `poll()` qui ouvre l'écran suivant…) : il
+Le view model fait la navigation lui-même (`back()`, la réponse d'une requête qui ouvre l'écran
+suivant…) : il
 reçoit le `NavigationManager`, et importe les vues **dans** la méthode pour éviter les imports
 circulaires. Les boutons appellent ses méthodes directement.
 
@@ -639,6 +762,8 @@ circulaires. Les boutons appellent ses méthodes directement.
 | Lire `.value` dans `compose()` pour une donnée qui change | la node garde la valeur du début | passer le `Readable` (`vm.x`, `vm.x.map(...)`) |
 | Oublier une source de `computed` | la valeur ne suit pas ce changement | lister toutes les `Observable` lues par la fonction |
 | Mettre un popup ou un `Loading` **avant** le `Shortcut` de l'écran | Échap quitte l'écran au lieu de fermer le popup | les placer après : le dernier enfant reçoit les touches en premier |
+| Modifier un Observable dans le thread d'une requête | l'écran est modifié pendant qu'il se dessine | renvoyer le résultat et l'appliquer dans `on_done` (`Tasks.run`) |
+| Attendre une réponse avec un `Ticker` qui teste une variable | du code de sondage dans chaque view model | `Tasks.run(job, on_done)` |
 | Une traduction qui suit la langue avec `text(key)` | le texte reste dans l'ancienne langue | `vm.language.map(lambda _: text(key))` (voir `SettingsView._translated`) |
 
 ---
@@ -649,6 +774,7 @@ circulaires. Les boutons appellent ses méthodes directement.
 - [`tests/unit/ui/test_nodes.py`](../../../tests/unit/ui/test_nodes.py) : placement, événements, zones à rafraîchir.
 - [`tests/unit/ui/test_controls.py`](../../../tests/unit/ui/test_controls.py) : `Row`, `TextField`, `ListBox`,
   `Loading`, `Modal`, `Dynamic`, `Ticker`…
+- [`tests/unit/shared/test_tasks.py`](../../../tests/unit/shared/test_tasks.py) : `MainThreadExecutor` et `Tasks`.
 - [`tests/unit/views/`](../../../tests/unit/views/) : `test_pause_menu_view.py`, `test_home_view.py`,
   `test_login_view.py`, `test_settings_view.py`, `test_leaderboard_view.py`,
   `test_admin_users_view.py` sont des exemples de tests de vue composée. `UpdateSpy` (dans `services/RedrawCheck.py`) enregistre les zones
