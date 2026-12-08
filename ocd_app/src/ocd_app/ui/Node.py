@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, TypeVar
 
+from ocd_app.ui.Observable import Readable, Subscription
 from pygame.event import Event
 from pygame.rect import Rect
 from pygame.surface import Surface
-
-from ocd_app.ui.Observable import Readable, Subscription
 
 if TYPE_CHECKING:
     from ocd_app.ui.RootNode import RootNode
@@ -43,10 +42,13 @@ class Node:
         height (int | None): The height it asks to its parent (None: the parent decides).
         interactive (bool): Whether the mouse targets it (hover, clicks). A non interactive node,
             a label for instance, lets the mouse through to what is under it.
+        packs_children (bool): Whether its layout depends on which children are shown (Column,
+            Row): showing or hiding a child then places the others again.
         hovered (bool): Whether the mouse is over it (interactive nodes only, set by the root).
     """
 
     interactive: bool = False
+    packs_children: bool = False  # True for the layouts that give the space of a hidden child to the others
 
     def __init__(
         self,
@@ -54,20 +56,30 @@ class Node:
         children: Iterable[Node] = (),
         width: int | None = None,
         height: int | None = None,
-        visible: bool = True,
+        visible: Prop[bool] = True,
     ) -> None:
+        """
+        Create a node.
+
+        Args:
+            children (Iterable[Node]): The nodes drawn over this one, in drawing order.
+            width (int | None): The width asked to the parent (None: the parent decides).
+            height (int | None): The height asked to the parent (None: the parent decides).
+            visible (Prop[bool]): Whether it is shown, fixed or followed from the view model.
+        """
         self.parent: Node | None = None
         self.children: list[Node] = []
         self.rect = Rect(0, 0, 0, 0)
         self.width = width
         self.height = height
         self.hovered = False
-        self._visible = visible
+        self._visible = True
         self._animated = False
         self._root: RootNode | None = None  # set when the node is attached to a view
         self._subscriptions: list[Subscription] = []
         for child in children:
             self.add(child)
+        self.bind_prop(visible, self._set_visible)
 
     # --- Tree -------------------------------------------------------------------------
 
@@ -168,13 +180,16 @@ class Node:
 
     @visible.setter
     def visible(self, visible: bool) -> None:
+        self._set_visible(visible)
+
+    def _set_visible(self, visible: bool) -> None:
         if visible == self._visible:
             return
-        self.invalidate()
+        self.invalidate_tree()  # what it drew (nothing while hidden)
         self._visible = visible
-        self.invalidate()
-        if self.parent is not None:
-            self.parent.invalidate_layout()  # a layout may give its space to the other children
+        self.invalidate_tree()  # what it draws now
+        if self.parent is not None and self.parent.packs_children:
+            self.parent.invalidate_layout()  # the other children take or give its space
 
     # --- Drawing ----------------------------------------------------------------------
 
@@ -187,6 +202,26 @@ class Node:
         root = self.root
         if root is not None:
             root.add_dirty(self.bounds())
+
+    def invalidate_tree(self) -> None:
+        """
+        Redraw everything the node and its shown descendants draw (it appears, moves or goes away).
+
+        Finer than ``invalidate`` on a large container: only the regions of the nodes that draw
+        something are pushed, not the whole rectangle of a container (an ``Align`` over the
+        whole screen draws nothing).
+        """
+        if not self._visible:
+            return
+        if self.draws_itself:
+            self.invalidate()
+        for child in self.children:
+            child.invalidate_tree()
+
+    @property
+    def draws_itself(self) -> bool:
+        """Whether the node draws something itself (its class replaces draw), or only holds children."""
+        return type(self).draw is not Node.draw
 
     def render(self, surface: Surface) -> None:
         """Draw the node, then its children over it (nothing if it is hidden)."""

@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import pygame
-from pygame.rect import Rect
-from pygame.surface import Surface
-
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Node import Node
+from pygame.rect import Rect
+from pygame.surface import Surface
 
 
 class PopupFrame(Node):

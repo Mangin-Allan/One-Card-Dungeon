@@ -5,12 +5,11 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import TYPE_CHECKING
 
-from pygame.event import Event
-from pygame.surface import Surface
-
 from ocd_app.ui.Node import Node
 from ocd_app.ui.RootNode import RootNode
 from ocd_app.views.AbcView import AbcView
+from pygame.event import Event
+from pygame.surface import Surface
 
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager

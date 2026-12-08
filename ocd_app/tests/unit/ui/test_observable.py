@@ -71,3 +71,49 @@ def test_a_mapped_value_only_holds_its_source_while_observed() -> None:
     subscription.cancel()
 
     assert source.subscriber_count == 0
+
+
+# --- computed ----------------------------------------------------------------------
+
+
+def test_a_computed_value_follows_all_its_sources() -> None:
+    from ocd_app.ui.Observable import computed
+
+    first, second = Observable(1), Observable(10)
+    total = computed(lambda: first.value + second.value, first, second)
+    seen: list[int] = []
+    total.subscribe(seen.append)
+
+    first.value = 2
+    second.value = 20
+
+    assert seen == [12, 22]
+    assert total.value == 22
+
+
+def test_a_computed_value_tells_nothing_when_its_result_is_the_same() -> None:
+    from ocd_app.ui.Observable import computed
+
+    value = Observable(3)
+    is_odd = computed(lambda: value.value % 2 == 1, value)
+    seen: list[bool] = []
+    is_odd.subscribe(seen.append)
+
+    value.value = 5
+
+    assert seen == []
+
+
+def test_a_computed_value_only_follows_its_sources_while_it_is_observed() -> None:
+    from ocd_app.ui.Observable import computed
+
+    first, second = Observable(1), Observable(2)
+    total = computed(lambda: first.value + second.value, first, second)
+    assert total.value == 3  # read without subscribing: computed at once
+    assert first.subscriber_count == second.subscriber_count == 0
+
+    subscription = total.subscribe(lambda _value: None)
+    assert first.subscriber_count == second.subscriber_count == 1
+
+    subscription.cancel()
+    assert first.subscriber_count == second.subscriber_count == 0

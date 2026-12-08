@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+from ocd_app.ui.Node import Node, Prop
 from pygame.rect import Rect
 from pygame.surface import Surface
-
-from ocd_app.ui.Node import Node, Prop
 
 
 class Picture(Node):

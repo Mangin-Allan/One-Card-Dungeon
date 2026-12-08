@@ -6,9 +6,6 @@ from collections.abc import Iterator
 
 import pygame
 import pytest
-from pygame.event import Event
-from pygame.rect import Rect
-
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Align import Align
 from ocd_app.ui.Column import Column
@@ -20,6 +17,8 @@ from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Observable
 from ocd_app.ui.RootNode import RootNode
 from ocd_app.ui.Spacer import Spacer
+from pygame.event import Event
+from pygame.rect import Rect
 
 SCREEN = Rect(0, 0, 400, 300)
 

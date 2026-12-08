@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from typing import Generic, TypeVar, final
+from typing import Any, Generic, TypeVar, final
 
 T = TypeVar("T")
 S = TypeVar("S")
@@ -185,3 +185,60 @@ class _Mapped(Readable[T], Generic[S, T]):
             return
         self._cached = value
         self._notify(value)
+
+
+@final
+class _Computed(Readable[T]):
+    """A value computed from several others. It only subscribes to them while it is observed."""
+
+    def __init__(self, compute: Callable[[], T], sources: tuple[Readable[Any], ...]) -> None:
+        super().__init__()
+        self._compute = compute
+        self._sources = sources
+        self._upstream: list[Subscription] = []
+        self._cached: T | None = None
+
+    @property
+    def value(self) -> T:
+        if not self._upstream:
+            return self._compute()
+        return self._cached  # type: ignore[return-value]  # set with the upstream subscriptions
+
+    def _on_first_subscriber(self) -> None:
+        self._cached = self._compute()
+        self._upstream = [source.subscribe(self._on_source_changed) for source in self._sources]
+
+    def _on_last_unsubscribed(self) -> None:
+        for subscription in self._upstream:
+            subscription.cancel()
+        self._upstream = []
+
+    def _on_source_changed(self, _value: object) -> None:
+        value = self._compute()
+        if value == self._cached:
+            return
+        self._cached = value
+        self._notify(value)
+
+
+def computed(compute: Callable[[], T], *sources: Readable[Any]) -> Readable[T]:
+    """
+    A value computed from several others, updated when any of them changes.
+
+    ``compute`` reads the ``.value`` of the sources itself, so it can mix them freely::
+
+        can_delete = computed(
+            lambda: self.selected.value is not None and not self.busy.value,
+            self.selected, self.busy,
+        )
+
+    Args:
+        compute (Callable[[], T]): Computes the value from the sources. It must be pure and only
+            read the sources given (a value it reads without listing it is not followed).
+        *sources (Readable[Any]): The values followed.
+
+    Returns:
+        Readable[T]: The computed value. Like ``map``, it only follows its sources while it has
+            subscribers.
+    """
+    return _Computed(compute, sources)

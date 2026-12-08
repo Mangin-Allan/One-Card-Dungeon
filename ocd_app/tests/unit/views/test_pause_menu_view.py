@@ -10,8 +10,6 @@ from unittest.mock import MagicMock
 
 import pygame
 import pytest
-from pygame import Surface
-
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.RedrawCheck import (
@@ -25,6 +23,7 @@ from ocd_app.services.RedrawCheck import (
 from ocd_app.services.Themes import Theme
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.PauseMenuView import PauseMenuView
+from pygame import Surface
 
 SCREEN_SIZE: tuple[int, int] = (640, 480)
 ASSETS_DIRECTORY = Path(__file__).resolve().parents[3] / "assets"

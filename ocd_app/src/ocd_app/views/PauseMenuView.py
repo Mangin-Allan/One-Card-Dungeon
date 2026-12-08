@@ -3,9 +3,6 @@
 from typing import ClassVar
 
 import pygame
-from pygame.event import Event
-from pygame.surface import Surface
-
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
@@ -21,6 +18,8 @@ from ocd_app.ui.Node import Node
 from ocd_app.ui.Spacer import Spacer
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuMessage, PauseMenuViewModel
 from ocd_app.views.ComposedView import ComposedView
+from pygame.event import Event
+from pygame.surface import Surface
 
 
 class PauseMenuView(ComposedView):
