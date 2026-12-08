@@ -1,7 +1,9 @@
 """The state of the settings screen, without pygame."""
 
+from __future__ import annotations
+
 from dataclasses import replace
-from enum import Enum
+from typing import TYPE_CHECKING
 
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.Preferences import (
@@ -11,13 +13,10 @@ from ocd_app.services.Preferences import (
     Preferences,
     PreferencesStore,
 )
+from ocd_app.ui.Observable import Observable, Readable
 
-
-class SettingsAction(Enum):
-    """What the view has to do after an action of the view model."""
-
-    NONE = "none"
-    BACK = "back"
+if TYPE_CHECKING:
+    from ocd_app.managers.NavigationManager import NavigationManager
 
 
 class SettingsViewModel:
@@ -30,8 +29,13 @@ class SettingsViewModel:
     Attributes:
         VOLUME_STEP (int): How much a volume changes for each click on "-" or "+".
         store (PreferencesStore): Where the preferences are read and written.
-        preferences (Preferences): The current preferences.
+        navigation_manager (NavigationManager | None): Used to leave the screen (None in some tests).
         audio (AudioManager): The sounds of the game, given the new volumes.
+        preferences (Observable[Preferences]): The current preferences; the values below follow them.
+        language (Readable[Language]): The language of the game.
+        music_volume, effects_volume (Readable[int]): The volumes, between 0 and 100.
+        can_lower_music, can_raise_music, can_lower_effects, can_raise_effects (Readable[bool]):
+            Whether a volume can still go down or up.
 
     Methods:
         select_language(self, language: Language) -> bool:
@@ -40,33 +44,39 @@ class SettingsViewModel:
             Raise or lower the music volume.
         change_effects_volume(self, steps: int) -> bool:
             Raise or lower the sound effects volume.
-        back(self) -> SettingsAction:
-            Ask to leave the screen.
+        back(self) -> None:
+            Go back to the main menu.
     """
 
     VOLUME_STEP: int = 10
 
-    def __init__(self, store: PreferencesStore, audio: AudioManager | None = None) -> None:
+    def __init__(
+        self,
+        store: PreferencesStore,
+        audio: AudioManager | None = None,
+        navigation_manager: NavigationManager | None = None,
+    ) -> None:
         """
         Create the state of the screen from the saved preferences.
 
         Args:
             store (PreferencesStore): Where the preferences are read and written.
             audio (AudioManager | None): The sounds of the game (the shared manager if not given).
+            navigation_manager (NavigationManager | None): Used to leave the screen.
         """
         self.store = store
-        self.preferences: Preferences = store.preferences
+        self.navigation_manager = navigation_manager
         self.audio = AudioManager.instance() if audio is None else audio
+        self.preferences: Observable[Preferences] = Observable(store.preferences)
+        self.language: Readable[Language] = self.preferences.map(lambda p: p.language)
+        self.music_volume: Readable[int] = self.preferences.map(lambda p: p.music_volume)
+        self.effects_volume: Readable[int] = self.preferences.map(lambda p: p.effects_volume)
+        self.can_lower_music: Readable[bool] = self.preferences.map(lambda p: p.music_volume > MIN_VOLUME)
+        self.can_raise_music: Readable[bool] = self.preferences.map(lambda p: p.music_volume < MAX_VOLUME)
+        self.can_lower_effects: Readable[bool] = self.preferences.map(lambda p: p.effects_volume > MIN_VOLUME)
+        self.can_raise_effects: Readable[bool] = self.preferences.map(lambda p: p.effects_volume < MAX_VOLUME)
 
     # --- language ----------------------------------------------------------------
-
-    @property
-    def language(self) -> Language:
-        """
-        Returns:
-            Language: The language of the game.
-        """
-        return self.preferences.language
 
     def select_language(self, language: Language) -> bool:
         """
@@ -78,60 +88,13 @@ class SettingsViewModel:
         Returns:
             bool: True if the language changed (the view only redraws in that case).
         """
-        if language is self.preferences.language:
+        preferences = self.preferences.value
+        if language is preferences.language:
             return False
-        self._keep(replace(self.preferences, language=language))
+        self._keep(replace(preferences, language=language))
         return True
 
     # --- volumes -----------------------------------------------------------------
-
-    @property
-    def music_label(self) -> str:
-        """
-        Returns:
-            str: The music volume as shown on the screen, for example "70%".
-        """
-        return f"{self.preferences.music_volume}%"
-
-    @property
-    def effects_label(self) -> str:
-        """
-        Returns:
-            str: The sound effects volume as shown on the screen, for example "70%".
-        """
-        return f"{self.preferences.effects_volume}%"
-
-    @property
-    def can_lower_music(self) -> bool:
-        """
-        Returns:
-            bool: Whether the music volume can still go down.
-        """
-        return self.preferences.music_volume > MIN_VOLUME
-
-    @property
-    def can_raise_music(self) -> bool:
-        """
-        Returns:
-            bool: Whether the music volume can still go up.
-        """
-        return self.preferences.music_volume < MAX_VOLUME
-
-    @property
-    def can_lower_effects(self) -> bool:
-        """
-        Returns:
-            bool: Whether the sound effects volume can still go down.
-        """
-        return self.preferences.effects_volume > MIN_VOLUME
-
-    @property
-    def can_raise_effects(self) -> bool:
-        """
-        Returns:
-            bool: Whether the sound effects volume can still go up.
-        """
-        return self.preferences.effects_volume < MAX_VOLUME
 
     def change_music_volume(self, steps: int) -> bool:
         """
@@ -143,10 +106,11 @@ class SettingsViewModel:
         Returns:
             bool: True if the volume changed (the view only redraws in that case).
         """
-        volume = self._new_volume(self.preferences.music_volume, steps)
-        if volume == self.preferences.music_volume:
+        preferences = self.preferences.value
+        volume = self._new_volume(preferences.music_volume, steps)
+        if volume == preferences.music_volume:
             return False
-        self._keep(replace(self.preferences, music_volume=volume))
+        self._keep(replace(preferences, music_volume=volume))
         return True
 
     def change_effects_volume(self, steps: int) -> bool:
@@ -159,20 +123,21 @@ class SettingsViewModel:
         Returns:
             bool: True if the volume changed (the view only redraws in that case).
         """
-        volume = self._new_volume(self.preferences.effects_volume, steps)
-        if volume == self.preferences.effects_volume:
+        preferences = self.preferences.value
+        volume = self._new_volume(preferences.effects_volume, steps)
+        if volume == preferences.effects_volume:
             return False
-        self._keep(replace(self.preferences, effects_volume=volume))
+        self._keep(replace(preferences, effects_volume=volume))
         return True
 
-    def back(self) -> SettingsAction:
-        """
-        Ask to leave the screen.
+    def back(self) -> None:
+        """Go back to the main menu."""
+        if self.navigation_manager is None:
+            return
+        # Imported here: the main menu opens this screen.
+        from ocd_app.views.HomeView import HomeView
 
-        Returns:
-            SettingsAction: BACK, the view does the navigation.
-        """
-        return SettingsAction.BACK
+        self.navigation_manager.goto(HomeView)
 
     # --- helpers -----------------------------------------------------------------
 
@@ -198,9 +163,12 @@ class SettingsViewModel:
         """
         Use new preferences and write them in the file.
 
+        They are saved before the observers are told: the translations read the language from the
+        store, so the texts translated again show the new language.
+
         Args:
             preferences (Preferences): The new preferences.
         """
-        self.preferences = preferences
         self.store.save(preferences)
         self.audio.apply(preferences)
+        self.preferences.value = preferences

@@ -92,16 +92,18 @@ def test_changing_language_updates_the_settings_screen_immediately(
     app.click(home_button(app, 3))
     view = app.view
     assert isinstance(view, SettingsView)
-    french_title_width = view._title.get_width()
-    french_label_width = view._row_labels[0].get_width()
-    title_center = view._title_rect.center
+    french_title = view.title.text
+    french_label = view.row_labels[0].text
+    title_center = view.title.rect.center
 
     with UpdateSpy(view.screen) as spy:
         play(view, spy, [click_event(view.language_buttons[Language.ENGLISH].rect.center)])
 
-    assert view._title.get_width() > french_title_width
-    assert view._row_labels[0].get_width() > french_label_width
-    assert view._title_rect.center == title_center
+    assert view.title.text == "ENGLISH LANGUAGE settings_title" != french_title
+    assert view.row_labels[0].text == "ENGLISH LANGUAGE settings_language" != french_label
+    assert view.title.rect.center == title_center
+    assert view.language_buttons[Language.ENGLISH].selected
+    assert not view.language_buttons[Language.FRENCH].selected
     assert spy.rects
     assert all(rect.size != view.screen.get_size() for rect in spy.rects)
 
