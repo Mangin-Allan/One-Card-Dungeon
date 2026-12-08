@@ -15,7 +15,6 @@ from ocd_app.ui.controls.Label import Label
 from ocd_app.ui.controls.Loading import Loading
 from ocd_app.ui.controls.Shortcut import Shortcut
 from ocd_app.ui.controls.TextField import TextField
-from ocd_app.ui.controls.Ticker import Ticker
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable
@@ -110,7 +109,6 @@ class LoginView(ComposedView):
             Align(form, anchor="top"),
             Shortcut(pygame.K_TAB, vm.focus_next),
             Shortcut((pygame.K_RETURN, pygame.K_KP_ENTER), vm.submit),
-            Ticker(vm.poll),
             Loading(theme, vm.mode.map(lambda mode: text(self.SUBMIT_KEYS[mode])), visible=vm.sending),
         ])
 

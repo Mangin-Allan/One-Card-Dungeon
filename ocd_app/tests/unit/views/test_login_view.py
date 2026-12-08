@@ -17,9 +17,10 @@ from ocd_app.services.RedrawCheck import (
     motion,
     play,
 )
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
-from ocd_app.view_models.LoginViewModel import LoginViewModel
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.LoginView import LoginView
 from pygame.event import Event
@@ -38,7 +39,7 @@ def screen(i18n_service: object) -> Iterator[Surface]:
 def jobs(monkeypatch: pytest.MonkeyPatch) -> list[Callable[[], None]]:
     """The requests sent to the API, run when the test decides (the answer comes later)."""
     sent: list[Callable[[], None]] = []
-    monkeypatch.setattr(LoginViewModel, "start_thread", staticmethod(sent.append))
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(sent.append))
     return sent
 
 
@@ -100,9 +101,23 @@ def test_the_screen_waits_for_the_api_then_opens_the_main_menu(
     assert view.navigation_manager.current_view is view
 
     jobs[0]()  # the API answers
-    view.update(16)
+    MainThreadExecutor.run_pending()  # applied by the game loop
 
     assert isinstance(view.navigation_manager.current_view, HomeView)
+
+
+def test_a_screen_left_before_the_answer_ignores_it(screen: Surface, jobs: list[Callable[[], None]]) -> None:
+    view = make_login(screen)
+    type_text(view, "testplayer")
+    view.handle_event(key(pygame.K_TAB))
+    type_text(view, "testmdp")
+    view.handle_event(key(pygame.K_RETURN))
+
+    view.dispose()  # the screen is replaced before the API answers
+    jobs[0]()
+    MainThreadExecutor.run_pending()
+
+    assert view.navigation_manager.current_view is view
 
 
 def test_a_refused_login_stays_with_its_message(screen: Surface, jobs: list[Callable[[], None]]) -> None:
@@ -113,7 +128,7 @@ def test_a_refused_login_stays_with_its_message(screen: Surface, jobs: list[Call
     view.handle_event(key(pygame.K_RETURN))
 
     jobs[0]()
-    view.update(16)
+    MainThreadExecutor.run_pending()
 
     assert view.navigation_manager.current_view is view
     assert view.fields[LoginField.PASSWORD].text == ""  # cleared

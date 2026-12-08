@@ -5,6 +5,8 @@ from ocd_app.services.AuthResult import AuthResult
 from ocd_app.services.FakeAuthService import FakeAuthService
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
 from ocd_app.view_models.LoginViewModel import LoginMessage, LoginViewModel
@@ -12,8 +14,13 @@ from ocd_app.view_models.LoginViewModel import LoginMessage, LoginViewModel
 
 @pytest.fixture(autouse=True)
 def request_now(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The request sent in a thread runs at once, so the tests can check its result."""
-    monkeypatch.setattr(LoginViewModel, "start_thread", staticmethod(lambda job: job()))
+    """The request sent in a thread runs at once; its answer waits for the game loop (answer())."""
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(lambda job: job()))
+
+
+def answer() -> None:
+    """The game loop applies the answer of the API."""
+    MainThreadExecutor.run_pending()
 
 
 def make() -> tuple[LoginViewModel, Session]:
@@ -106,8 +113,9 @@ def test_the_test_account_logs_in_and_opens_the_session() -> None:
     fill(view_model, "testplayer", "testmdp")
 
     assert view_model.submit()
-    assert view_model.finish() is True
+    answer()
     assert session.player == "testplayer"
+    assert view_model.message.value is LoginMessage.NONE
 
 
 def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
@@ -115,7 +123,7 @@ def test_wrong_credentials_show_a_message_and_clear_the_password() -> None:
     fill(view_model, "testplayer", "bad")
 
     assert view_model.submit()
-    assert view_model.finish() is False
+    answer()
     assert view_model.message.value is LoginMessage.WRONG_CREDENTIALS
     assert view_model.password.value == ""
     assert session.player is None
@@ -135,7 +143,7 @@ def test_register_creates_the_account_and_opens_the_session() -> None:
 
     assert view_model.mode.value is AuthMode.REGISTER
     assert view_model.submit()
-    assert view_model.finish() is True
+    answer()
     assert session.player == "alice"
 
 
@@ -145,7 +153,7 @@ def test_register_with_a_taken_pseudo_shows_a_message() -> None:
     fill(view_model, "testplayer", "x")
 
     assert view_model.submit()
-    assert view_model.finish() is False
+    answer()
     assert view_model.message.value is LoginMessage.PSEUDO_TAKEN
 
 
@@ -174,30 +182,41 @@ def test_an_expired_session_is_told_once_on_the_login_screen() -> None:
 def test_the_request_is_sent_in_the_background_without_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     # Hashing the password takes the API a while (Argon2): waiting for it froze the game.
     jobs: list[Callable[[], None]] = []
-    monkeypatch.setattr(LoginViewModel, "start_thread", staticmethod(jobs.append))
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(jobs.append))
     view_model, session = make()
     fill(view_model, "testplayer", "testmdp")
 
     assert view_model.submit()
     assert view_model.sending.value is True
-    assert view_model.finish() is None  # no answer yet
+    answer()
+    assert view_model.sending.value is True  # no answer yet
     assert view_model.submit() is False  # one request at a time
     assert len(jobs) == 1
 
-    jobs[0]()
+    jobs[0]()  # the API answers, in the thread of the request
+    assert view_model.sending.value is True  # applied by the game loop, not by the thread
+    answer()
 
-    assert view_model.finish() is True
     assert view_model.sending.value is False
     assert session.player == "testplayer"
 
 
-def test_the_result_is_given_once() -> None:
-    view_model, _ = make()
+def test_an_answer_that_comes_after_the_screen_left_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    jobs: list[Callable[[], None]] = []
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(jobs.append))
+    navigation = Mock()
+    view_model = LoginViewModel(FakeAuthService(), navigation)
     fill(view_model, "testplayer", "testmdp")
     view_model.submit()
 
-    assert view_model.finish() is True
-    assert view_model.finish() is None
+    view_model.tasks.cancel()  # the screen is replaced (ComposedView.dispose)
+    jobs[0]()
+    answer()
+
+    navigation.goto.assert_not_called()
+    assert view_model.sending.value is True
 
 
 def test_an_unreachable_server_shows_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,8 +224,8 @@ def test_an_unreachable_server_shows_a_message(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(view_model.auth, "login", lambda pseudo, password: AuthResult.SERVER_UNREACHABLE)
     fill(view_model, "bob", "pw")
     view_model.submit()
+    answer()
 
-    assert view_model.finish() is False
     assert view_model.message.value is LoginMessage.SERVER_UNREACHABLE
 
 
@@ -220,7 +239,7 @@ def test_once_logged_in_the_main_menu_opens() -> None:
     fill(view_model, "testplayer", "testmdp")
     view_model.submit()
 
-    view_model.poll()
+    answer()
 
     navigation.goto.assert_called_once_with(HomeView)
 
@@ -233,7 +252,7 @@ def test_a_refused_login_stays_on_the_screen() -> None:
     fill(view_model, "testplayer", "bad")
     view_model.submit()
 
-    view_model.poll()
+    answer()
 
     navigation.goto.assert_not_called()
     assert view_model.sending.value is False

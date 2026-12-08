@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import threading
-from collections.abc import Callable
 from enum import Enum
 from typing import TYPE_CHECKING
 
 from ocd_app.services.AuthResult import AuthResult
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.ui.Observable import Observable, Readable
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
@@ -52,6 +51,7 @@ class LoginViewModel:
         password_display (Readable[str]): The password hidden behind stars.
         message (Observable[LoginMessage]): The last message to display.
         sending (Observable[bool]): Whether a request is waiting for the answer of the API.
+        tasks (Tasks): The request in progress (cancelled when the screen goes away).
 
     Methods:
         focus(self, field: LoginField) -> bool:
@@ -64,14 +64,9 @@ class LoginViewModel:
             Remove the last character of the focused field.
         toggle_mode(self) -> None:
             Switch between login and registration.
-        start_thread(job) -> None:
-            Run a job in a new thread (how the request is sent by default).
         submit(self) -> bool:
-            Send the pseudo and the password, in the background.
-        finish(self) -> bool | None:
-            Apply the answer of the API once it came.
-        poll(self, dt_ms: int = 0) -> None:
-            Called at each frame: open the main menu once logged in.
+            Send the pseudo and the password, in the background; the answer opens the main
+            menu, or shows a message.
     """
 
     MAX_PSEUDO_LENGTH: int = 32
@@ -96,8 +91,7 @@ class LoginViewModel:
         self.password_display: Readable[str] = self.password.map(lambda password: "*" * len(password))
         self.message: Observable[LoginMessage] = Observable(LoginMessage.NONE)
         self.sending: Observable[bool] = Observable(False)
-        # Written by the thread of the request, read by the game loop (finish).
-        self._result: AuthResult | None = None
+        self.tasks = Tasks()
         if self.auth.session.expired:
             self.auth.session.expired = False
             self.message.value = LoginMessage.SESSION_EXPIRED
@@ -153,24 +147,16 @@ class LoginViewModel:
         self.mode.value = AuthMode.REGISTER if self.mode.value is AuthMode.LOGIN else AuthMode.LOGIN
         self.message.value = LoginMessage.NONE
 
-    @staticmethod
-    def start_thread(job: Callable[[], None]) -> None:
-        """
-        Run a job in a new thread, which doesn't keep the application open.
-
-        Args:
-            job (Callable[[], None]): The job.
-        """
-        threading.Thread(target=job, daemon=True).start()
-
     def submit(self) -> bool:
         """
         Send the pseudo and the password to log in or to register, in the background: the API
         takes a while to check a password (Argon2), and the game must not freeze meanwhile.
 
+        Once the API answers, the main menu opens, or a message is shown and the password cleared.
+
         Returns:
-            bool: True if the request is sent (finish gives its result), False if a field is
-                empty (with a message) or a request is already waiting.
+            bool: True if the request is sent, False if a field is empty (with a message) or a
+                request is already waiting.
         """
         if self.sending.value:
             return False
@@ -179,44 +165,19 @@ class LoginViewModel:
             self.message.value = LoginMessage.CREDENTIALS_REQUIRED
             return False
         send = self.auth.login if self.mode.value is AuthMode.LOGIN else self.auth.register
-        self._result = None
         self.sending.value = True
-
-        def request() -> None:
-            self._result = send(pseudo, password)
-
-        self.start_thread(request)
+        self.tasks.run(lambda: send(pseudo, password), self._on_answer)
         return True
 
-    def finish(self) -> bool | None:
-        """
-        Apply the answer of the API once it came (called at each frame).
-
-        Returns:
-            bool | None: None while there is no answer (or no request); then, once, True if the
-                player is logged in, False with a message (and the password cleared) otherwise.
-        """
-        result = self._result
-        if not self.sending.value or result is None:
-            return None
-        self._result = None
+    def _on_answer(self, result: AuthResult) -> None:
+        """The answer of the API: open the main menu, or tell what went wrong."""
         self.sending.value = False
         if result is not AuthResult.OK:
             self.message.value = _MESSAGES[result]
             self.password.value = ""
-            return False
+            return
         self.message.value = LoginMessage.NONE
-        return True
-
-    def poll(self, dt_ms: int = 0) -> None:
-        """
-        Called at each frame: apply the answer of the API, and open the main menu once logged in.
-
-        Args:
-            dt_ms (int): The time since the last frame (unused: the answer is waited for, not timed).
-        """
-        del dt_ms
-        if self.finish() is True and self.navigation_manager is not None:
+        if self.navigation_manager is not None:
             # Imported here: the main menu leads back to this screen (log out).
             from ocd_app.views.HomeView import HomeView
 
