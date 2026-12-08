@@ -21,6 +21,7 @@ class FakePartyService(IPartyService):
         Args:
             players (list[str] | None): The known pseudos (a few test players if not given).
         """
+        super().__init__()
         self._players = players if players is not None else ["testplayer", "alice", "bob", "carol", "dave"]
 
     def search(self, text: str, exclude: str | None) -> list[str]:
