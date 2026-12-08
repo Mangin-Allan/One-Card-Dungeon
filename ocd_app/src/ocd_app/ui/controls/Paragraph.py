@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from ocd_app.components.TextLayout import wrap_text
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.ui.Node import Node, Prop
@@ -12,7 +14,8 @@ from pygame.surface import Surface
 class Paragraph(Node):
     """
     A text wrapped to the width of the rectangle (a long pseudo is cut between two characters),
-    each line centered, the block centered vertically. It is not cut when it is too high.
+    each line centered, the block centered vertically (or against the top, ``valign="top"``).
+    It is not cut when it is too high.
 
     Attributes:
         lines (tuple[str, ...]): The lines shown, after wrapping.
@@ -27,6 +30,7 @@ class Paragraph(Node):
         color: Color,
         width: int | None = None,
         height: int | None = None,
+        valign: Literal["top", "center"] = "center",
         visible: Prop[bool] = True,
     ) -> None:
         """
@@ -39,11 +43,13 @@ class Paragraph(Node):
             color (Color): The color of the text.
             width (int | None): The width asked to the parent.
             height (int | None): The height asked to the parent.
+            valign (Literal["top", "center"]): Where the block of lines is placed vertically.
             visible (Prop[bool]): Whether it is shown, fixed or followed from the view model.
         """
         super().__init__(width=width, height=height, visible=visible)
         self._font = theme.get_font(size)
         self._color = color
+        self._valign = valign
         self._text = ""
         self.lines: tuple[str, ...] = ()
         self._surfaces: list[Surface] = []
@@ -71,7 +77,10 @@ class Paragraph(Node):
 
     def _line_rects(self) -> list[Rect]:
         line_height = self._font.get_linesize()
-        top = self.rect.centery - len(self._surfaces) * line_height // 2
+        if self._valign == "top":
+            top = self.rect.top
+        else:
+            top = self.rect.centery - len(self._surfaces) * line_height // 2
         return [
             line.get_rect(midtop=(self.rect.centerx, top + index * line_height))
             for index, line in enumerate(self._surfaces)

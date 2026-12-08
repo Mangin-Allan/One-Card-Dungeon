@@ -371,7 +371,7 @@ flowchart TD
 | [`Ticker`](controls/Ticker.py) | appelle une fonction à chaque image (invisible) | — |
 
 Toutes acceptent aussi `visible`. Les nodes propres au menu principal (`MenuButton`,
-`ProfileBadges`, `ProfilePopup`, `InvitePopup`) sont dans [`../views/home/`](../views/home/).
+`PartyProfiles` et ses `ProfileBadge` / `ProfileIcon`, `ProfilePopup`, `InvitePopup`) sont dans [`../views/home/`](../views/home/).
 
 ### Popups, chargement, sondage
 
