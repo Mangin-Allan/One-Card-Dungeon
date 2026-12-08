@@ -450,11 +450,12 @@ def ecrire_rapport(dossier: Path, sortie: Path, analyses: list[list[dict]], coop
                          f"{de_prefere(j)} | {j['part_degats_subis']:.0%} | {j['part_vise']:.0%} | {j['part_tues']:.0%} | "
                          f"{j['morts']:.2f} | {j['tours_mort']:.1f} | "
                          f"{f['move']:.1f} / {f['attaque']:.1f} / {f['defense']:.1f} / {f['portee']:.1f} |")
-        L.append("\n**Où meurent les joueurs (dernier couple)** :")
-        for index in range(2):
-            morts = resumes[-1]["joueurs"][index]["etages_morts"]
-            texte = ", ".join(f"étage {e} : {n}" for e, n in sorted(morts.items())) or "jamais"
-            L.append(f"- {ROLES[index]} : {texte}")
+        L.append(f"\n**Où meurent les joueurs** (morts par étage, sur {resumes[0]['nb_parties']} parties) :\n")
+        for etiquette, s in zip(etiquettes, resumes):
+            for index in range(2):
+                morts = s["joueurs"][index]["etages_morts"]
+                texte = ", ".join(f"étage {e} : {n}" for e, n in sorted(morts.items())) or "jamais"
+                L.append(f"- {etiquette}, {ROLES[index].lower()} : {texte}")
         L.append("")
 
     L.append("## 4. Ce que les génomes privilégient *(poids)*\n")
