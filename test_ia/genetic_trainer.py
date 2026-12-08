@@ -70,8 +70,13 @@ BASE_GRIDS = GridLoader().load(MAP_PATH)
 # 1 et 2 : max 134 à la génération 1 (968 en solo) et ~370 à la génération 10 (sims duo 018 et 019). En
 # Easy, la sim duo 022 gagne ~90 % des parties dès la génération 3, mais son couple record fait ~100 sur le
 # Medium : un couple aléatoire gagne parfois en Easy, rien n'y oblige à apprendre la défense.
+# OCD_CARTE_DUO (--carte <Easy|Medium|Hard>) impose la carte : depuis la carte duo Medium rééquilibrée, des
+# couples aléatoires y sont relancés pour voir quelles stratégies émergent sans partir du solo.
 DEPART_DUO = os.environ.get("OCD_DEPART_DUO") if FEATURES_DUO else None
-CARTES_ENTRAINEMENT = {"Easy": 1.0} if FEATURES_DUO and DEPART_DUO is None else {"Medium": 1.0}
+CARTE_DUO = os.environ.get("OCD_CARTE_DUO") if FEATURES_DUO else None
+CARTES_ENTRAINEMENT = (
+    {CARTE_DUO: 1.0} if CARTE_DUO else {"Easy": 1.0} if FEATURES_DUO and DEPART_DUO is None else {"Medium": 1.0}
+)
 GRILLES = {carte: GridLoader().load(f"{DOSSIER_CARTES}/DifficultyMap{carte}.json") for carte in ("Easy", "Medium", "Hard")}
 
 # Duo : un individu est un couple de deux génomes (duo.py), 80 couples joués 20 parties chacun, comme en solo (15 laissaient
@@ -91,7 +96,8 @@ CROSSOVER_RATE = 0.8
 MUTATION_RATE = 0.15
 # Duo : mutation deux fois plus douce. Les couples partent de génomes solo qui savent déjà jouer, une
 # mutation à 0,14 coupait la fitness d'un enfant de moitié environ (sim duo 017, en solo comme en duo).
-MUTATION_SIGMA = 0.07 if FEATURES_DUO else 0.14
+# Depuis des poids aléatoires, rien à préserver : la mutation du solo.
+MUTATION_SIGMA = 0.07 if FEATURES_DUO and DEPART_DUO else 0.14
 
 # Les meilleurs de chaque génération sont rejoués jusqu'à 60 parties pour filtrer le bruit des dés.
 NB_FINALISTES = 5
