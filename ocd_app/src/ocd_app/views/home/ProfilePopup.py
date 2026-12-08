@@ -51,7 +51,7 @@ class ProfilePopup(Panel):
     HEIGHT: int = 230
     PARTY_EXTRA_HEIGHT: int = 24
     INVITE_MESSAGE_KEYS: ClassVar[dict[InviteMessages, str]] = {
-        InviteMessages.UNKNOW_ERROR: "profile_internal_error",
+        InviteMessages.UNKNOWN_ERROR: "profile_internal_error",
         InviteMessages.INVITE_DECLINED: "profile_invite_declined",
         InviteMessages.PLAYER_OFFLINE: "profile_player_offline",
         InviteMessages.INVITE_TIMEOUT: "profile_invite_timeout",

@@ -109,7 +109,7 @@
   "profile_player_offline": "PLAYER IS OFFLINE",
   "profile_invite_declined" : "INVITE DECLINED",
   "profile_invite_timeout": "NO RESPONSE FROM PLAYER",
-  "profile_invite_self": "CANNOT_INVITE_SELF",
+  "profile_invite_self": "YOU CANNOT INVITE YOURSELF",
   "profile_party_full": "PARTY IS ALREADY FULL",
   "profile_enter_pseudo": "ENTER A PSEUDO",
   "profile_internal_error": "INTERNAL ERROR",

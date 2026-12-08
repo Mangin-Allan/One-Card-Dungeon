@@ -71,7 +71,7 @@ def test_erase_removes_last_character_and_clears_message() -> None:
     assert view_model.erase() is False
 
     view_model.type_text("bob")
-    view_model.message.value = InviteMessages.UNKNOW_ERROR
+    view_model.message.value = InviteMessages.UNKNOWN_ERROR
 
     assert view_model.erase() is True
     assert view_model.query.value == "bo"
@@ -223,6 +223,35 @@ def test_closing_while_an_invite_waits_forgets_it() -> None:
     assert lobby.invite_status is PartyStatus.IDLE
     assert session.partner is None
     assert closed == ["closed"]
+
+
+def test_an_invite_gives_up_when_the_player_does_not_answer() -> None:
+    view_model, lobby, session, closed = make_with_lobby()
+    view_model.type_text("bob")
+    view_model.invite()
+
+    view_model.tick(ProfilePopupViewModel.INVITE_TIMEOUT_MS - 1)
+    assert view_model.waiting.value is ProfileWaiting.INVITE
+    view_model.tick(1)
+
+    assert view_model.waiting.value is ProfileWaiting.NOTHING
+    assert view_model.message.value is InviteMessages.INVITE_TIMEOUT
+    assert lobby.invite_status is PartyStatus.IDLE
+    assert view_model.type_text("x")  # the player can type again
+    assert session.partner is None
+    assert closed == []
+
+
+def test_a_new_invite_waits_its_own_time() -> None:
+    view_model, _, _, _ = make_with_lobby()
+    view_model.type_text("bob")
+    view_model.invite()
+    view_model.tick(ProfilePopupViewModel.INVITE_TIMEOUT_MS)
+
+    assert view_model.invite()
+    view_model.tick(ProfilePopupViewModel.INVITE_TIMEOUT_MS - 1)
+
+    assert view_model.waiting.value is ProfileWaiting.INVITE
 
 
 def test_leaving_a_group_waits_for_the_solo_party_update() -> None:
