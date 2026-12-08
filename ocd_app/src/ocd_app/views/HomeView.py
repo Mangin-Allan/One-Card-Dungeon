@@ -7,8 +7,8 @@ import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
+from ocd_app.services.PartyInvite import PartyInvite
 from ocd_app.services.Themes import Theme
-from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.ui.Align import Align
 from ocd_app.ui.Column import Column
 from ocd_app.ui.controls.ButtonNode import ButtonNode
@@ -18,7 +18,6 @@ from ocd_app.ui.controls.Label import Label
 from ocd_app.ui.controls.Loading import Loading
 from ocd_app.ui.controls.Modal import Modal
 from ocd_app.ui.controls.Shortcut import Shortcut
-from ocd_app.ui.controls.Ticker import Ticker
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Row import Row
@@ -27,7 +26,6 @@ from ocd_app.view_models.HomeViewModel import (
     HomeMenuItem,
     HomeMessage,
     HomeViewModel,
-    PartyInvite,
 )
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 from ocd_app.views.ComposedView import ComposedView
@@ -83,9 +81,7 @@ class HomeView(ComposedView):
         """
         self.theme: Theme = navigation_manager.theme
         self.i18n = InternationalisationService.getInstance()
-        self.view_model = HomeViewModel(navigation_manager, on_quit=self._quit)
-        if self.view_model.session.player:
-            IPartyService.instance()  # joins the lobby as soon as the player reaches the menu
+        self.view_model = HomeViewModel(navigation_manager, on_quit=self._quit)  # joins the lobby once logged in
         self.view_model.refresh_profiles()
         self._sword = self._asset("attack", 32)
         self._logout_icon = self._asset("logout", 24)
@@ -138,11 +134,11 @@ class HomeView(ComposedView):
             Align(self.party_profiles, anchor="top-right"),
             Align(self.logout_button, anchor="top-left", margin=Insets.all(2 * grid)),
             Shortcut(pygame.K_ESCAPE, self._quit),
-            Ticker(vm.poll),
-            # Over the menu, in this order: an invite, the profile popup, the loading.
+            # Over the menu, in this order: an invite, the profile popup, the loadings.
             Dynamic(vm.invite, self._invite_popup),
             Dynamic(vm.profile_popup, self._profile_popup),
             Loading(theme, text("home_joining"), visible=vm.joining),
+            Loading(theme, text("home_logout"), visible=vm.leaving),
         ])
 
     def _invite_popup(self, invite: PartyInvite | None) -> Node | None:

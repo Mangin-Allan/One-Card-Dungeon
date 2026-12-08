@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.PartyInvite import PartyInvite
 from ocd_app.services.Session import Session
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
-from ocd_app.ui.Observable import Observable
+from ocd_app.shared.Tasks import Tasks
+from ocd_app.ui.Observable import Observable, Readable, computed
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 
 
@@ -33,26 +35,13 @@ class HomeMenuItem(Enum):
     QUIT = "quit"
 
 
-@dataclass(frozen=True)
-class PartyInvite:
-    """
-    An invite to join the party of another player, received from the lobby.
-
-    Attributes:
-        invite_id (str): The id of the invite, to answer it.
-        sender (str): The pseudo of the player who invites.
-    """
-
-    invite_id: str
-    sender: str
-
-
 class HomeViewModel:
     """
     Own the home menu state without depending on pygame.
 
-    ``poll`` (called at each frame) reads the lobby: the invites received, the answers to the
-    profile popup, the partner who joined or left, and the game the leader opens.
+    Once a player is logged in, it follows the lobby (``tasks``): the invites received, the
+    partner who joins or leaves, the game the leader opens. What arrived while the player was
+    on another screen is handled at the first frame of the menu.
 
     Attributes:
         navigation_manager (NavigationManager | None): Used to open the other screens (None in some tests).
@@ -62,8 +51,11 @@ class HomeViewModel:
         profiles (Observable[tuple[str, ...]]): The pseudos shown at the top: player 1, and player 2 in a party.
         leader (Observable[str | None]): The pseudo of the leader of the party, None alone.
         profile_popup (Observable[ProfilePopupViewModel | None]): The open profile popup.
-        invite (Observable[PartyInvite | None]): The invite waiting for an answer.
+        invite (Readable[PartyInvite | None]): The invite waiting for an answer (the first one
+            received, once the profile popup is closed).
         joining (Observable[bool]): Whether the player waits to join the party they accepted.
+        leaving (Observable[bool]): Whether the player waits for the party to be left, to log out.
+        tasks (Tasks): What the menu follows in the lobby (cancelled when the screen goes away).
 
     Methods:
         menu_items (property) -> tuple[HomeMenuItem, ...]:
@@ -78,8 +70,6 @@ class HomeViewModel:
             Answer the invite received.
         logout(self) -> None:
             Leave the party and the session, then open the login screen.
-        poll(self, dt_ms: int) -> None:
-            Read the lobby, at each frame.
         join_loaded_game(self) -> bool:
             The guest joins the game the leader has loaded.
     """
@@ -108,8 +98,24 @@ class HomeViewModel:
         self.profiles: Observable[tuple[str, ...]] = Observable(self._profiles())
         self.leader: Observable[str | None] = Observable(None)  # read from the lobby by refresh_profiles
         self.profile_popup: Observable[ProfilePopupViewModel | None] = Observable(None)
-        self.invite: Observable[PartyInvite | None] = Observable(None)
         self.joining: Observable[bool] = Observable(False)
+        self.leaving: Observable[bool] = Observable(False)
+        self.tasks = Tasks()
+        invites: Readable[tuple[PartyInvite, ...]] = Observable(())
+        if self.session.player:  # the lobby is only joined once logged in
+            service = self.party_service
+            invites = service.invites
+            self.tasks.watch(service.party_state, self._on_party, now=False)
+            self.tasks.watch(service.game_ready, self._on_game_ready, now=False)
+            self.tasks.watch(service.connected, self._on_connected, now=False)
+            self._follow_partner(service.party)
+            # What came while the player was elsewhere: not while the menu is being built.
+            self.tasks.later(lambda: self._on_party(self.party_service.party))
+        self.invite: Readable[PartyInvite | None] = computed(
+            lambda: invites.value[0] if invites.value and self.profile_popup.value is None else None,
+            invites,
+            self.profile_popup,
+        )
 
     @property
     def party_service(self) -> IPartyService:
@@ -145,7 +151,7 @@ class HomeViewModel:
     def activate_profile(self) -> None:
         """Open the profile popup (invite a player, leave the party)."""
         self.profile_popup.value = ProfilePopupViewModel(
-            self.party_service, self.session, on_closed=self._close_profile
+            self.party_service, self.session, on_closed=self._close_profile, tasks=self.tasks.child()
         )
 
     def _close_profile(self) -> None:
@@ -239,11 +245,25 @@ class HomeViewModel:
     # --- session and party ----------------------------------------------------------
 
     def logout(self) -> None:
-        """Dissolve the party if needed, then return to login even if the server is unavailable."""
-        auth = IAuthService.instance()
-        if auth.session.partner is not None:
-            self.party_service.leave_party_and_wait()
-        auth.logout()
+        """
+        Dissolve the party if needed (in the background: the server has a moment to answer),
+        then return to login even if the server is unavailable.
+        """
+        if self.leaving.value:
+            return
+        if IAuthService.instance().session.partner is None:
+            self._end_session()
+            return
+        self.leaving.value = True
+        self.tasks.run(
+            self.party_service.leave_party_and_wait,
+            lambda _left: self._end_session(),
+            lambda _error: self._end_session(),
+        )
+
+    def _end_session(self) -> None:
+        self.leaving.value = False
+        IAuthService.instance().logout()
         IPartyService.reset()
         if self.navigation_manager is not None:
             from ocd_app.views.LoginView import LoginView
@@ -251,13 +271,12 @@ class HomeViewModel:
             self.navigation_manager.goto(LoginView)
 
     def accept_invite(self) -> None:
-        """Join the party of the player who invited: the menu waits until the lobby is reached."""
+        """Join the party of the player who invited: the menu waits while the lobby can't be reached."""
         invite = self.invite.value
         if invite is None:
             return
-        self.party_service.accept_invite(invite.invite_id)
-        self.invite.value = None
-        self.joining.value = True
+        self.party_service.accept_invite(invite.invite_id)  # no longer waiting: the popup closes
+        self.joining.value = not self.party_service.connected.value
 
     def decline_invite(self) -> None:
         """Refuse the invite received."""
@@ -265,57 +284,42 @@ class HomeViewModel:
         if invite is None:
             return
         self.party_service.decline_invite(invite.invite_id)
-        self.invite.value = None
 
-    def poll(self, dt_ms: int = 16) -> None:
-        """
-        Read the lobby (called at each frame): the invites received, the answers to the profile
-        popup, the partner, and the game the leader opens.
+    # --- the lobby ------------------------------------------------------------------
 
-        Args:
-            dt_ms (int): The time since the last frame, in milliseconds.
-        """
-        if not self.session.player:
-            return
-        service = self.party_service
+    def _on_connected(self, connected: bool) -> None:
+        if connected:
+            self.joining.value = False
 
-        if self.joining.value:
-            bridge = getattr(service, "bridge", None)
-            if bridge is None or bridge.is_connected:
-                self.joining.value = False
-            return
-
-        # 1. Réception d'une invitation chez le Joueur 2 -> ouvre la popup d'invitation
-        pending = service.pending_invites
-        if pending and self.invite.value is None and self.profile_popup.value is None:
-            invite_data = pending.pop(0)
-            self.invite.value = PartyInvite(str(invite_data["invite_id"]), str(invite_data["from"]))
-
-        # 2. Suivi de la réponse chez le Joueur 1 -> met à jour ou ferme la popup de profil
-        popup = self.profile_popup.value
-        if popup is not None:
-            popup.poll(dt_ms)
-
-        # 3. Synchronise le partenaire dans Session dès que le groupe est mis à jour
-        party = service.party
+    def _follow_partner(self, party: dict[str, Any]) -> None:
+        """Keep the partner of the session as the lobby describes the party."""
         me = self.session.player
         partners = [member for member in party.get("members", []) if member != me]
         self.session.partner = partners[0] if partners else None
         self.refresh_profiles()
 
-        # 4. Téléporte l'invité sur l'écran de configuration dès que le chef ouvre New Game ;
-        #    pour Load Game, l'invité reste au menu et rejoint la partie quand le chef l'a chargée.
+    def _on_party(self, party: dict[str, Any]) -> None:
+        """
+        The party changed: show the partner, and follow the leader into a game. The guest goes to
+        the New Game screen as soon as the leader opens it; for a loaded game, they stay in the
+        menu and join the game once the leader has loaded it.
+        """
+        self._follow_partner(party)
         if self.join_loaded_game():
             return
         if (
             self.navigation_manager is not None
             and party.get("in_setup")
-            and party.get("leader") != me
+            and party.get("leader") != self.session.player
             and party.get("launch_mode") == "newGame"
         ):
             from ocd_app.views.NewGameView import NewGameView
 
             self.navigation_manager.goto(lambda screen, mgr: NewGameView(screen, mgr, player_count=2))
+
+    def _on_game_ready(self, ready: dict[str, Any] | None) -> None:
+        if ready:
+            self.join_loaded_game()
 
     def join_loaded_game(self) -> bool:
         """

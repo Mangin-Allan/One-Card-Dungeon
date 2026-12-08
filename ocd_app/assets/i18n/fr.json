@@ -116,8 +116,6 @@
   "profile_leave_server_update": "LE SERVEUR MULTIJOUEUR DOIT ÊTRE MIS À JOUR",
   "profile_leave_connection_lost": "CONNEXION PERDUE",
   "profile_leave_not_in_party": "VOUS N'ÊTES PAS DANS UN GROUPE",
-  "profile_leave_during_setup": "IMPOSSIBLE DE QUITTER PENDANT LA CONFIGURATION",
-  "profile_leave_not_confirmed": "IMPOSSIBLE DE CONFIRMER LA SORTIE DU GROUPE",
   "profile_leave_failed": "IMPOSSIBLE DE QUITTER LE GROUPE",
 
   "game_syncing": "SYNCHRONISATION DE LA PARTIE",

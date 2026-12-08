@@ -116,8 +116,6 @@
   "profile_leave_server_update": "MULTIPLAYER SERVER NEEDS UPDATE",
   "profile_leave_connection_lost": "CONNECTION LOST",
   "profile_leave_not_in_party": "NOT IN A GROUP",
-  "profile_leave_during_setup": "CANNOT LEAVE DURING SETUP",
-  "profile_leave_not_confirmed": "COULD NOT CONFIRM LEAVING GROUP",
   "profile_leave_failed": "COULD NOT LEAVE GROUP",
 
   "game_syncing": "SYNCING GAME",

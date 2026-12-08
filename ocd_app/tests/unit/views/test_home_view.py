@@ -5,11 +5,11 @@ import os
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 from collections.abc import Iterator
-from unittest.mock import Mock
 
 import pygame
 import pytest
 from ocd_app.services.FakePartyService import FakePartyService
+from ocd_app.services.PartyInvite import PartyInvite
 from ocd_app.services.RedrawCheck import (
     UpdateSpy,
     click,
@@ -104,11 +104,10 @@ def test_the_menu_does_not_react_under_the_profile_popup(screen: Surface) -> Non
 def test_an_invite_shows_who_invites_and_accepting_waits_for_the_lobby(
     screen: Surface, lobby: FakePartyService
 ) -> None:
-    lobby.accept_invite = Mock()  # type: ignore[method-assign]
+    lobby.connected.value = False  # the lobby can't be reached for now
     view = make_home(screen)
-    lobby.pending_invites.append({"invite_id": "i1", "from": "a" * 32})
+    lobby.receive_invite(PartyInvite("i1", "a" * 32))
 
-    view.update(16)
     (popup,) = [node for node in view.root.walk() if isinstance(node, InvitePopup)]
     assert "".join(popup.sender_text.lines) == f"{'A' * 32} INVITES YOU"
     assert popup.rect.contains(popup.accept_button.rect)
@@ -116,9 +115,10 @@ def test_an_invite_shows_who_invites_and_accepting_waits_for_the_lobby(
 
     view.handle_event(click(popup.accept_button.rect.center))
 
-    lobby.accept_invite.assert_called_once_with("i1")
+    assert lobby.invites.value == ()
+    assert not [node for node in view.root.walk() if isinstance(node, InvitePopup)]
     assert view.view_model.joining.value  # the loading veil, until the lobby is reached
-    view.update(16)
+    lobby.connected.value = True
     assert not view.view_model.joining.value
 
 
@@ -126,9 +126,9 @@ def test_the_partner_appears_when_the_party_is_formed(screen: Surface, lobby: Fa
     view = make_home(screen)
     assert view.party_profiles.profiles == ("testplayer",)
 
-    lobby.party = {"leader": "testplayer", "members": ["testplayer", "bob"]}
     with UpdateSpy(screen) as spy:
-        view.update(16)
+        lobby.party = {"leader": "testplayer", "members": ["testplayer", "bob"]}  # a lobby message
+        view.update(16)  # the frame pushes what changed
 
     assert view.party_profiles.profiles == ("testplayer", "bob")
     assert spy.rects and not is_full_screen(spy.rects, screen)
@@ -164,4 +164,16 @@ def test_a_replaced_menu_keeps_no_binding(screen: Surface) -> None:
     view.handle_event(click(view.buttons[2].rect.center))
     for value in (view_model.profiles, view_model.leader, view_model.message,
                   view_model.profile_popup, view_model.invite, view_model.joining):
+        assert value.subscriber_count == 0
+
+
+def test_a_replaced_menu_no_longer_follows_the_lobby(screen: Surface, lobby: FakePartyService) -> None:
+    view = make_home(screen)
+    open_profile(view)
+    assert lobby.party_state.subscriber_count > 0
+
+    view.dispose()
+
+    for value in (lobby.party_state, lobby.invites, lobby.game_ready, lobby.connected,
+                  lobby.invite_state, lobby.leave_state):
         assert value.subscriber_count == 0

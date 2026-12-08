@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ocd_app.services.InternationalisationService import InternationalisationService
+from ocd_app.services.PartyInvite import PartyInvite
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Column import Column
 from ocd_app.ui.controls.ButtonNode import ButtonNode
@@ -11,7 +12,7 @@ from ocd_app.ui.controls.Panel import Panel
 from ocd_app.ui.controls.Paragraph import Paragraph
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Row import Row
-from ocd_app.view_models.HomeViewModel import HomeViewModel, PartyInvite
+from ocd_app.view_models.HomeViewModel import HomeViewModel
 
 
 class InvitePopup(Panel):

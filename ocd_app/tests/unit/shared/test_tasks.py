@@ -166,3 +166,26 @@ def test_a_child_group_is_cancelled_with_its_parent_or_alone() -> None:
     assert second.cancelled
     assert value.subscriber_count == 0
     assert parent.child().cancelled  # too late: already cancelled
+
+
+def test_a_value_can_be_watched_for_its_changes_only() -> None:
+    value = Observable(1)
+    seen: list[int] = []
+
+    Tasks().watch(value, seen.append, now=False)
+    value.value = 2
+
+    assert seen == [2]
+
+
+def test_a_later_call_runs_at_the_next_frame_unless_cancelled() -> None:
+    ran: list[str] = []
+    tasks, cancelled = Tasks(), Tasks()
+    tasks.later(lambda: ran.append("kept"))
+    cancelled.later(lambda: ran.append("cancelled"))
+    assert ran == []
+
+    cancelled.cancel()
+    MainThreadExecutor.run_pending()
+
+    assert ran == ["kept"]

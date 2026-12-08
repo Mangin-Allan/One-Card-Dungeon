@@ -6,6 +6,7 @@ from typing import ClassVar
 
 import pygame
 from ocd_app.services.InternationalisationService import InternationalisationService
+from ocd_app.services.LeaveError import LeaveError
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.ui.Column import Column
 from ocd_app.ui.controls.ButtonNode import ButtonNode
@@ -14,6 +15,7 @@ from ocd_app.ui.controls.Panel import Panel
 from ocd_app.ui.controls.Paragraph import Paragraph
 from ocd_app.ui.controls.Shortcut import Shortcut
 from ocd_app.ui.controls.TextField import TextField
+from ocd_app.ui.controls.Ticker import Ticker
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable, computed
@@ -35,6 +37,8 @@ class ProfilePopup(Panel):
     Attributes:
         WIDTH, HEIGHT (int): The size of the popup alone.
         PARTY_EXTRA_HEIGHT (int): How much taller it is in a party (a long partner name).
+        INVITE_MESSAGE_KEYS (dict[InviteMessages, str]): The translation key of each invite error.
+        LEAVE_MESSAGE_KEYS (dict[LeaveError, str]): The translation key of each leave error.
         view_model (ProfilePopupViewModel): The state of the popup.
         close_button (ButtonNode): Closes the popup.
         action_button (ButtonNode): Invites the typed pseudo, or leaves the party.
@@ -54,6 +58,12 @@ class ProfilePopup(Panel):
         InviteMessages.CANNOT_INVITE_SELF: "profile_invite_self",
         InviteMessages.PARTY_FULL: "profile_party_full",
         InviteMessages.ENTER_PSEUDO: "profile_enter_pseudo",
+    }
+    LEAVE_MESSAGE_KEYS: ClassVar[dict[LeaveError, str]] = {
+        LeaveError.CONNECTION_LOST: "profile_leave_connection_lost",
+        LeaveError.NOT_IN_PARTY: "profile_leave_not_in_party",
+        LeaveError.SERVER_NEEDS_UPDATE: "profile_leave_server_update",
+        LeaveError.OTHER: "profile_leave_failed",
     }
 
     def __init__(self, theme: Theme, view_model: ProfilePopupViewModel) -> None:
@@ -123,6 +133,7 @@ class ProfilePopup(Panel):
                     self.message,
                 ]),
                 Shortcut(pygame.K_ESCAPE, vm.close),
+                Ticker(vm.tick),  # the waiting dots, and the time given to leave the party
             ],
         )
 
@@ -135,8 +146,8 @@ class ProfilePopup(Panel):
                 return text("profile_leaving_group"), theme.CUIVRE_TEXTE
             if vm.waiting.value is ProfileWaiting.INVITE:
                 return text("profile_waiting_response") + "." * vm.dots.value, theme.CUIVRE_TEXTE
-            if vm.leave_error.value is not None:
-                return text(vm.leave_error.value), theme.ROUGE_HORREUR_CLAIR
+            if vm.leave_error.value is not LeaveError.NONE:
+                return text(self.LEAVE_MESSAGE_KEYS[vm.leave_error.value]), theme.ROUGE_HORREUR_CLAIR
             key = self.INVITE_MESSAGE_KEYS.get(vm.message.value)
             return ("" if key is None else text(key)), theme.ROUGE_HORREUR_CLAIR
 

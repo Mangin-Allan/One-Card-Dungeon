@@ -21,6 +21,7 @@ class Tasks:
       and navigate. No polling: nothing happens until the answer comes.
     - ``watch(source, callback)``: ``callback`` receives the value of an observable now and at
       each change (a value of a shared service, which lives longer than the screen).
+    - ``later(callback)``: ``callback`` runs at the next frame (not while a view is being built).
     - ``cancel()``: the results still running are ignored, and the watched values are left.
       A ``ComposedView`` cancels the ``tasks`` of its view model when it is replaced.
 
@@ -79,18 +80,33 @@ class Tasks:
 
         self.start_thread(worker)
 
-    def watch(self, source: Readable[T], callback: Callable[[T], object]) -> None:
+    def watch(self, source: Readable[T], callback: Callable[[T], object], *, now: bool = True) -> None:
         """
         Follow a value until the group is cancelled: the callback receives it now, then at each change.
 
         Args:
             source (Readable[T]): The value followed (changed on the thread of the game loop).
             callback (Callable[[T], object]): Receives the value.
+            now (bool): Whether the callback also receives the current value at once (False: the
+                changes only).
         """
         if self.cancelled:
             return
         self._subscriptions.append(source.subscribe(lambda value: self._notify(callback, value)))
-        callback(source.value)
+        if now:
+            callback(source.value)
+
+    def later(self, callback: Callable[[], object]) -> None:
+        """
+        Run a callback at the next frame, on the thread of the game loop, unless cancelled before.
+
+        For what must not happen while the screen is being built (navigate to another screen).
+
+        Args:
+            callback (Callable[[], object]): The call.
+        """
+        if not self.cancelled:
+            MainThreadExecutor.call_soon(lambda: self._deliver(lambda _none: callback(), None))
 
     def child(self) -> Tasks:
         """

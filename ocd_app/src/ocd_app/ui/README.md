@@ -235,6 +235,33 @@ Règles :
 - **Un `watch` plutôt qu'un `subscribe`** quand un view model suit un service partagé : sinon le
   service garde le view model en vie après la fermeture de l'écran.
 
+### Un service partagé qui reçoit des messages : le lobby
+
+Le lobby ([`IPartyService`](../shared/IPartyService.py)) vit plus longtemps que les écrans, et ses
+messages arrivent dans le thread du WebSocket. Il y a donc deux cas :
+
+| Dans le lobby | Outil |
+|---|---|
+| Un message du serveur (invitation reçue, groupe modifié, partie prête) | le service le confie à `MainThreadExecutor.call_soon`, puis met à jour **ses** Observable (`party_state`, `invites`, `game_ready`, `invite_state`, `leave_state`, `connected`) |
+| Une action bloquante (`leave_party_and_wait`, `launch_game`) | `tasks.run(service.leave_party_and_wait, on_done)` : elle ne modifie pas l'état du service, elle peut tourner dans un thread |
+| Le view model affiche l'état du lobby | `computed` / `.map` sur les Observable du service (`HomeViewModel.invite`) |
+| Le view model réagit à un message (rejoindre la partie ouverte par le chef) | `tasks.watch(service.game_ready, callback, now=False)` |
+
+Le service **garde** l'état : une invitation reçue pendant que le joueur est dans les paramètres
+reste dans `service.invites`, et le menu l'affiche dès qu'il se lie à cette valeur.
+
+Deux précautions, visibles dans [`HomeViewModel`](../view_models/HomeViewModel.py) :
+
+- **`now=False`** quand la réaction navigue : `watch` appelle sinon le callback tout de suite,
+  pendant la construction de la vue. Ce qui est déjà arrivé est traité à la première image avec
+  **`tasks.later(callback)`**.
+- **Un popup avec son propre view model** reçoit `tasks.child()` : ses `watch` s'arrêtent quand
+  il se ferme, ou avec l'écran.
+
+Le code qui lit le lobby quand il en a besoin (sans s'abonner) garde les raccourcis `service.party`,
+`service.game_ready_event`, `service.invite_status`, `service.leave_status` : ils lisent et
+modifient la valeur des Observable (et préviennent donc ceux qui les suivent).
+
 ### Tester
 
 `Tasks.start_thread` lance le thread : les tests le remplacent pour décider du moment où la
@@ -255,7 +282,11 @@ def test_the_answer_opens_the_menu(jobs: list[Callable[[], None]]) -> None:
     assert not vm.sending.value
 ```
 
-Un `conftest.py` vide la file avant chaque test (`MainThreadExecutor.clear()`).
+Le [`conftest.py`](../../../tests/conftest.py) des tests vide la file avant chaque test
+(`MainThreadExecutor.clear()`) et remplace le lobby partagé par un `FakePartyService` : aucun test
+n'ouvre de connexion. Pour simuler un message du lobby, on modifie directement ses Observable
+(`lobby.party = {...}`, `lobby.receive_invite(...)`), comme le fait le service sur le thread de la
+boucle.
 
 ---
 
