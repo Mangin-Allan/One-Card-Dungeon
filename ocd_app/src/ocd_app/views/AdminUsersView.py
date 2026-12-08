@@ -1,244 +1,169 @@
 """Administrator screen for listing, deleting and resetting player accounts."""
 
 import pygame
-from ocd_app.components.Button import Button
-from ocd_app.components.PixelFrame import PixelFrame
 from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.HttpAdminService import AdminPlayer
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IAuthService import IAuthService
-from ocd_app.view_models.AdminUsersViewModel import AdminUsersViewModel
-from ocd_app.views.AbcView import AbcView
-from ocd_app.views.HomeView import HomeView
+from ocd_app.ui.Align import Align
+from ocd_app.ui.Column import Column
+from ocd_app.ui.controls.ButtonNode import ButtonNode
+from ocd_app.ui.controls.Decor import Decor
+from ocd_app.ui.controls.Label import Label
+from ocd_app.ui.controls.ListBox import ListBox, ListItem
+from ocd_app.ui.controls.Panel import Panel
+from ocd_app.ui.controls.ScrollBar import ScrollBar
+from ocd_app.ui.controls.Shortcut import Shortcut
+from ocd_app.ui.controls.TextField import TextField
+from ocd_app.ui.controls.Ticker import Ticker
+from ocd_app.ui.Insets import Insets
+from ocd_app.ui.Node import Node
+from ocd_app.ui.Observable import computed
+from ocd_app.ui.Row import Row
+from ocd_app.ui.Spacer import Spacer
+from ocd_app.view_models.AdminUsersViewModel import AdminStatus, AdminUsersViewModel
+from ocd_app.views.ComposedView import ComposedView
 from pygame.event import Event
-from pygame.rect import Rect
 from pygame.surface import Surface
 
 
-class AdminUsersView(AbcView):
-    """Manage accounts through protected server routes."""
+class AdminUsersView(ComposedView):
+    """
+    Manage accounts through protected server routes: select an account in the list, then give it
+    a new password, change its role or delete it (after a confirmation).
+
+    The password field receives the keys after a click on it, until a click elsewhere.
+    Escape cancels a deletion waiting for its confirmation, otherwise goes back to the main menu.
+
+    Attributes:
+        MARGIN (int): The space between the border of the window and the content.
+        LIST_TOP (int): Where the list of the accounts starts.
+        ROW_HEIGHT (int): The height of a line of the list.
+        SCROLLBAR_WIDTH, SCROLLBAR_GAP (int): The scroll bar at the right of the list, and the space between them.
+        PASSWORD_WIDTH (int): The width of the password field.
+        theme (Theme): The graphic charter, shared through the navigation manager.
+        view_model (AdminUsersViewModel): The accounts and the requests.
+        player_list (ListBox): The accounts.
+        scroll_bar (ScrollBar): Shows and moves the scroll of the list, when it does not fit.
+        password_field (TextField): The new password of the selected account.
+        set_button, role_button, delete_button (ButtonNode): The actions on the selected account.
+        confirm_button, cancel_button (ButtonNode): Shown instead while a deletion waits for its confirmation.
+        back_button (ButtonNode): Go back to the main menu.
+    """
 
     MARGIN: int = 32
+    LIST_TOP: int = 126
     ROW_HEIGHT: int = 42
+    SCROLLBAR_WIDTH: int = 8
+    SCROLLBAR_GAP: int = 12
+    PASSWORD_WIDTH: int = 180
+
     def __init__(self, screen: Surface, navigation_manager: NavigationManager) -> None:
+        """
+        Create the screen, ask the API for the accounts, and draw it.
+
+        Args:
+            screen (Surface): The surface on which the view is displayed.
+            navigation_manager (NavigationManager): The manager used to change view.
+        """
         self.theme: Theme = navigation_manager.theme
         self.i18n = InternationalisationService.getInstance()
-        self.view_model = AdminUsersViewModel(IAuthService.instance())
-        width, height = screen.get_size()
-        self.list_rect = Rect(
-            self.MARGIN,
-            126,
-            width - 2 * self.MARGIN,
-            max(self.ROW_HEIGHT * 3, height - 272),
-        )
-        self._visible_rows = max(1, (self.list_rect.height - 4) // self.ROW_HEIGHT)
-        self._password_focused = False
-        self._back_button = Button(
-            Rect(self.MARGIN, 32, 64, 56), self.theme, "<", self._back
-        )
-        self._input_rect = Rect(self.MARGIN, height - 100, min(180, width // 3), 52)
-        action_x = self._input_rect.right + 12
-        action_gap = 8
-        action_width = (width - action_x - self.MARGIN - 2 * action_gap) // 3
-        self._set_button = Button(
-            Rect(action_x, height - 100, action_width, 52),
-            self.theme,
-            self.i18n.getValue("admin_set_password"),
-            self._set_password,
-        )
-        self._role_button = Button(
-            Rect(action_x + action_width + action_gap, height - 100, action_width, 52),
-            self.theme,
-            self.i18n.getValue("admin_promote"),
-            self._toggle_admin_role,
-        )
-        self._delete_button = Button(
-            Rect(
-                action_x + 2 * (action_width + action_gap),
-                height - 100,
-                action_width,
-                52,
-            ),
-            self.theme,
-            self.i18n.getValue("admin_delete"),
-            self._ask_delete,
-        )
-        self._confirm_button = Button(
-            Rect(action_x, height - 100, action_width, 52),
-            self.theme,
-            self.i18n.getValue("admin_confirm"),
-            self._delete_selected,
-        )
-        self._cancel_button = Button(
-            Rect(action_x + action_width + 12, height - 100, action_width, 52),
-            self.theme,
-            self.i18n.getValue("admin_cancel"),
-            self._cancel_delete,
-        )
-        self._title_font = self.theme.get_font(self.theme.GRID * 4)
-        self._body_font = self.theme.get_font(self.theme.GRID * 2)
-        self._small_font = self.theme.get_font(self.theme.GRID)
+        self.view_model = AdminUsersViewModel(IAuthService.instance(), navigation_manager=navigation_manager)
         super().__init__(screen, navigation_manager)
+
+    def compose(self) -> Node:
+        """The back button and the title, the list, the password and the actions, then the status."""
+        theme, vm, text = self.theme, self.view_model, self.i18n.getValue
+        grid = theme.GRID
+        rows = computed(
+            lambda: tuple(
+                ListItem(self._player_label(player), player.id == vm.selected_id.value)
+                for player in vm.players.value
+            ),
+            vm.players,
+            vm.selected_id,
+        )
+        idle = vm.busy.map(lambda busy: not busy)
+        normal = vm.confirming_delete.map(lambda confirming: not confirming)
+        confirming = vm.confirming_delete
+
+        self.back_button = ButtonNode(theme, "<", vm.back, width=64, height=56)
+        self.player_list = ListBox(theme, rows, on_select=vm.select_row, row_height=self.ROW_HEIGHT)
+        self.scroll_bar = ScrollBar(theme, self.player_list, width=self.SCROLLBAR_WIDTH)
+        self.password_field = TextField(
+            theme,
+            vm.password.map(lambda password: "*" * len(password)),
+            focused=vm.password_focused,
+            placeholder=text("admin_password_hint"),
+            on_focus=vm.focus_password,
+            on_type=vm.type_password,
+            on_erase=vm.erase_password,
+            on_submit=vm.set_password,
+            size=2 * grid,
+            fill=theme.BOIS_SOMBRE,
+            border=theme.CUIVRE,
+            padding=12,
+            width=self.PASSWORD_WIDTH,
+        )
+        self.set_button = ButtonNode(
+            theme, text("admin_set_password"), vm.set_password, enabled=vm.can_set_password, visible=normal
+        )
+        self.role_button = ButtonNode(
+            theme, vm.role_button_key.map(text), vm.toggle_admin_role, enabled=vm.can_toggle_admin_role, visible=normal
+        )
+        self.delete_button = ButtonNode(
+            theme, text("admin_delete"), vm.ask_delete, enabled=vm.can_delete, visible=normal
+        )
+        self.confirm_button = ButtonNode(
+            theme, text("admin_confirm"), vm.delete_selected, enabled=idle, visible=confirming
+        )
+        self.cancel_button = ButtonNode(theme, text("admin_cancel"), vm.cancel_delete, enabled=idle, visible=confirming)
+
+        return Decor(theme, children=[
+            Align(
+                Label(theme, text("admin_title"), size=4 * grid, color=theme.OS_CLAIR, height=56),
+                anchor="top",
+                margin=Insets(top=self.MARGIN),
+            ),
+            Align(self.back_button, anchor="top-left", margin=Insets.all(self.MARGIN)),
+            Column(padding=Insets(self.MARGIN, self.LIST_TOP, self.MARGIN, 3 * grid), children=[
+                Row(gap=self.SCROLLBAR_GAP, children=[
+                    Panel(theme, fill=theme.BOIS_SOMBRE, border=theme.CUIVRE, children=[self.player_list]),
+                    self.scroll_bar,
+                ]),
+                Spacer(height=46),
+                Row(height=theme.BUTTON_HEIGHT, gap=12, children=[
+                    self.password_field,
+                    Row(gap=grid, children=[
+                        self.set_button,
+                        self.role_button,
+                        self.delete_button,
+                        self.confirm_button,
+                        self.cancel_button,
+                        Spacer(visible=confirming),  # the two confirmation buttons keep the width of three
+                    ]),
+                ]),
+                Spacer(height=12),
+                Label(theme, vm.status.map(self._status_text), size=grid, color=theme.CUIVRE_TEXTE, height=12),
+            ]),
+            Shortcut(pygame.K_ESCAPE, vm.escape),
+            Ticker(vm.update),
+        ])
+
     def handle_event(self, event: Event) -> None:
-        # La position de la molette est celle de la souris sur le canevas (ResponsiveDisplay.map_event)
-        if event.type == pygame.MOUSEWHEEL and self.list_rect.collidepoint(getattr(event, "pos", (-1, -1))):
-            self.view_model.scroll_by(-event.y, self._visible_rows)
-            self.refresh()
-        elif event.type == pygame.MOUSEMOTION:
-            changed = False
-            for button in self._active_buttons():
-                changed = button.update_hover(event.pos) or changed
-            if changed:
-                self.refresh()
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if self._back_button.click(event.pos):
-                return
-            self._password_focused = self._input_rect.collidepoint(event.pos)
-            if self.view_model.confirming_delete:
-                for button in (self._confirm_button, self._cancel_button):
-                    if button.click(event.pos):
-                        return
-            else:
-                if (
-                    self._set_button.click(event.pos)
-                    or self._role_button.click(event.pos)
-                    or self._delete_button.click(event.pos)
-                ):
-                    return
-                if self.list_rect.collidepoint(event.pos):
-                    row = int(
-                        (event.pos[1] - self.list_rect.top) // self.ROW_HEIGHT
-                        + self.view_model.scroll
-                    )
-                    self.view_model.select_row(row)
-                self.refresh()
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
-                if self.view_model.confirming_delete:
-                    self._cancel_delete()
-                else:
-                    self._back()
-            elif self._password_focused and not self.view_model.busy:
-                if event.key == pygame.K_BACKSPACE:
-                    self.view_model.erase_password()
-                elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                    self._set_password()
-                elif event.unicode.isprintable():
-                    self.view_model.type_password(event.unicode)
-                self.refresh()
+        """A click focuses the password field when it is on it, and takes the focus away elsewhere."""
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and not self.back_button.rect.collidepoint(event.pos):
+            self.view_model.focus_password(self.password_field.rect.collidepoint(event.pos))
+        super().handle_event(event)
 
-    def update(self, dt_ms: int) -> None:
-        del dt_ms
-        if self.view_model.update(self._visible_rows):
-            self.refresh()
+    def _player_label(self, player: AdminPlayer) -> str:
+        """The line of an account in the list: its pseudo, and its role for an administrator."""
+        if player.is_admin:
+            return f"{player.username}  ·  {self.i18n.getValue('admin_role')}"
+        return player.username
 
-    def draw(self) -> None:
-        model = self.view_model
-        self._set_button.enabled = model.can_set_password
-        self._delete_button.enabled = model.can_delete
-        self._role_button.label = self.i18n.getValue(model.role_button_key)
-        self._role_button.enabled = model.can_toggle_admin_role
-        self._confirm_button.enabled = not model.busy
-        self._cancel_button.enabled = not model.busy
-        self.screen.fill(self.theme.CHARBON)
-        PixelFrame(self.screen.get_rect(), self.theme).draw(self.screen)
-        title = self._title_font.render(
-            self.i18n.getValue("admin_title"), False, self.theme.OS_CLAIR
-        )
-        self.screen.blit(title, title.get_rect(center=(self.screen.get_width() // 2, 60)))
-        self._back_button.draw(self.screen)
-
-        PixelFrame(
-            self.list_rect,
-            self.theme,
-            fill=self.theme.BOIS_SOMBRE,
-            border=self.theme.CUIVRE,
-            decorative_corners=False,
-        ).draw(self.screen)
-        clip = self.screen.get_clip()
-        self.screen.set_clip(self.list_rect.inflate(-4, -4))
-        for visible_index, player in enumerate(
-            model.players[model.scroll : model.scroll + self._visible_rows]
-        ):
-            row = Rect(
-                self.list_rect.left + 4,
-                self.list_rect.top + 4 + visible_index * self.ROW_HEIGHT,
-                self.list_rect.width - 8,
-                self.ROW_HEIGHT,
-            )
-            if player.id == model.selected_id:
-                pygame.draw.rect(self.screen, self.theme.FER_NOIR, row)
-            label = player.username
-            if player.is_admin:
-                label += "  ·  " + self.i18n.getValue("admin_role")
-            text = self._body_font.render(label, False, self.theme.OS_CLAIR)
-            self.screen.blit(text, text.get_rect(midleft=(row.left + 12, row.centery)))
-        self.screen.set_clip(clip)
-
-        PixelFrame(
-            self._input_rect,
-            self.theme,
-            fill=self.theme.BOIS_SOMBRE,
-            border=self.theme.CUIVRE_CLAIR if self._password_focused else self.theme.CUIVRE,
-            decorative_corners=False,
-        ).draw(self.screen)
-        password_text = "*" * len(model.password) or self.i18n.getValue("admin_password_hint")
-        password_color = self.theme.OS_CLAIR if model.password else self.theme.GRIS_TEXTE
-        rendered_password = self._body_font.render(password_text, False, password_color)
-        self.screen.blit(
-            rendered_password,
-            rendered_password.get_rect(midleft=(self._input_rect.left + 12, self._input_rect.centery)),
-        )
-        if model.confirming_delete:
-            self._confirm_button.draw(self.screen)
-            self._cancel_button.draw(self.screen)
-        else:
-            self._set_button.draw(self.screen)
-            self._role_button.draw(self.screen)
-            self._delete_button.draw(self.screen)
-
-        status = self.i18n.getValue(model.status_key)
-        if model.status_status is not None:
-            status = status.format(status=model.status_status)
-        elif model.confirming_delete:
-            status = self.i18n.getValue("admin_delete_warning")
-        elif model.busy:
-            status = self.i18n.getValue("admin_loading")
-        status_surface = self._small_font.render(status, False, self.theme.CUIVRE_TEXTE)
-        self.screen.blit(
-            status_surface,
-            status_surface.get_rect(midtop=(self.screen.get_width() // 2, self._input_rect.bottom + 12)),
-        )
-
-    def _active_buttons(self) -> tuple[Button, ...]:
-        if self.view_model.confirming_delete:
-            return self._back_button, self._confirm_button, self._cancel_button
-        return (
-            self._back_button,
-            self._set_button,
-            self._role_button,
-            self._delete_button,
-        )
-
-    def _set_password(self) -> None:
-        if self.view_model.set_password():
-            self.refresh()
-
-    def _toggle_admin_role(self) -> None:
-        if self.view_model.toggle_admin_role():
-            self.refresh()
-
-    def _ask_delete(self) -> None:
-        if self.view_model.ask_delete():
-            self.refresh()
-
-    def _delete_selected(self) -> None:
-        if self.view_model.delete_selected():
-            self.refresh()
-
-    def _cancel_delete(self) -> None:
-        if self.view_model.cancel_delete():
-            self.refresh()
-
-    def _back(self) -> None:
-        self.navigation_manager.goto(HomeView)
+    def _status_text(self, status: AdminStatus) -> str:
+        key, code = status
+        message = self.i18n.getValue(key)
+        return message if code is None else message.format(status=code)
