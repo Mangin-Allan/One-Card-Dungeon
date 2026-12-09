@@ -3,8 +3,9 @@
 A view model exposes ``Observable`` fields; a node subscribes to the ones it shows (``Node.bind``)
 and redraws itself when they change. Nothing is polled: an unchanged value costs nothing.
 
-They are not thread safe: they are set on the pygame thread only (the network thread posts a
-pygame event, the view model updates its fields when the event is handled).
+They have no lock, and setting one runs its subscribers at once (they change nodes and mark areas to
+redraw): the ones a screen shows are set on the game loop thread only. Another thread leaves its
+work to ``MainThreadExecutor`` (or ``Tasks``), which runs it on that thread.
 """
 
 from __future__ import annotations

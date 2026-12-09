@@ -136,9 +136,12 @@ classDiagram
 - **`Subscription.cancel()`** : arrête l'abonnement. Les nodes le font automatiquement dans
   `dispose()`.
 
-Les Observable ne sont **pas thread safe** : on ne les modifie que depuis le thread de la boucle
-du jeu. Un autre thread (une requête, le WebSocket) passe par `MainThreadExecutor` ou `Tasks`
-(section suivante).
+Un `Observable` n'a aucun verrou, mais ce n'est pas lui le danger : c'est ce qu'il déclenche. Changer
+sa valeur appelle tout de suite ses abonnés, qui modifient des nodes et marquent des zones à
+redessiner, pendant que la boucle du jeu est peut-être en train de dessiner. On ne modifie donc
+depuis le thread de la boucle que les Observable **que l'écran affiche** (ceux des view models). Un
+autre thread (une requête, le WebSocket) ne les touche jamais : il passe par `MainThreadExecutor` ou
+`Tasks` (section suivante). Un Observable que personne n'affiche n'a pas ce problème.
 
 ---
 
@@ -185,12 +188,17 @@ des messages d'un thread (le lobby, via son WebSocket) y dépose leur traitement
 [`shared/Tasks.py`](../shared/Tasks.py) regroupe ce qu'un view model attend, pour tout annuler
 quand l'écran disparaît :
 
-| Méthode | Rôle |
-|---|---|
-| `run(job, on_done, on_error=None)` | `job()` tourne dans un thread ; `on_done(résultat)` (ou `on_error(exception)`) est appelé ensuite **sur le thread de la boucle**. Sans `on_error`, l'exception est relevée dans la boucle : un bug ne passe pas inaperçu. |
-| `watch(source, callback)` | `callback` reçoit la valeur d'un Observable tout de suite, puis à chaque changement : pour suivre un service partagé, qui vit plus longtemps que l'écran. |
-| `child()` | un sous-groupe, annulé avec le groupe ou seul avant (un popup qui se ferme). |
-| `cancel()` | les réponses encore en route sont ignorées, les `watch` sont arrêtés, les sous-groupes annulés. |
+| Méthode | En une phrase | Détails |
+|---|---|---|
+| `run(job, on_done, on_error=None)` | « fais cette requête sans geler le jeu, et donne-moi la réponse » | ci-dessous |
+| `watch(source, callback, now=True)` | « préviens-moi quand cette valeur change, jusqu'à ce que mon écran disparaisse » | [`watch`](#watch--suivre-une-valeur-qui-ne-vous-appartient-pas) |
+| `later(callback)` | « fais ça dès que l'écran est prêt, sauf s'il n'existe plus » | [`later`](#later--attendre-que-lécran-soit-construit) |
+| `child()` | « un groupe qui meurt avec moi, mais que je peux aussi tuer avant » | [`child`](#child--les-tâches-dun-popup) |
+| `cancel()` | tout s'arrête : réponses ignorées, `watch` arrêtés, `later` oubliés, sous-groupes annulés | |
+
+`run(job, on_done, on_error)` : `job()` tourne dans un thread ; `on_done(résultat)` (ou
+`on_error(exception)`) est appelé ensuite **sur le thread de la boucle**. Sans `on_error`,
+l'exception est relevée dans la boucle : un bug ne passe pas inaperçu.
 
 Le view model crée son groupe dans `self.tasks` ; **`ComposedView.dispose()` l'annule tout
 seul** quand la vue est remplacée. Une réponse qui arrive après que le joueur a quitté l'écran ne
@@ -232,8 +240,97 @@ Règles :
 - **Le `job` ne fait que calculer ou attendre.** Il lit ce dont il a besoin **avant** (variables
   locales capturées), et **renvoie** ce que `on_done` appliquera.
 - **Tout ce qui change l'écran va dans `on_done` / `on_error`** : Observable, navigation.
-- **Un `watch` plutôt qu'un `subscribe`** quand un view model suit un service partagé : sinon le
-  service garde le view model en vie après la fermeture de l'écran.
+
+#### `watch` : suivre une valeur qui ne vous appartient pas
+
+**Le problème.** Un service partagé (le lobby) vit pendant toute l'application ; un écran, lui,
+est créé puis jeté. Si le view model fait un `subscribe` direct sur un Observable du service :
+
+```python
+service.party_state.subscribe(self._on_party)   # à éviter dans un view model
+```
+
+le service garde une référence vers `self._on_party`, donc vers le view model. Après la fermeture
+de l'écran, le view model reste en vie **et son callback est toujours appelé** : il peut naviguer
+alors que le joueur est déjà ailleurs. Il faudrait garder chaque `Subscription` et penser à
+l'annuler.
+
+**Ce que fait `watch`.** C'est un `subscribe` dont l'abonnement est rangé dans le groupe :
+
+```python
+self.tasks.watch(service.party_state, self._on_party)
+```
+
+Quand l'écran disparaît, `ComposedView.dispose()` appelle `vm.tasks.cancel()` : tous les
+abonnements sont annulés d'un coup, le service ne référence plus le view model.
+
+Par défaut (`now=True`), le callback reçoit aussi **tout de suite** la valeur actuelle. Avec
+`now=False`, il ne reçoit que les changements suivants : voir `later` juste après.
+
+Utilisé par [`HomeViewModel`](../view_models/HomeViewModel.py) (groupe, partie prête, connexion),
+[`NewGameView`](../views/NewGameView.py) (groupe, partie prête) et
+[`ProfilePopupViewModel`](../view_models/ProfilePopupViewModel.py) (invitation, sortie du groupe).
+
+#### `later` : attendre que l'écran soit construit
+
+**Le problème.** Le view model est créé **pendant que le `NavigationManager` construit l'écran**
+(`__init__` de la vue, puis `compose()`, placement, premier dessin). Or le lobby a peut-être
+**déjà** quelque chose à dire : le chef a ouvert l'écran Nouvelle partie pendant que l'invité
+était dans les paramètres, et l'invité doit l'y suivre dès son retour au menu. Appeler le
+callback dans le `__init__` ferait un `goto` au milieu d'un autre `goto` : l'écran serait
+remplacé avant même d'être fini.
+
+C'est aussi pour cela que `watch(now=True)` ne convient pas quand le callback navigue.
+
+**Ce que fait `later`.** Il dépose le callback dans `MainThreadExecutor` : la boucle l'exécute à
+**l'image suivante**, quand l'écran est entièrement construit. Juste avant, il vérifie que le
+groupe n'est pas annulé : si l'écran a été fermé entre-temps, rien ne se passe.
+
+**`watch(now=False)` et `later` vont ensemble** :
+
+| Ce qu'il faut traiter | Outil |
+|---|---|
+| ce que le service dira **plus tard** | `tasks.watch(source, callback, now=False)` |
+| ce que le service dit **déjà** | `tasks.later(lambda: callback(source.value))`, une fois |
+
+```python
+# HomeViewModel.__init__
+self.tasks.watch(service.party_state, self._on_party, now=False)
+self.tasks.watch(service.game_ready, self._on_game_ready, now=False)
+self.tasks.later(lambda: self._on_party(self.party_service.party))
+```
+
+Utilisé par [`HomeViewModel`](../view_models/HomeViewModel.py) et
+[`NewGameView`](../views/NewGameView.py).
+
+#### `child` : les tâches d'un popup
+
+**Le problème.** Le popup de profil a son propre view model, qui fait lui aussi des `watch` sur le
+lobby. Ces `watch` doivent s'arrêter dans deux cas :
+
+- le popup **se ferme**, alors que le menu reste ouvert ;
+- l'**écran entier** disparaît, alors que le popup est encore ouvert.
+
+Avec un `Tasks()` indépendant, le second cas échoue : `dispose()` n'annule que `vm.tasks`. Avec
+`vm.tasks` directement, le premier échoue : on ne peut pas arrêter le popup sans arrêter l'écran.
+
+**Ce que fait `child`.** Il crée un groupe que le parent connaît : annuler le parent annule
+l'enfant, mais l'enfant peut être annulé seul.
+
+```
+vm.tasks (HomeViewModel)            ← annulé par dispose() de l'écran
+ ├─ watch party_state, game_ready, connected
+ └─ child (ProfilePopupViewModel)   ← annulé à la fermeture du popup, OU avec le parent
+     └─ watch invite_state, leave_state
+```
+
+```python
+# HomeViewModel : ouverture du popup
+ProfilePopupViewModel(..., tasks=self.tasks.child())
+
+# ProfilePopupViewModel : fermeture
+self.tasks.cancel()   # le popup ne suit plus le lobby ; le menu, si
+```
 
 ### Un service partagé qui reçoit des messages : le lobby
 
@@ -250,13 +347,9 @@ messages arrivent dans le thread du WebSocket. Il y a donc deux cas :
 Le service **garde** l'état : une invitation reçue pendant que le joueur est dans les paramètres
 reste dans `service.invites`, et le menu l'affiche dès qu'il se lie à cette valeur.
 
-Deux précautions, visibles dans [`HomeViewModel`](../view_models/HomeViewModel.py) :
-
-- **`now=False`** quand la réaction navigue : `watch` appelle sinon le callback tout de suite,
-  pendant la construction de la vue. Ce qui est déjà arrivé est traité à la première image avec
-  **`tasks.later(callback)`**.
-- **Un popup avec son propre view model** reçoit `tasks.child()` : ses `watch` s'arrêtent quand
-  il se ferme, ou avec l'écran.
+Le view model suit donc le lobby avec `watch(now=False)` + `later`, et un popup reçoit
+`tasks.child()` (voir [`later`](#later--attendre-que-lécran-soit-construit) et
+[`child`](#child--les-tâches-dun-popup)).
 
 Le code qui lit le lobby quand il en a besoin (sans s'abonner) garde les raccourcis `service.party`,
 `service.game_ready_event`, `service.invite_status`, `service.leave_status` : ils lisent et
@@ -317,23 +410,41 @@ passe au-dessus de l'image du jeu.
 
 ### Cycle de vie d'une node
 
-```mermaid
-stateDiagram-v2
-    [*] --> Construite : Node(children=[...])<br/>bind_prop(...)
-    Construite --> Attachée : ajoutée sous un RootNode
-    Attachée --> Placée : arrange(rect)
-    Placée --> Placée : render / dispatch / update<br/>(tant que l'écran est affiché)
-    Placée --> Placée : invalidate_layout()<br/>(un enfant apparaît, disparaît…)
-    Placée --> Libérée : dispose()<br/>(abonnements annulés)
-    Libérée --> [*]
-```
+Dans cette liste, `self` est la node dont on parle.
 
-1. **Construction** : la node reçoit ses enfants, sa taille souhaitée (`width` / `height`,
-   `None` = « je prends la place qu'on me donne ») et s'abonne aux données qu'elle affiche.
-2. **Placement** : son parent lui donne un rectangle (`arrange`), elle range ses enfants dedans.
-3. **Affichage** : elle se dessine, reçoit les événements et, si elle est animée, `update(dt_ms)`
-   à chaque image.
-4. **Libération** : `dispose()` annule tous ses abonnements et ceux de ses enfants.
+1. **Construction** : `Node(children=[...], width=..., height=..., visible=...)`.
+   - Les enfants sont rangés dans `self.children` (`add`).
+   - `width` / `height` sont la taille **souhaitée** ; `None` veut dire « je prends la place
+     qu'on me donne ».
+   - `bind_prop(...)` abonne `self` aux données qu'elle affiche et applique tout de suite leur
+     valeur actuelle.
+   - À ce moment, `self` n'est pas encore dans une vue (`self.root` vaut `None`) :
+     `invalidate()` et `invalidate_layout()` ne font rien.
+2. **Attachement** : la vue met l'arbre sous un `RootNode` (`RootNode(compose())`).
+   `root.attach` donne la racine à `self` et à tous ses descendants, et retient les nodes
+   animées.
+3. **Premier placement** : `root.arrange(rectangle de l'écran)` place tout l'arbre, de la racine
+   vers les feuilles (voir [Placement](#placement-layout)). Tout l'écran sera dessiné.
+4. **Pendant l'affichage**, selon ce qui arrive :
+   - **une donnée suivie change** : le setter de `self` modifie son état puis appelle
+     `self.invalidate()`. Sa zone sera renvoyée à l'écran ;
+   - **`self.visible` change** : `self.invalidate_tree()` avant et après le changement (ce
+     qu'elle dessinait, puis ce qu'elle dessine). Si le parent de `self` est une `Column` ou une
+     `Row`, il replace ses enfants (`invalidate_layout`) ;
+   - **un enfant est ajouté** (`self.add(child)`) : l'enfant est attaché à la racine et
+     `self.invalidate_layout()` est appelé ;
+   - **un événement arrive** : `self.handle_event(event)` (pour la souris, seulement si
+     `self.interactive`) ; voir [Événements](#événements-souris-et-clavier) ;
+   - **la souris entre ou sort** : `self.set_hovered(...)` puis `self.on_hover_changed()`
+     (seulement si `self.interactive`) ;
+   - **à chaque image** : `self.update(dt_ms)`, seulement si `self.animated` et visible ;
+   - **la fenêtre change de forme** : `self.arrange(nouveau rectangle)` est rappelé. L'état de
+     `self` (texte, survol…) est gardé.
+5. **Retrait** (seulement par `Dynamic`, quand son contenu est reconstruit) :
+   `self.invalidate_tree()` (sa zone sera effacée), `self.dispose()`, puis `root.detach(self)`.
+   `self` n'est plus animée, survolée ni capturée.
+6. **Fin** : quand la vue est remplacée, `ComposedView.dispose()` appelle `root.dispose()`, qui
+   appelle `dispose()` sur toutes les nodes. Tous les abonnements sont annulés.
 
 #### Lier une propriété à une donnée : `Prop`, `bind`, `bind_prop`
 
@@ -363,19 +474,23 @@ L'abonnement est gardé dans la node et annulé par `dispose()`.
 
 ### Placement (layout)
 
-Le placement descend l'arbre : chaque parent donne un rectangle à chacun de ses enfants.
+Le placement part de la racine et descend vers les feuilles. Voici le code de `Node`, du point
+de vue de `self`, la node qu'on place :
 
-```mermaid
-flowchart TD
-    A["parent.layout_children()"] --> B["child.arrange(rect)"]
-    B --> C["self.rect = rect"]
-    C --> D["on_arranged()<br/>« on vient de me placer »"]
-    D --> E["layout_children()<br/>je place mes propres enfants"]
-    E --> B2["grandchild.arrange(...)"]
+```python
+def arrange(self, rect: Rect) -> None:     # appelé par le parent de self
+    self.rect = Rect(rect)                 # 1. self prend le rectangle qu'on lui donne
+    self.on_arranged()                     # 2. « on vient de me placer » (rien par défaut)
+    self.layout_children()                 # 3. self place ses enfants
+
+def layout_children(self) -> None:         # par défaut :
+    for child in self.children:
+        child.arrange(self.rect)           # chaque enfant reçoit tout le rectangle de self,
+                                           # et refait 1, 2, 3 à son tour
 ```
 
-- Par défaut (`Node.layout_children`), **chaque enfant prend tout le rectangle** : ils sont
-  empilés les uns sur les autres.
+- Par défaut (`Node.layout_children`), **chaque enfant prend tout le rectangle de `self`** : ils
+  sont empilés les uns sur les autres.
 - Les conteneurs remplacent `layout_children` :
   - `Column` : de haut en bas. Un enfant avec une hauteur la garde ; ceux **sans** hauteur se
     partagent le reste (un `Spacer()` pousse donc les suivants vers le bas). Les enfants
@@ -384,15 +499,39 @@ flowchart TD
     avec l'écran jusqu'à leur hauteur normale).
   - `Row` : la même chose de gauche à droite (les largeurs à la place des hauteurs).
   - `Align` : place son enfant au centre, sur un bord ou dans un coin (`anchor`).
-- Un enfant n'est **jamais plus grand** que la place que lui donne un `Align`, une `Column` ou une
-  `Row` : `Align(Column(width=560), anchor="top", margin=Insets.all(32))` donne une colonne de
-  560 pixels, ou moins sur un petit écran.
-- Les tailles ne dépendent **jamais** du contenu : un nouveau placement déplace seulement les
-  enfants à l'intérieur du rectangle du parent.
+- Un enfant n'est **jamais plus grand** que la place disponible dans les directions où le
+  conteneur ne l'empile pas :
+  - `Align` limite sa largeur et sa hauteur :
+    `Align(Column(width=560), anchor="top", margin=Insets.all(32))` donne une colonne de
+    560 pixels, ou moins sur un petit écran ;
+  - `Column` limite sa largeur, `Row` sa hauteur ;
+  - en revanche, une hauteur fixe dans une `Column` (ou une largeur fixe dans une `Row`) est
+    gardée telle quelle : trop d'enfants débordent du conteneur.
+- Les tailles ne dépendent **jamais** du contenu : un texte qui change ne fait jamais replacer
+  quoi que ce soit.
 
-Si un enfant apparaît, disparaît (`visible = False`) ou est ajouté pendant l'affichage, la node
-appelle `invalidate_layout()` : la racine refera le placement de ses enfants avant le prochain
-dessin.
+#### Quand le placement est-il refait ?
+
+**Pas à chaque rafraîchissement** : seulement quand la forme de l'écran change, ou quand une node
+le demande pour **ses propres enfants**.
+
+| Quand | Ce qui est replacé |
+|---|---|
+| ouverture de la vue | tout l'arbre (`root.arrange`) |
+| la fenêtre change de forme (`ComposedView.resize`) | tout l'arbre |
+| `self.invalidate_layout()` | seulement les enfants de `self` (`self.layout_children()`), juste avant le prochain envoi à l'écran |
+
+`self.invalidate_layout()` est appelé tout seul :
+
+- par `self.add(child)`, quand un enfant est ajouté pendant l'affichage ;
+- sur une `Column` ou une `Row` quand un de ses enfants apparaît ou disparaît (`visible`) : les
+  autres prennent ou rendent sa place (c'est l'attribut de classe `packs_children = True`). Sous
+  un autre conteneur, cacher un enfant ne replace rien ;
+- `Dynamic` ne demande rien à son parent : il place seulement son nouveau contenu dans son propre
+  rectangle.
+
+Plusieurs demandes pendant le même événement sont regroupées : chaque node concernée replace ses
+enfants une seule fois (`RootNode.take_dirty`).
 
 ### Dessin et zones à rafraîchir
 
@@ -434,9 +573,20 @@ sequenceDiagram
   nodes qui remplacent `draw` comptent : un `Align` plein écran ne dessine rien, il ne fait pas
   redessiner tout l'écran. C'est ce qu'on utilise quand une node apparaît ou disparaît.
 
-> À savoir : tout l'arbre est redessiné **en mémoire** à chaque rafraîchissement ; seul l'envoi
-> à l'écran (`pygame.display.update`) est limité aux zones notées. C'est cet envoi qui coûte
-> cher. Si rien n'a changé, rien n'est ni dessiné ni envoyé.
+> À savoir : quand des zones ont changé, tout l'arbre est **redessiné en mémoire** (`render`) ;
+> seul l'envoi à l'écran (`pygame.display.update`) est limité à ces zones. C'est cet envoi qui
+> coûte cher. Si rien n'a changé, rien n'est ni dessiné ni envoyé.
+>
+> Le **placement**, lui, n'est pas refait à chaque fois (voir
+> [Quand le placement est-il refait ?](#quand-le-placement-est-il-refait-)) : redessiner, c'est
+> seulement appeler les `draw` avec les rectangles déjà calculés.
+>
+> Pourquoi ne pas redessiner seulement les zones changées ? Dessiner tout l'arbre prend moins de
+> 0,5 ms pour les menus. Et limiter le dessin à une zone (`set_clip`) n'est pas fiable : avec
+> pygame 2.6, les contours (`draw.rect` avec une épaisseur) et les lignes ne donnent pas les mêmes
+> pixels avec et sans zone, ce qui laisse des défauts au bord des zones (voir
+> `AbcView.refresh_rects`). Si un écran devient lent à dessiner (la partie, par exemple), on
+> pourra ne dessiner que les nodes qui touchent une zone changée, sans `set_clip`.
 
 **Si seule une partie de la node change**, ne réécrivez pas `invalidate()`. Découpez plutôt la
 node en enfants (chaque partie qui change seule devient sa propre node), ou, en dernier recours,
@@ -494,10 +644,11 @@ flowchart TD
 
 | Node | Rôle |
 |---|---|
-| [`Column`](Column.py) | empile ses enfants de haut en bas (`gap`, `padding`) |
+| [`Node`](Node.py) | le conteneur de base : chaque enfant prend tout son rectangle (ils sont superposés) ; sert aussi à cacher un groupe (`Node(children=[...], visible=vm.x)`) |
+| [`Column`](Column.py) | empile ses enfants de haut en bas (`gap`, `padding`, `max_fill_height`) |
 | [`Row`](Row.py) | range ses enfants de gauche à droite (`gap`, `padding`) |
 | [`Align`](Align.py) | place un enfant au centre, sur un bord ou dans un coin (`anchor`, `margin`) |
-| [`Spacer`](Spacer.py) | un espace vide ; sans hauteur, prend le reste d'une `Column` |
+| [`Spacer`](Spacer.py) | un espace vide ; sans hauteur dans une `Column` (ou sans largeur dans une `Row`), prend le reste |
 | [`Insets`](Insets.py) | des marges (ce n'est pas une node, on le passe à `padding` / `margin`) |
 
 **Visibles ou interactives** (dossier `ui/controls/`) :
@@ -506,12 +657,12 @@ flowchart TD
 |---|---|---|
 | [`Decor`](controls/Decor.py) | le fond des écrans plein écran (charbon et cadre décoré), sous son contenu | — |
 | [`Label`](controls/Label.py) | une ligne de texte, centrée ou contre un bord (`align`) | `text`, `color` |
-| [`Paragraph`](controls/Paragraph.py) | un texte sur plusieurs lignes, coupé à la largeur | `text` |
+| [`Paragraph`](controls/Paragraph.py) | un texte sur plusieurs lignes, coupé à la largeur, centré ou en haut (`valign`) | `text` |
 | [`ButtonNode`](controls/ButtonNode.py) | un bouton (même aspect que `components/Button`), avec une `icon` éventuelle | `label`, `enabled`, `selected` |
-| [`TextField`](controls/TextField.py) | un champ de saisie ; le view model décide du texte (longueur, mot de passe masqué) | `text`, `focused`, `placeholder` |
-| [`ListBox`](controls/ListBox.py) | des lignes (`ListItem`) qui défilent à la molette ; un clic en sélectionne une | `items` |
-| [`ScrollBar`](controls/ScrollBar.py) | la barre de défilement d'une `ListBox` (à placer à côté, dans une `Row`) : clic sur la piste, glisser de la poignée, molette ; rien n'est dessiné tant que tout tient | `ListBox.position` |
-| [`Panel`](controls/Panel.py) | un panneau au cadre `PixelFrame` (tableau, ligne des paramètres, popup) | `border` |
+| [`TextField`](controls/TextField.py) | un champ de saisie ; il prévient le view model (`on_type`, `on_erase`, `on_submit`, `on_focus`), qui décide du texte (longueur, mot de passe masqué) | `text`, `focused`, `placeholder` |
+| [`ListBox`](controls/ListBox.py) | des lignes (`ListItem`) qui défilent à la molette ; un clic en sélectionne une (`on_select`) | `items` |
+| [`ScrollBar`](controls/ScrollBar.py) | la barre de défilement de la `ListBox` qu'on lui donne (à placer à côté, dans une `Row`) : clic sur la piste, glisser de la poignée, molette ; rien n'est dessiné tant que tout tient | — (suit la position de la `ListBox`) |
+| [`Panel`](controls/Panel.py) | un panneau au cadre `PixelFrame` (tableau, ligne des paramètres, popup) ; `blocks_mouse=True` pour que les clics ne passent pas dessous | `border` |
 | [`Picture`](controls/Picture.py) | une image, non redimensionnée | `surface` |
 | [`PopupFrame`](controls/PopupFrame.py) | le cadre décoré d'une popup ; interactif, pour que les clics sur la popup n'atteignent pas ce qu'il y a dessous | — |
 | [`Shortcut`](controls/Shortcut.py) | une ou plusieurs touches liées à une action (invisible) | — |
@@ -520,7 +671,9 @@ flowchart TD
 | [`Dynamic`](controls/Dynamic.py) | un contenu reconstruit quand une valeur du view model change | la valeur |
 | [`Ticker`](controls/Ticker.py) | appelle une fonction à chaque image (invisible) | — |
 
-Toutes acceptent aussi `visible`. Les nodes propres au menu principal (`MenuButton`,
+La plupart acceptent aussi `visible` ; ce n'est pas le cas d'`Align`, `Decor`, `Picture`,
+`PopupFrame`, `Shortcut`, `Ticker` et `Dynamic`. Pour cacher l'une d'elles selon le view model,
+on la met dans une `Node(children=[...], visible=vm.x)`. Les nodes propres au menu principal (`MenuButton`,
 `PartyProfiles` et ses `ProfileBadge` / `ProfileIcon`, `ProfilePopup`, `InvitePopup`) sont dans [`../views/home/`](../views/home/).
 
 ### Popups, chargement, animations
