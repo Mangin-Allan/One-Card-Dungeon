@@ -71,9 +71,10 @@ class AbcView(ABC):
 
         The expensive part is sending pixels to the window, so only the changed
         regions are sent. The view itself is drawn again in memory without any
-        clip (under 0.5 ms for the menus): with a clip, pygame 2.6 draws rect
-        outlines (draw.rect with a width) and lines with different pixels than
-        without, which would leave artefacts at the border of the regions.
+        clip (under 0.5 ms for the menus): with a clip, pygame-ce 2.5.8 draws
+        rect outlines (draw.rect with a width) and antialiased lines (draw.aaline)
+        with different pixels than without, which would leave artefacts at the
+        border of the regions.
 
         Args:
             rects: The regions that changed, in screen pixels. Empty or off-screen
