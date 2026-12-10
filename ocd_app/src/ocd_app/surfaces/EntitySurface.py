@@ -21,6 +21,8 @@ class EntitySurface(Surface):
             The entity shown.
         redraw(self) -> None:
             Draw the entity again from its current state.
+        release(self) -> None:
+            Stop following the entity (the screen goes away).
         die_image(entity: AbcEntity, color: Color) -> Surface:
             The die of an entity, also drawn alone (the panel of the other player).
     """
@@ -53,6 +55,10 @@ class EntitySurface(Surface):
         image = self.die_image(self._entity, self._color)
         self._draw(image)
         self.liste.append(self.get_rect())
+
+    def release(self) -> None:
+        """Stop following the entity: the screen that shows it goes away (the entity stays in the game)."""
+        self._entity.remove_change_listener(self.redraw)
 
     @staticmethod
     def die_image(entity: AbcEntity, color: Color) -> Surface:

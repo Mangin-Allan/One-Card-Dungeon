@@ -26,6 +26,8 @@ class MapSurface(Surface):
             Draw every tile and entity.
         draw_changed(self) -> list[Rect]:
             Redraw only the tiles of the entities that moved or changed.
+        release(self) -> None:
+            Stop following the entities (the screen goes away).
     """
 
     def __init__(self, game_map: Map, lvl: int, changed: list[Rect], local_player: int = 0) -> None:
@@ -137,6 +139,11 @@ class MapSurface(Surface):
             self._entity_states[entity_id] = state
 
         return changed_rects
+
+    def release(self) -> None:
+        """Stop following the entities: the screen that shows the map goes away (the game goes on)."""
+        for entity_surface in self.entity_surfaces:
+            entity_surface.release()
 
     def _draw_tile_at(self, column: int, row: int) -> None:
         """
