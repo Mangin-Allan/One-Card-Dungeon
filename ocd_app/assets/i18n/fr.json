@@ -143,8 +143,9 @@
   "loading_default": "CHARGEMENT",
   "load_save_unreadable": "IMPOSSIBLE DE LIRE CETTE SAUVEGARDE",
   "load_save_with_different_players": "SAUVEGARDE INCOMPATIBLE AVEC {partner}",
-  "load_loading_game": "CHARGEMENT DE LA PARTIE...",
+  "load_loading_game": "CHARGEMENT DE LA PARTIE",
   "load_server_refused_save": "LE SERVEUR DE JEU A REFUSÉ LA SAUVEGARDE",
+  "load_server_timeout": "LE SERVEUR DE JEU NE RÉPOND PAS",
   "pause_save_failed": "ÉCHEC DE LA SAUVEGARDE, RÉESSAYEZ",
 
   "end_game_header_victory": "FIN DE LA PARTIE / VICTOIRE",

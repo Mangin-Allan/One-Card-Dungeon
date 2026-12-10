@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 import pygame
-from ocd_app.components.PixelFrame import PixelFrame
 from pygame.event import Event
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -41,8 +40,6 @@ class AbcView(ABC):
             Adapt the view to a screen of another shape (nothing by default).
         dispose(self) -> None:
             Release what the view holds, when it is replaced (nothing by default).
-        _draw_decor(self) -> None:
-            Draw the background shared by the full screen views: the frame and its corner decorations.
         handle_event(self, event: Event) -> None:
             Handle a Pygame event.
         draw(self) -> None:
@@ -135,13 +132,6 @@ class AbcView(ABC):
 
         Called by the NavigationManager. Does nothing by default.
         """
-
-    def _draw_decor(self) -> None:
-        """Draw the background shared by the full screen views: the charcoal fill, then the frame
-        of the whole screen with its decorations in each corner."""
-        theme = self.navigation_manager.theme
-        self.screen.fill(theme.CHARBON)
-        PixelFrame(self.screen.get_rect(), theme).draw(self.screen)
 
     @abstractmethod
     def handle_event(self, event: Event) -> None:

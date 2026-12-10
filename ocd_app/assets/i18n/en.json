@@ -143,8 +143,9 @@
   "loading_default": "LOADING",
   "load_save_unreadable": "THIS SAVE CAN'T BE READ",
   "load_save_with_different_players": "NOT A SAVE WITH {partner}",
-  "load_loading_game": "LOADING THE GAME...",
+  "load_loading_game": "LOADING THE GAME",
   "load_server_refused_save": "THE GAME SERVER REFUSED THE SAVE",
+  "load_server_timeout": "THE GAME SERVER DOES NOT ANSWER",
   "pause_save_failed": "SAVE FAILED, TRY AGAIN",
 
   "end_game_header_victory": "END OF GAME / VICTORY",

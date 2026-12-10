@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock
 
 import ocd_app.view_models.LoadGameViewModel as load_game_module
@@ -11,11 +12,10 @@ from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerSer
 from ocd_app.services.SaveSummary import SaveSummary
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
-from ocd_app.view_models.LoadGameViewModel import (
-    LoadGameAction,
-    LoadGameMessage,
-    LoadGameViewModel,
-)
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
+from ocd_app.shared.Tasks import Tasks
+from ocd_app.view_models.LoadGameViewModel import LoadGameMessage, LoadGameViewModel
+from ocd_app.views.HomeView import HomeView
 from ocd_lib.ai.BotPlayer import BotPlayer
 from ocd_lib.ai.Genome import Genome
 from ocd_lib.factory.PlayerFactory import PlayerFactory
@@ -34,20 +34,36 @@ def make_saves(service: FakeSaveService, count: int) -> list[SaveSummary]:
     return service.list_saves()
 
 
-def make_view_model(service: FakeSaveService, visible_rows: int = 1) -> LoadGameViewModel:
-    return LoadGameViewModel(Mock(), visible_rows=visible_rows, save_service=service)
+@pytest.fixture(autouse=True)
+def api_answers_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The requests run at once instead of in a thread; their answer waits for the game loop (settle)."""
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(lambda job: job()))
 
 
-def test_initial_state_lists_the_saves_newest_first(save_service: FakeSaveService) -> None:
+def settle() -> None:
+    """Let the game loop apply the answers, as many frames as needed."""
+    while MainThreadExecutor.run_pending():
+        pass
+
+
+def make_view_model(service: FakeSaveService) -> LoadGameViewModel:
+    view_model = LoadGameViewModel(Mock(), save_service=service)
+    settle()
+    return view_model
+
+
+def test_the_saves_are_listed_newest_first_once_the_api_answers(save_service: FakeSaveService) -> None:
     older = save_service.add("older")
     newer = save_service.add("newer")
 
-    view_model = make_view_model(save_service, visible_rows=2)
+    view_model = LoadGameViewModel(Mock(), save_service=save_service)
+    assert view_model.saves.value == ()
+    assert not view_model.listed.value
+    assert not view_model.no_save.value  # not read yet: no message
+    settle()
 
-    assert view_model.saved_files == [newer, older]
-    assert view_model.visible_rows == 2
-    assert view_model.scroll_offset == 0
-    assert view_model.hovered_row == -1
+    assert view_model.saves.value == (newer, older)
+    assert view_model.listed.value
 
 
 def test_the_shared_save_service_is_used_by_default(save_service: FakeSaveService) -> None:
@@ -60,68 +76,8 @@ def test_no_saves_or_an_unreachable_api_starts_with_an_empty_list(save_service: 
 
     view_model = make_view_model(save_service)
 
-    assert view_model.saved_files == []
-    assert view_model.max_scroll == 0
-
-
-def test_visible_rows_and_scroll_are_clamped(save_service: FakeSaveService) -> None:
-    make_saves(save_service, 3)
-    view_model = make_view_model(save_service, visible_rows=2)
-
-    assert view_model.max_scroll == 1
-    assert not view_model.move_scroll(-1)
-    assert view_model.move_scroll(1)
-    assert view_model.scroll_offset == 1
-    assert view_model.hovered_row == -1
-    assert not view_model.move_scroll(1)
-
-    view_model.set_visible_rows(10)
-    assert view_model.visible_rows == 10
-    assert view_model.scroll_offset == 0
-    view_model.set_visible_rows(0)
-    assert view_model.visible_rows == 1
-
-
-@pytest.mark.parametrize(
-    ("ratio", "expected_offset"),
-    [(0.0, 0), (0.5, 1), (1.0, 2), (-1.0, 0), (2.0, 2)],
-)
-def test_set_scroll_from_ratio_clamps_ratio(
-    save_service: FakeSaveService, ratio: float, expected_offset: int
-) -> None:
-    make_saves(save_service, 3)
-    view_model = make_view_model(save_service, visible_rows=1)
-
-    changed = view_model.set_scroll_from_ratio(ratio)
-
-    assert changed is (expected_offset != 0)
-    assert view_model.scroll_offset == expected_offset
-
-
-def test_update_hover_accepts_only_visible_rows(save_service: FakeSaveService) -> None:
-    make_saves(save_service, 3)
-    view_model = make_view_model(save_service, visible_rows=2)
-
-    assert view_model.update_hover(1)
-    assert view_model.hovered_row == 1
-    assert not view_model.update_hover(1)
-    assert view_model.update_hover(2)
-    assert view_model.hovered_row == -1
-
-    view_model.move_scroll(1)
-    assert view_model.update_hover(0)
-    assert view_model.hovered_row == 0
-
-
-def test_save_at_row_returns_save_from_current_page(save_service: FakeSaveService) -> None:
-    make_saves(save_service, 3)
-    view_model = make_view_model(save_service, visible_rows=2)
-    view_model.move_scroll(1)
-
-    assert view_model.save_at_row(0) == view_model.saved_files[1]
-    assert view_model.save_at_row(1) == view_model.saved_files[2]
-    assert view_model.save_at_row(-1) is None
-    assert view_model.save_at_row(2) is None
+    assert view_model.saves.value == ()
+    assert view_model.no_save.value
 
 
 def test_load_party_opens_the_saved_game(
@@ -133,11 +89,13 @@ def test_load_party_opens_the_saved_game(
     game_view = Mock()
     monkeypatch.setattr(load_game_module, "GameView", game_view)
 
-    action = view_model.load_party(save)
+    view_model.load_party(save)
+    assert view_model.busy.value  # the save is read in the background
+    settle()
+    assert not view_model.busy.value
     open_game = view_model.navigation_manager.goto.call_args.args[0]
     open_game("screen", "manager")
 
-    assert action is LoadGameAction.NONE
     screen, manager, game_manager = game_view.call_args.args
     assert (screen, manager) == ("screen", "manager")
     assert game_manager.board().players[0].name == "PlayerBase"
@@ -157,6 +115,7 @@ def test_a_crash_copy_opens_the_game_where_it_crashed_and_goes_on_with_its_save(
     monkeypatch.setattr(load_game_module, "GameView", game_view)
 
     view_model.load_party(save_service.saves[crash_id][0])
+    settle()
     view_model.navigation_manager.goto.call_args.args[0]("screen", "manager")
 
     game_manager = game_view.call_args.args[2]
@@ -178,6 +137,7 @@ def test_a_game_with_a_bot_partner_opens_again_with_its_bot(
     monkeypatch.setattr(load_game_module, "GameView", game_view)
 
     view_model.load_party(save)
+    settle()
     view_model.navigation_manager.goto.call_args.args[0]("screen", "manager")
 
     game_manager = game_view.call_args.args[2]
@@ -193,8 +153,10 @@ def test_a_game_with_a_bot_partner_without_its_player_2_is_unreadable(save_servi
     save = save_service.add("game_bot_3f9a1c2e", game.serialise())
     view_model = make_view_model(save_service)
 
-    assert view_model.load_party(save) is LoadGameAction.INVALID_SAVE
-    assert view_model.message is LoadGameMessage.SAVE_UNREADABLE
+    view_model.load_party(save)
+    settle()
+
+    assert view_model.message.value is LoadGameMessage.SAVE_UNREADABLE
     view_model.navigation_manager.goto.assert_not_called()
 
 @pytest.mark.parametrize("data", ["", "not json", "{}"])
@@ -204,10 +166,11 @@ def test_load_party_stays_on_the_screen_when_the_save_is_unreadable(
     save = save_service.add("save", data)
     view_model = make_view_model(save_service)
 
-    action = view_model.load_party(save)
+    view_model.load_party(save)
+    settle()
 
     view_model.navigation_manager.goto.assert_not_called()
-    assert action is LoadGameAction.INVALID_SAVE
+    assert view_model.message.value is LoadGameMessage.SAVE_UNREADABLE
 
 
 def test_load_party_stays_on_the_screen_when_the_api_fails(save_service: FakeSaveService) -> None:
@@ -215,11 +178,30 @@ def test_load_party_stays_on_the_screen_when_the_api_fails(save_service: FakeSav
     view_model = make_view_model(save_service)
     save_service.fail = True
 
-    assert view_model.load_party(save) is LoadGameAction.INVALID_SAVE
+    view_model.load_party(save)
+    settle()
+
+    assert view_model.message.value is LoadGameMessage.SAVE_UNREADABLE
 
 
-def test_back_returns_back_action(save_service: FakeSaveService) -> None:
-    assert make_view_model(save_service).back() is LoadGameAction.BACK
+def test_a_save_is_read_once_at_a_time(save_service: FakeSaveService, monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[object] = []
+    save = save_service.add("save")
+    view_model = make_view_model(save_service)
+    monkeypatch.setattr(Tasks, "start_thread", staticmethod(started.append))
+
+    view_model.load_party(save)
+    view_model.load_party(save)
+
+    assert len(started) == 1
+
+
+def test_back_opens_the_main_menu(save_service: FakeSaveService) -> None:
+    view_model = make_view_model(save_service)
+
+    view_model.back()
+
+    view_model.navigation_manager.goto.assert_called_once_with(HomeView)
 
 
 def test_asking_to_delete_a_save_deletes_nothing_yet(save_service: FakeSaveService) -> None:
@@ -228,8 +210,29 @@ def test_asking_to_delete_a_save_deletes_nothing_yet(save_service: FakeSaveServi
 
     view_model.ask_delete(save)
 
-    assert view_model.pending_delete == save
+    assert view_model.pending_delete.value == save
     assert save_service.deleted == []
+
+
+def test_the_deletion_asked_opens_its_popup_which_answers_it(save_service: FakeSaveService) -> None:
+    first, second = make_saves(save_service, 2)
+    view_model = make_view_model(save_service)
+
+    view_model.ask_delete(first)
+    popup = view_model.delete_popup.value
+    assert popup is not None and popup.save == first
+    popup.cancel()
+    assert view_model.delete_popup.value is None
+
+    view_model.ask_delete(second)
+    popup = view_model.delete_popup.value
+    assert popup is not None
+    popup.confirm()
+    settle()
+
+    assert save_service.deleted == [second.id]
+    assert view_model.delete_popup.value is None
+    assert view_model.saves.value == (first,)
 
 
 def test_cancelling_the_deletion_keeps_the_save(save_service: FakeSaveService) -> None:
@@ -239,9 +242,9 @@ def test_cancelling_the_deletion_keeps_the_save(save_service: FakeSaveService) -
 
     view_model.cancel_delete()
 
-    assert view_model.pending_delete is None
+    assert view_model.pending_delete.value is None
     assert save_service.deleted == []
-    assert view_model.saved_files == [save]
+    assert view_model.saves.value == (save,)
 
 
 def test_confirming_the_deletion_deletes_the_save_and_its_row(save_service: FakeSaveService) -> None:
@@ -250,21 +253,13 @@ def test_confirming_the_deletion_deletes_the_save_and_its_row(save_service: Fake
     view_model.ask_delete(first)
 
     view_model.confirm_delete()
+    assert view_model.pending_delete.value is None
+    assert view_model.busy.value
+    settle()
 
-    assert view_model.pending_delete is None
+    assert not view_model.busy.value
     assert save_service.deleted == [first.id]
-    assert view_model.saved_files == [second]
-
-
-def test_deleting_the_last_save_of_the_list_scrolls_back(save_service: FakeSaveService) -> None:
-    saves = make_saves(save_service, 5)
-    view_model = make_view_model(save_service, visible_rows=4)
-    view_model.move_scroll(1)
-    view_model.ask_delete(saves[-1])
-
-    view_model.confirm_delete()
-
-    assert view_model.scroll_offset == 0
+    assert view_model.saves.value == (second,)
 
 
 def test_a_save_already_gone_is_still_removed_from_the_list(save_service: FakeSaveService) -> None:
@@ -274,8 +269,9 @@ def test_a_save_already_gone_is_still_removed_from_the_list(save_service: FakeSa
     view_model.ask_delete(save)
 
     view_model.confirm_delete()
+    settle()
 
-    assert view_model.saved_files == []
+    assert view_model.saves.value == ()
 
 
 # --- loading a game with the party -----------------------------------------------
@@ -316,8 +312,10 @@ def test_the_leader_sends_the_save_to_the_game_server(save_service: FakeSaveServ
     save = party_save(save_service)
     view_model = make_view_model(save_service)
 
-    assert view_model.load_party(save) is LoadGameAction.WAITING
+    view_model.load_party(save)
+    settle()
 
+    assert view_model.launching.value  # the screen waits for the game server
     ((mode, save_id, data),) = lobby.launch_modes
     assert (mode, save_id) == ("load", str(save.id))
     assert data == json.loads(save_service.saves[save.id][1])
@@ -330,12 +328,12 @@ def test_the_game_is_launched_once_the_game_server_has_the_save(
     save = party_save(save_service)
     view_model = make_view_model(save_service)
     view_model.load_party(save)
-    assert view_model.update() is False
+    settle()
     assert lobby.launched == 0
 
-    lobby.party.update(save_id=str(save.id), can_start=True)
-    view_model.update()
-    view_model.update()
+    lobby.party = {**lobby.party, "save_id": str(save.id), "can_start": True}
+    lobby.party = {**lobby.party, "ready": True}  # another change of the party: launched once only
+    settle()
 
     assert lobby.launched == 1
 
@@ -346,12 +344,12 @@ def test_the_leader_joins_the_loaded_game_and_keeps_its_save(
     save = party_save(save_service)
     view_model = make_view_model(save_service)
     view_model.load_party(save)
-    lobby.party.update(save_id=str(save.id), can_start=True)
-    view_model.update()
+    settle()
+    lobby.party = {**lobby.party, "save_id": str(save.id), "can_start": True}
+    settle()
     event = ready_event({"level": 0})
-    lobby.game_ready_event = event
 
-    assert view_model.update() is True
+    lobby.game_ready_event = event
 
     launcher.open_saved_game.assert_called_once_with(view_model.navigation_manager, event, save.id, None)
     assert lobby.game_ready_event is None
@@ -366,12 +364,12 @@ def test_the_crash_copy_of_a_party_game_goes_on_with_its_save_and_its_copy(
     crash = save_service.saves[crash_id][0]
     view_model = make_view_model(save_service)
     view_model.load_party(crash)
-    lobby.party.update(save_id=str(crash.id), can_start=True)
-    view_model.update()
+    settle()
+    lobby.party = {**lobby.party, "save_id": str(crash.id), "can_start": True}
+    settle()
     event = ready_event({"level": 0})
-    lobby.game_ready_event = event
 
-    view_model.update()
+    lobby.game_ready_event = event
 
     launcher.open_saved_game.assert_called_once_with(view_model.navigation_manager, event, base.id, crash.id)
 
@@ -381,10 +379,23 @@ def test_an_unreadable_game_of_the_game_server_is_told(
 ) -> None:
     launcher.open_saved_game.return_value = False
     view_model = make_view_model(save_service)
+
     lobby.game_ready_event = ready_event(None)
 
-    assert view_model.update() is True
-    assert view_model.message is LoadGameMessage.SAVE_UNREADABLE
+    assert view_model.message.value is LoadGameMessage.SAVE_UNREADABLE
+
+
+def test_a_game_already_opened_by_the_game_server_is_joined_at_the_next_frame(
+    save_service: FakeSaveService, lobby: FakeLobbyService, launcher: Mock
+) -> None:
+    event = ready_event({"level": 0})
+    lobby.game_ready_event = event
+
+    view_model = LoadGameViewModel(Mock(), save_service=save_service)
+    launcher.open_saved_game.assert_not_called()  # not while the screen is being built
+    settle()
+
+    launcher.open_saved_game.assert_called_once_with(view_model.navigation_manager, event, None, None)
 
 
 def test_a_save_of_another_party_is_refused(save_service: FakeSaveService, lobby: FakeLobbyService) -> None:
@@ -392,8 +403,10 @@ def test_a_save_of_another_party_is_refused(save_service: FakeSaveService, lobby
     save = save_service.add("room_1")
     view_model = make_view_model(save_service)
 
-    assert view_model.load_party(save) is LoadGameAction.REFUSED
-    assert view_model.message is LoadGameMessage.SAVE_WITH_DIFFERENT_PLAYERS
+    view_model.load_party(save)
+    settle()
+
+    assert view_model.message.value is LoadGameMessage.SAVE_WITH_DIFFERENT_PLAYERS
     assert lobby.launch_modes == []
 
 
@@ -401,8 +414,90 @@ def test_a_refused_launch_is_told_to_the_party(save_service: FakeSaveService, lo
     save = party_save(save_service)
     view_model = make_view_model(save_service)
     view_model.load_party(save)
+    settle()
     lobby.refuse_launch = True
-    lobby.party.update(save_id=str(save.id), can_start=True)
 
-    assert view_model.update() is True
-    assert view_model.message is LoadGameMessage.SERVER_REFUSED_SAVE
+    lobby.party = {**lobby.party, "save_id": str(save.id), "can_start": True}
+    settle()
+
+    assert view_model.message.value is LoadGameMessage.SERVER_REFUSED_SAVE
+    assert not view_model.launching.value  # the leader can choose again
+
+
+def test_a_bug_in_the_launch_is_not_hidden_as_a_refusal(
+    save_service: FakeSaveService, lobby: FakeLobbyService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save = party_save(save_service)
+    view_model = make_view_model(save_service)
+    view_model.load_party(save)
+    settle()
+
+    def broken_launch() -> dict[str, Any]:
+        raise KeyError("room")
+
+    monkeypatch.setattr(lobby, "launch_game", broken_launch)
+    lobby.party = {**lobby.party, "save_id": str(save.id), "can_start": True}
+    with pytest.raises(KeyError):
+        settle()
+    assert view_model.launching.value
+
+
+def test_no_other_save_is_loaded_while_the_game_server_opens_one(
+    save_service: FakeSaveService, lobby: FakeLobbyService
+) -> None:
+    save = party_save(save_service)
+    other = party_save(save_service)
+    view_model = make_view_model(save_service)
+    view_model.load_party(save)
+    settle()
+
+    view_model.load_party(other)
+    settle()
+
+    assert [save_id for _mode, save_id, _data in lobby.launch_modes] == [str(save.id)]
+
+
+def test_an_unreadable_game_of_the_game_server_ends_the_wait(
+    save_service: FakeSaveService, lobby: FakeLobbyService, launcher: Mock
+) -> None:
+    launcher.open_saved_game.return_value = False
+    save = party_save(save_service)
+    view_model = make_view_model(save_service)
+    view_model.load_party(save)
+    settle()
+
+    lobby.game_ready_event = ready_event(None)
+
+    assert not view_model.launching.value
+    assert view_model.message.value is LoadGameMessage.SAVE_UNREADABLE
+
+
+def test_the_message_is_cleared_by_the_next_action(save_service: FakeSaveService) -> None:
+    unreadable = save_service.add("broken", "not json")
+    view_model = make_view_model(save_service)
+    view_model.load_party(unreadable)
+    settle()
+    assert view_model.message.value is LoadGameMessage.SAVE_UNREADABLE
+
+    view_model.ask_delete(unreadable)
+
+    assert view_model.message.value is LoadGameMessage.NONE
+
+
+def test_the_wait_for_the_game_server_is_given_up_after_a_while(
+    save_service: FakeSaveService, lobby: FakeLobbyService
+) -> None:
+    save = party_save(save_service)
+    view_model = make_view_model(save_service)
+    view_model.load_party(save)
+    settle()
+
+    view_model.tick(LoadGameViewModel.LAUNCH_TIMEOUT_MS - 1)
+    assert view_model.launching.value
+    view_model.tick(1)
+
+    assert not view_model.launching.value
+    assert view_model.message.value is LoadGameMessage.SERVER_TIMEOUT
+    lobby.party = {**lobby.party, "save_id": str(save.id), "can_start": True}  # too late
+    settle()
+    assert lobby.launched == 0
