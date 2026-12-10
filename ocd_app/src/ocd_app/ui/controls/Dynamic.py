@@ -18,7 +18,7 @@ class Dynamic(Node, Generic[T]):
     The tree of a view is built once; ``Dynamic`` is the exception, for a part whose shape
     depends on the view model: a popup that opens with its own view model, then closes::
 
-        Dynamic(vm.profile_popup, lambda popup: None if popup is None else ProfilePopup(theme, popup))
+        Dynamic(vm.profile_popup, lambda popup: None if popup is None else PopupHost(ProfilePopupView(theme, popup)))
 
     When the value changes, the old content is disposed (its bindings are cancelled) and the new
     one is placed in the rectangle: only what they draw is redrawn, not the whole rectangle.

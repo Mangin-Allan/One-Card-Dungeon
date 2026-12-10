@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 from collections.abc import Iterator
+from typing import Any, TypeVar
 
 import pygame
 import pytest
@@ -20,12 +21,16 @@ from ocd_app.services.RedrawCheck import (
     play,
 )
 from ocd_app.shared.IAuthService import IAuthService
-from ocd_app.views.home.InvitePopup import InvitePopup
-from ocd_app.views.home.ProfilePopup import ProfilePopup
+from ocd_app.ui.controls.PopupHost import PopupHost
+from ocd_app.views.home.InvitePopupView import InvitePopupView
+from ocd_app.views.home.ProfilePopupView import ProfilePopupView
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.LeaderboardView import LeaderboardView
+from ocd_app.views.PopupView import PopupView
 from pygame.event import Event
 from pygame.surface import Surface
+
+P = TypeVar("P", bound=PopupView[Any])
 
 
 @pytest.fixture
@@ -42,13 +47,18 @@ def make_home(screen: Surface) -> HomeView:
     return view
 
 
-def open_profile(view: HomeView) -> ProfilePopup:
+def shown_popups(view: HomeView, kind: type[P]) -> list[P]:
+    """The popups of a kind shown in the tree of the view."""
+    return [node.view for node in view.root.walk() if isinstance(node, PopupHost) and isinstance(node.view, kind)]
+
+
+def open_profile(view: HomeView) -> ProfilePopupView:
     view.handle_event(click(view.party_profiles.centers()[0]))
     popup = view.view_model.profile_popup.value
     assert popup is not None
-    nodes = [node for node in view.root.walk() if isinstance(node, ProfilePopup)]
-    assert len(nodes) == 1
-    return nodes[0]
+    (shown,) = shown_popups(view, ProfilePopupView)
+    assert shown.view_model is popup
+    return shown
 
 
 def test_the_menu_fits_the_screen_and_opens_the_screens(screen: Surface) -> None:
@@ -108,15 +118,15 @@ def test_an_invite_shows_who_invites_and_accepting_waits_for_the_lobby(
     view = make_home(screen)
     lobby.receive_invite(PartyInvite("i1", "a" * 32))
 
-    (popup,) = [node for node in view.root.walk() if isinstance(node, InvitePopup)]
+    (popup,) = shown_popups(view, InvitePopupView)
     assert "".join(popup.sender_text.lines) == f"{'A' * 32} INVITES YOU"
-    assert popup.rect.contains(popup.accept_button.rect)
-    assert popup.rect.contains(popup.decline_button.rect)
+    assert popup.content.rect.contains(popup.accept_button.rect)
+    assert popup.content.rect.contains(popup.decline_button.rect)
 
     view.handle_event(click(popup.accept_button.rect.center))
 
     assert lobby.invites.value == ()
-    assert not [node for node in view.root.walk() if isinstance(node, InvitePopup)]
+    assert not shown_popups(view, InvitePopupView)
     assert view.view_model.joining.value  # the loading veil, until the lobby is reached
     lobby.connected.value = True
     assert not view.view_model.joining.value
@@ -163,7 +173,7 @@ def test_a_replaced_menu_keeps_no_binding(screen: Surface) -> None:
 
     view.handle_event(click(view.buttons[2].rect.center))
     for value in (view_model.profiles, view_model.leader, view_model.message,
-                  view_model.profile_popup, view_model.invite, view_model.joining):
+                  view_model.profile_popup, view_model.invite, view_model.invite_popup, view_model.joining):
         assert value.subscriber_count == 0
 
 

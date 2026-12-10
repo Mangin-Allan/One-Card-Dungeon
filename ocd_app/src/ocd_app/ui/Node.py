@@ -32,7 +32,8 @@ class Node:
         1. built with its children (``Node(children=[...])``), bindings set in the constructor;
         2. ``arrange(rect)``: its parent gives it its rectangle, it places its children;
         3. ``render``/``dispatch``/``update`` while the view is shown;
-        4. ``dispose()`` when the view goes away: every binding is cancelled.
+        4. ``dispose()`` when the view goes away: every binding is cancelled, then ``on_disposed``
+           lets each node release the rest (the popup view of a ``PopupHost``).
 
     Attributes:
         parent (Node | None): The node that contains this one.
@@ -138,11 +139,17 @@ class Node:
             apply(prop)
 
     def dispose(self) -> None:
-        """Cancel the bindings of this node and of its descendants: the view goes away."""
+        """Cancel the bindings of this node and of its descendants, then tell each of them
+        (``on_disposed``): the view goes away, or a ``Dynamic`` replaces its content."""
         for node in self.walk():
             for subscription in node._subscriptions:
                 subscription.cancel()
             node._subscriptions.clear()
+            node.on_disposed()
+
+    def on_disposed(self) -> None:
+        """Called by ``dispose`` on each node of the subtree, once its bindings are cancelled:
+        release what the node holds besides them (nothing by default)."""
 
     # --- Layout -----------------------------------------------------------------------
 

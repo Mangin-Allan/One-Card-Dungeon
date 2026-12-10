@@ -7,7 +7,6 @@ import pygame
 from ocd_app.managers.AssetManager import AssetManager
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
-from ocd_app.services.PartyInvite import PartyInvite
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Align import Align
 from ocd_app.ui.Column import Column
@@ -16,8 +15,10 @@ from ocd_app.ui.controls.Decor import Decor
 from ocd_app.ui.controls.Dynamic import Dynamic
 from ocd_app.ui.controls.Label import Label
 from ocd_app.ui.controls.Loading import Loading
-from ocd_app.ui.controls.Modal import Modal
+from ocd_app.ui.controls.PopupHost import PopupHost
 from ocd_app.ui.controls.Shortcut import Shortcut
+from ocd_app.ui.home.MenuButton import MenuButton
+from ocd_app.ui.home.PartyProfiles import PartyProfiles
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Row import Row
@@ -27,12 +28,11 @@ from ocd_app.view_models.HomeViewModel import (
     HomeMessage,
     HomeViewModel,
 )
+from ocd_app.view_models.InvitePopupViewModel import InvitePopupViewModel
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 from ocd_app.views.ComposedView import ComposedView
-from ocd_app.views.home.InvitePopup import InvitePopup
-from ocd_app.views.home.MenuButton import MenuButton
-from ocd_app.views.home.PartyProfiles import PartyProfiles
-from ocd_app.views.home.ProfilePopup import ProfilePopup
+from ocd_app.views.home.InvitePopupView import InvitePopupView
+from ocd_app.views.home.ProfilePopupView import ProfilePopupView
 from pygame.surface import Surface
 
 
@@ -135,21 +135,17 @@ class HomeView(ComposedView):
             Align(self.logout_button, anchor="top-left", margin=Insets.all(2 * grid)),
             Shortcut(pygame.K_ESCAPE, self._quit),
             # Over the menu, in this order: an invite, the profile popup, the loadings.
-            Dynamic(vm.invite, self._invite_popup),
+            Dynamic(vm.invite_popup, self._invite_popup),
             Dynamic(vm.profile_popup, self._profile_popup),
             Loading(theme, text("home_joining"), visible=vm.joining),
             Loading(theme, text("home_logout"), visible=vm.leaving),
         ])
 
-    def _invite_popup(self, invite: PartyInvite | None) -> Node | None:
-        if invite is None:
-            return None
-        return Modal(Align(InvitePopup(self.theme, self.view_model, invite)))
+    def _invite_popup(self, popup: InvitePopupViewModel | None) -> Node | None:
+        return None if popup is None else PopupHost(InvitePopupView(self.theme, popup))
 
     def _profile_popup(self, popup: ProfilePopupViewModel | None) -> Node | None:
-        if popup is None:
-            return None
-        return Modal(Align(ProfilePopup(self.theme, popup)))
+        return None if popup is None else PopupHost(ProfilePopupView(self.theme, popup))
 
     @staticmethod
     def _quit() -> None:

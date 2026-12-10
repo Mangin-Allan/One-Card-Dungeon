@@ -242,8 +242,10 @@ def test_an_invite_received_opens_its_popup_and_is_answered(lobby: FakeLobbyServ
 
     lobby.receive_invite(PartyInvite("i1", "alice"))
     assert view_model.invite.value == PartyInvite("i1", "alice")
+    popup = view_model.invite_popup.value
+    assert popup is not None and popup.invite == PartyInvite("i1", "alice")
 
-    view_model.accept_invite()
+    popup.accept()
 
     assert lobby.invites.value == ()
     assert view_model.invite.value is None
@@ -255,8 +257,10 @@ def test_accepting_while_the_lobby_is_unreachable_waits_for_it(lobby: FakeLobbyS
     lobby.connected.value = False
     view_model = HomeViewModel(Mock(), Session(player="testplayer"))
     lobby.receive_invite(PartyInvite("i1", "alice"))
+    popup = view_model.invite_popup.value
+    assert popup is not None
 
-    view_model.accept_invite()
+    popup.accept()
     assert view_model.joining.value is True
 
     lobby.connected.value = True
@@ -267,9 +271,10 @@ def test_a_declined_invite_closes_its_popup(lobby: FakeLobbyService) -> None:
     lobby.party = {}
     lobby.receive_invite(PartyInvite("i1", "alice"))  # received before the menu opened
     view_model = HomeViewModel(Mock(), Session(player="testplayer"))
-    assert view_model.invite.value == PartyInvite("i1", "alice")
+    popup = view_model.invite_popup.value
+    assert popup is not None and popup.invite == PartyInvite("i1", "alice")
 
-    view_model.decline_invite()
+    popup.decline()
 
     assert lobby.invites.value == ()
     assert view_model.invite.value is None
@@ -284,10 +289,11 @@ def test_an_invite_waits_while_the_profile_popup_is_open(lobby: FakeLobbyService
     assert popup is not None
 
     lobby.receive_invite(PartyInvite("i1", "alice"))
-    assert view_model.invite.value is None
+    assert view_model.invite_popup.value is None
 
     popup.close()
-    assert view_model.invite.value == PartyInvite("i1", "alice")
+    invite_popup = view_model.invite_popup.value
+    assert invite_popup is not None and invite_popup.invite == PartyInvite("i1", "alice")
 
 
 def test_the_profile_popup_closes_when_the_invite_is_accepted(lobby: FakeLobbyService) -> None:

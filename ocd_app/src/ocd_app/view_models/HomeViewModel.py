@@ -13,6 +13,7 @@ from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
 from ocd_app.shared.Tasks import Tasks
 from ocd_app.ui.Observable import Observable, Readable, computed
+from ocd_app.view_models.InvitePopupViewModel import InvitePopupViewModel
 from ocd_app.view_models.ProfilePopupViewModel import ProfilePopupViewModel
 
 
@@ -53,6 +54,7 @@ class HomeViewModel:
         profile_popup (Observable[ProfilePopupViewModel | None]): The open profile popup.
         invite (Readable[PartyInvite | None]): The invite waiting for an answer (the first one
             received, once the profile popup is closed).
+        invite_popup (Readable[InvitePopupViewModel | None]): The popup that answers that invite.
         joining (Observable[bool]): Whether the player waits to join the party they accepted.
         leaving (Observable[bool]): Whether the player waits for the party to be left, to log out.
         tasks (Tasks): What the menu follows in the lobby (cancelled when the screen goes away).
@@ -66,8 +68,6 @@ class HomeViewModel:
             Open the profile popup.
         new_game, load_game, leaderboard, admin_users, setting, quit (self) -> None:
             The action of each menu item.
-        accept_invite, decline_invite (self) -> None:
-            Answer the invite received.
         logout(self) -> None:
             Leave the party and the session, then open the login screen.
         join_loaded_game(self) -> bool:
@@ -116,6 +116,7 @@ class HomeViewModel:
             invites,
             self.profile_popup,
         )
+        self.invite_popup: Readable[InvitePopupViewModel | None] = self.invite.map(self._invite_popup)
 
     @property
     def party_service(self) -> IPartyService:
@@ -270,20 +271,14 @@ class HomeViewModel:
 
             self.navigation_manager.goto(LoginView)
 
-    def accept_invite(self) -> None:
-        """Join the party of the player who invited: the menu waits while the lobby can't be reached."""
-        invite = self.invite.value
+    def _invite_popup(self, invite: PartyInvite | None) -> InvitePopupViewModel | None:
         if invite is None:
-            return
-        self.party_service.accept_invite(invite.invite_id)  # no longer waiting: the popup closes
-        self.joining.value = not self.party_service.connected.value
+            return None
+        return InvitePopupViewModel(invite, self.party_service, on_accepted=self._on_invite_accepted)
 
-    def decline_invite(self) -> None:
-        """Refuse the invite received."""
-        invite = self.invite.value
-        if invite is None:
-            return
-        self.party_service.decline_invite(invite.invite_id)
+    def _on_invite_accepted(self) -> None:
+        """The invite is no longer waiting (the popup closes): the menu waits while the lobby can't be reached."""
+        self.joining.value = not self.party_service.connected.value
 
     # --- the lobby ------------------------------------------------------------------
 

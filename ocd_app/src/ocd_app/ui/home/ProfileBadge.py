@@ -6,8 +6,8 @@ from collections.abc import Callable
 
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.controls.Paragraph import Paragraph
+from ocd_app.ui.home.ProfileIcon import ProfileIcon
 from ocd_app.ui.Node import Node
-from ocd_app.views.home.ProfileIcon import ProfileIcon
 from pygame.rect import Rect
 
 

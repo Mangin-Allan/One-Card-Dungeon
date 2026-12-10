@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from ocd_app.services.Themes import Theme
+from ocd_app.ui.home.ProfileBadge import ProfileBadge
+from ocd_app.ui.home.ProfileIcon import ProfileIcon
 from ocd_app.ui.Node import Node, Prop
-from ocd_app.views.home.ProfileBadge import ProfileBadge
-from ocd_app.views.home.ProfileIcon import ProfileIcon
 from pygame.rect import Rect
 
 

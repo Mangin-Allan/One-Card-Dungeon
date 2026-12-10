@@ -14,6 +14,7 @@ from ocd_app.services.LibGameManagerService import LibGameManagerService
 from ocd_app.services.Preferences import Language, PreferencesStore
 from ocd_app.services.RedrawCheck import UpdateSpy, play
 from ocd_app.services.RedrawCheck import click as click_event
+from ocd_app.ui.controls.ButtonNode import ButtonNode
 from ocd_app.views.EndGameView import EndGameView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
@@ -53,6 +54,15 @@ def home_button(app: AppDriver, index: int) -> tuple[int, int]:
     return view.buttons[index].rect.center
 
 
+def settings_button(view: SettingsView, label: str, index: int = 0) -> ButtonNode:
+    """The index-th button of the settings screen with this label, in the order of the screen."""
+    return [node for node in view.root.walk() if isinstance(node, ButtonNode) and node.label == label][index]
+
+
+def language_button(view: SettingsView, language: Language) -> ButtonNode:
+    return settings_button(view, SettingsView.LANGUAGE_NAMES[language])
+
+
 def test_the_leaderboard_opens_from_home_and_escape_comes_back(app: AppDriver) -> None:
     app.click(home_button(app, 2))
     assert isinstance(app.view, LeaderboardView)
@@ -67,8 +77,8 @@ def test_a_volume_changed_in_the_settings_is_kept_in_the_preferences(app: AppDri
     assert isinstance(app.view, SettingsView)
     view = app.view
 
-    app.click(view.music_minus_button.rect.center)
-    app.click(view.music_minus_button.rect.center)
+    app.click(settings_button(view, "-").rect.center)
+    app.click(settings_button(view, "-").rect.center)
     app.click(view.back_button.rect.center)
 
     assert isinstance(app.view, HomeView)
@@ -97,13 +107,13 @@ def test_changing_language_updates_the_settings_screen_immediately(
     title_center = view.title.rect.center
 
     with UpdateSpy(view.screen) as spy:
-        play(view, spy, [click_event(view.language_buttons[Language.ENGLISH].rect.center)])
+        play(view, spy, [click_event(language_button(view, Language.ENGLISH).rect.center)])
 
     assert view.title.text == "ENGLISH LANGUAGE settings_title" != french_title
     assert view.row_labels[0].text == "ENGLISH LANGUAGE settings_language" != french_label
     assert view.title.rect.center == title_center
-    assert view.language_buttons[Language.ENGLISH].selected
-    assert not view.language_buttons[Language.FRENCH].selected
+    assert language_button(view, Language.ENGLISH).selected
+    assert not language_button(view, Language.FRENCH).selected
     assert spy.rects
     assert all(rect.size != view.screen.get_size() for rect in spy.rects)
 

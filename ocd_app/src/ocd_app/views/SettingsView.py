@@ -78,7 +78,7 @@ class SettingsView(ComposedView):
             Label(theme, self._translated(key), size=3 * grid, color=theme.OS_CLAIR, align="left")
             for key in ("settings_language", "settings_music", "settings_sound_effects")
         ]
-        self.language_buttons = {
+        language_buttons = {
             language: ButtonNode(
                 theme,
                 self.LANGUAGE_NAMES[language],
@@ -89,16 +89,16 @@ class SettingsView(ComposedView):
             )
             for language in Language
         }
-        self.music_minus_button = ButtonNode(
+        music_minus_button = ButtonNode(
             theme, "-", lambda: vm.change_music_volume(-1), enabled=vm.can_lower_music, width=size, height=size
         )
-        self.music_plus_button = ButtonNode(
+        music_plus_button = ButtonNode(
             theme, "+", lambda: vm.change_music_volume(1), enabled=vm.can_raise_music, width=size, height=size
         )
-        self.effects_minus_button = ButtonNode(
+        effects_minus_button = ButtonNode(
             theme, "-", lambda: vm.change_effects_volume(-1), enabled=vm.can_lower_effects, width=size, height=size
         )
-        self.effects_plus_button = ButtonNode(
+        effects_plus_button = ButtonNode(
             theme, "+", lambda: vm.change_effects_volume(1), enabled=vm.can_raise_effects, width=size, height=size
         )
         self.back_button = ButtonNode(theme, "<", vm.back, width=64, height=56)
@@ -108,11 +108,11 @@ class SettingsView(ComposedView):
             Align(self.back_button, anchor="top-left", margin=Insets.all(self.MARGIN)),
             Align(
                 Column(width=self.ROW_WIDTH, gap=self.ROW_GAP, children=[
-                    self._row(language_row, self.language_buttons.values(), gap=grid),
-                    self._row(music_row, [self.music_minus_button, self._value(vm.music_volume), self.music_plus_button]),
+                    self._row(language_row, language_buttons.values(), gap=grid),
+                    self._row(music_row, [music_minus_button, self._value(vm.music_volume), music_plus_button]),
                     self._row(
                         effects_row,
-                        [self.effects_minus_button, self._value(vm.effects_volume), self.effects_plus_button],
+                        [effects_minus_button, self._value(vm.effects_volume), effects_plus_button],
                     ),
                 ]),
                 anchor="top",

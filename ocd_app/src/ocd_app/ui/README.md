@@ -30,6 +30,7 @@ un message et trois boutons empilés, au centre »). Les nodes se placent, se de
 - [Les ComposedView](#les-composedview)
   - [Cycle de vie](#cycle-de-vie-dune-composedview)
   - [Créer une vue](#créer-une-composedview)
+- [Les PopupView](#les-popupview)
 - [Pièges à éviter](#pièges-à-éviter)
 - [Tests](#tests)
 
@@ -69,6 +70,8 @@ Qui fait quoi :
 | `Node` | une brique de l'écran : un rectangle qui se dessine, a des enfants et réagit aux événements | [Node.py](Node.py) |
 | `RootNode` | le sommet de l'arbre : place les nodes, distribue les événements, note les zones à rafraîchir | [RootNode.py](RootNode.py) |
 | `ComposedView` | relie l'arbre au reste de l'application (`AbcView`, `NavigationManager`) | [../views/ComposedView.py](../views/ComposedView.py) |
+| `PopupView` | un popup avec son propre view model, décrit comme une `ComposedView` | [../views/PopupView.py](../views/PopupView.py) |
+| `PopupHost` | la node qui place une `PopupView` dans l'arbre d'un écran | [controls/PopupHost.py](controls/PopupHost.py) |
 
 ---
 
@@ -306,16 +309,38 @@ Utilisé par [`HomeViewModel`](../view_models/HomeViewModel.py) et
 #### `child` : les tâches d'un popup
 
 **Le problème.** Le popup de profil a son propre view model, qui fait lui aussi des `watch` sur le
-lobby. Ces `watch` doivent s'arrêter dans deux cas :
+lobby :
+
+```python
+self.tasks.watch(self.party_service.invite_state, self._on_invite_state, now=False)
+```
+
+Le lobby vit pendant toute l'application : tant que cet abonnement n'est pas annulé, il appelle
+`_on_invite_state`. Un popup oublié réagirait donc encore aux messages du lobby (il modifierait
+`session.partner`, rappellerait le menu par `on_closed`…) alors que le joueur est sur un autre
+écran. Ses `watch` doivent s'arrêter dans deux cas :
 
 - le popup **se ferme**, alors que le menu reste ouvert ;
 - l'**écran entier** disparaît, alors que le popup est encore ouvert.
 
-Avec un `Tasks()` indépendant, le second cas échoue : `dispose()` n'annule que `vm.tasks`. Avec
-`vm.tasks` directement, le premier échoue : on ne peut pas arrêter le popup sans arrêter l'écran.
+Avec `vm.tasks` directement, le premier cas échoue : on ne peut pas arrêter le popup sans arrêter
+l'écran. Il faut donc un groupe à part pour le popup.
 
 **Ce que fait `child`.** Il crée un groupe que le parent connaît : annuler le parent annule
-l'enfant, mais l'enfant peut être annulé seul.
+l'enfant, mais l'enfant peut être annulé seul. C'est le parent qui le crée, parce qu'il le retient
+dans sa liste pour l'annuler avec lui :
+
+```python
+def child(self) -> Tasks:
+    child = Tasks()
+    self._children.append(child)   # le parent retient l'enfant…
+    return child
+
+def cancel(self) -> None:
+    ...
+    for child in self._children:   # …pour l'annuler avec lui
+        child.cancel()
+```
 
 ```
 vm.tasks (HomeViewModel)            ← annulé par dispose() de l'écran
@@ -324,13 +349,43 @@ vm.tasks (HomeViewModel)            ← annulé par dispose() de l'écran
      └─ watch invite_state, leave_state
 ```
 
-```python
-# HomeViewModel : ouverture du popup
-ProfilePopupViewModel(..., tasks=self.tasks.child())
+**Pourquoi le popup reçoit ses `tasks` en paramètre.** Le view model du popup ne connaît pas celui
+de l'écran : il ne peut pas se rattacher tout seul à son groupe. Sans paramètre, il crée un
+`Tasks()` indépendant, que personne d'autre ne connaît (`self.tasks = Tasks() if tasks is None
+else tasks`). C'est donc l'écran qui crée le groupe enfant et le lui donne à l'ouverture :
 
-# ProfilePopupViewModel : fermeture
+```python
+# HomeViewModel.activate_profile : ouverture du popup
+ProfilePopupViewModel(..., tasks=self.tasks.child())
+#   1. self.tasks.child() : le menu crée un groupe et le retient comme son enfant ;
+#   2. le popup range ses watch sur le lobby dans ce groupe ;
+#   3. quand le menu s'arrête, self.tasks.cancel() annule aussi ce groupe.
+
+# ProfilePopupViewModel._close : fermeture
 self.tasks.cancel()   # le popup ne suit plus le lobby ; le menu, si
 ```
+
+**Et `PopupHost` ?** Le second cas (l'écran disparaît) est aussi couvert par la vue. Il y a donc deux
+mécanismes, un de chaque côté :
+
+```
+Côté vue (PopupHost)                         Côté view model (child)
+HomeView.dispose()                           HomeView.dispose()
+ → root.dispose()   (tous les nodes)          → home_vm.tasks.cancel()
+   → PopupHost.on_disposed()                    → annule ses enfants
+     → ProfilePopupView.dispose()                 → popup_vm.tasks.cancel()  ✔
+       → popup_vm.tasks.cancel()  ✔
+```
+
+- **Côté vue** : ça ne marche que si le popup est affiché par un `PopupHost` (voir
+  [Les PopupView](#les-popupview)).
+- **Côté view model** : la vue n'y est pour rien. C'est `HomeViewModel` qui a créé le groupe du
+  popup, c'est lui qui l'arrête en s'arrêtant. La règle « quand le menu s'arrête, son popup aussi »
+  est vraie dans le view model lui-même : même sans vue (les tests du view model annulent
+  directement `vm.tasks`, il n'y a pas de `PopupHost`), ou si une vue affichait le popup autrement.
+
+Dans le jeu, les deux s'appliquent : le second `cancel()` ne fait rien, le groupe est déjà annulé.
+`child` est la ceinture en plus des bretelles, pour une dizaine de lignes.
 
 ### Un service partagé qui reçoit des messages : le lobby
 
@@ -443,8 +498,12 @@ Dans cette liste, `self` est la node dont on parle.
 5. **Retrait** (seulement par `Dynamic`, quand son contenu est reconstruit) :
    `self.invalidate_tree()` (sa zone sera effacée), `self.dispose()`, puis `root.detach(self)`.
    `self` n'est plus animée, survolée ni capturée.
-6. **Fin** : quand la vue est remplacée, `ComposedView.dispose()` appelle `root.dispose()`, qui
-   appelle `dispose()` sur toutes les nodes. Tous les abonnements sont annulés.
+6. **Fin** : quand la vue est remplacée, `ComposedView.dispose()` appelle `root.dispose()`.
+
+Dans les deux cas, `dispose()` parcourt `self` et tous ses descendants : il annule les abonnements
+de chaque node, puis appelle son `on_disposed()`. **`dispose()` n'est appelé que sur le haut du
+sous-arbre** : une node qui doit libérer autre chose que ses abonnements remplace `on_disposed()`,
+pas `dispose()` (`PopupHost` y libère sa `PopupView`).
 
 #### Lier une propriété à une donnée : `Prop`, `bind`, `bind_prop`
 
@@ -668,25 +727,27 @@ flowchart TD
 | [`Shortcut`](controls/Shortcut.py) | une ou plusieurs touches liées à une action (invisible) | — |
 | [`Loading`](controls/Loading.py) | le voile de chargement ; tant qu'il est visible, rien en dessous ne reçoit d'événement | `message`, `visible` |
 | [`Modal`](controls/Modal.py) | une couche invisible sous un popup : ce qui est dessous ne réagit plus | — |
+| [`PopupHost`](controls/PopupHost.py) | place une [`PopupView`](#les-popupview) au centre, sur un `Modal`, et la libère quand elle quitte l'arbre | — |
 | [`Dynamic`](controls/Dynamic.py) | un contenu reconstruit quand une valeur du view model change | la valeur |
 | [`Ticker`](controls/Ticker.py) | appelle une fonction à chaque image (invisible) | — |
 
 La plupart acceptent aussi `visible` ; ce n'est pas le cas d'`Align`, `Decor`, `Picture`,
-`PopupFrame`, `Shortcut`, `Ticker` et `Dynamic`. Pour cacher l'une d'elles selon le view model,
+`PopupFrame`, `Shortcut`, `Ticker`, `Dynamic` et `PopupHost`. Pour cacher l'une d'elles selon le view model,
 on la met dans une `Node(children=[...], visible=vm.x)`. Les nodes propres au menu principal (`MenuButton`,
-`PartyProfiles` et ses `ProfileBadge` / `ProfileIcon`, `ProfilePopup`, `InvitePopup`) sont dans [`../views/home/`](../views/home/).
+`PartyProfiles` et ses `ProfileBadge` / `ProfileIcon`) sont dans [`home/`](home/), et ses popups
+(`ProfilePopupView`, `InvitePopupView`) dans [`../views/home/`](../views/home/).
 
 ### Popups, chargement, animations
 
 L'arbre est construit une fois. Trois nodes couvrent ce qui change de forme ou dans le temps :
 
-- **Un popup avec son propre view model** : le view model de l'écran expose
-  `Observable[PopupViewModel | None]`, et la vue le confie à `Dynamic`. Quand la valeur change,
-  l'ancien popup est libéré (`dispose`) et le nouveau construit et placé ; seuls leurs pixels sont
-  redessinés. `Modal` empêche l'écran dessous de réagir.
+- **Un popup avec son propre view model** : c'est une [`PopupView`](#les-popupview). Le view
+  model de l'écran expose `Readable[PopupViewModel | None]`, et la vue le confie à `Dynamic`, qui
+  construit un `PopupHost` autour du popup. Quand la valeur change, l'ancien popup est libéré et le
+  nouveau construit et placé ; seuls leurs pixels sont redessinés.
 
   ```python
-  Dynamic(vm.profile_popup, lambda popup: None if popup is None else Modal(Align(ProfilePopup(theme, popup))))
+  Dynamic(vm.profile_popup, lambda popup: None if popup is None else PopupHost(ProfilePopupView(theme, popup)))
   ```
 
   Pour une partie qui garde sa forme, `visible` suffit (les boutons de confirmation de
@@ -711,6 +772,7 @@ Ce qu'on remplace selon le besoin :
 | savoir quand j'ai été placée | remplacer `on_arranged()` |
 | être animée | `self.animated = True` et remplacer `update(dt_ms)` |
 | dessiner hors de mon rectangle | remplacer `bounds()` |
+| libérer autre chose que mes abonnements en quittant l'arbre | remplacer `on_disposed()` |
 
 **Exemple : une barre de vie qui suit le view model**
 
@@ -932,11 +994,97 @@ circulaires. Les boutons appellent ses méthodes directement.
 
 ---
 
+## Les PopupView
+
+Un popup qui a son propre view model (le profil et l'invitation du menu principal) est une
+[`PopupView`](../views/PopupView.py) : elle se décrit comme une `ComposedView`, avec
+**`compose()`** appelée une fois dans `__init__`, mais ce **n'est pas un écran**. Elle ne possède pas
+l'affichage et le `NavigationManager` ne la connaît pas. C'est la node
+[`PopupHost`](controls/PopupHost.py) qui la relie à l'arbre de l'écran qui l'affiche :
+
+- elle place `view.content` (l'arbre renvoyé par `compose()`) au centre, à sa taille ;
+- elle est un `Modal` : l'écran dessous ne reçoit plus rien, ni clic ni touche ;
+- quand elle quitte l'arbre (le `Dynamic` change de contenu, ou l'écran disparaît), les abonnements
+  du popup sont annulés avec l'arbre, puis `view.dispose()` annule les `tasks` de son view model.
+
+```mermaid
+classDiagram
+    class PopupView~VM~ {
+        <<abstract>>
+        +theme Theme
+        +view_model VM
+        +content Node
+        +compose()* Node
+        +dispose()
+    }
+    class Modal
+    class PopupHost {
+        +view PopupView
+        +on_disposed()
+    }
+    PopupView <|-- ProfilePopupView
+    PopupView <|-- InvitePopupView
+    Modal <|-- PopupHost
+    PopupHost o-- PopupView
+```
+
+```mermaid
+flowchart LR
+    VM["vm.profile_popup<br/>(ProfilePopupViewModel | None)"] --> D["Dynamic"]
+    D -- "construit" --> H["PopupHost"]
+    H --> V["ProfilePopupView<br/>compose() → Panel"]
+```
+
+Pour créer un popup :
+
+1. son **view model** : son état en `Observable`, ses actions, et un `Tasks` s'il suit un service
+   (`tasks.child()` du view model de l'écran, voir [`child`](#child--les-tâches-dun-popup)). Il
+   prévient l'écran quand il se ferme (`on_closed`, `on_accepted`…) ;
+2. le **view model de l'écran** l'expose dans un `Readable[... | None]` : un `Observable` qu'il
+   remplit à l'ouverture (`HomeViewModel.profile_popup`), ou une valeur calculée depuis l'état d'un
+   service (`HomeViewModel.invite_popup`, construit par `.map` depuis l'invitation reçue) ;
+3. la **`PopupView`** : `compose()` renvoie le panneau du popup, avec sa largeur et sa hauteur ;
+4. dans `compose()` de l'écran, un `Dynamic` qui construit le `PopupHost`, **après** le `Shortcut`
+   de l'écran (le popup reçoit les touches en premier).
+
+```python
+class ConfirmPopupView(PopupView[ConfirmPopupViewModel]):
+    def __init__(self, theme: Theme, view_model: ConfirmPopupViewModel) -> None:
+        self.i18n = InternationalisationService.getInstance()  # ce dont compose() a besoin…
+        super().__init__(theme, view_model)                    # …AVANT super() (qui appelle compose)
+
+    def compose(self) -> Node:
+        theme, vm, text = self.theme, self.view_model, self.i18n.getValue
+        self.confirm_button = ButtonNode(theme, text("confirm"), vm.confirm, primary=True)
+        return Panel(theme, blocks_mouse=True, decorative_corners=True, width=380, height=200, children=[
+            Column(padding=Insets.all(2 * theme.GRID), children=[
+                Label(theme, vm.question, size=2 * theme.GRID, color=theme.OS_CLAIR),
+                Row(height=theme.BUTTON_HEIGHT, gap=2 * theme.GRID, children=[
+                    self.confirm_button,
+                    ButtonNode(theme, text("cancel"), vm.cancel),
+                ]),
+            ]),
+            Shortcut(pygame.K_ESCAPE, vm.cancel),
+        ])
+```
+
+```python
+# compose() de l'écran
+Shortcut(pygame.K_ESCAPE, vm.back),
+Dynamic(vm.confirm_popup, lambda popup: None if popup is None else PopupHost(ConfirmPopupView(theme, popup))),
+```
+
+Les nodes à tester restent des attributs de la `PopupView` (`confirm_button`…) ; on retrouve le
+popup affiché par son hôte : `[node.view for node in root.walk() if isinstance(node, PopupHost)]`.
+
+---
+
 ## Pièges à éviter
 
 | Piège | Conséquence | À faire |
 |---|---|---|
-| Initialiser des attributs **après** `super().__init__()` dans une vue | `compose()` a déjà été appelée : `AttributeError` | tout préparer avant `super().__init__()` |
+| Initialiser des attributs **après** `super().__init__()` dans une vue ou une `PopupView` | `compose()` a déjà été appelée : `AttributeError` | tout préparer avant `super().__init__()` |
+| Remplacer `dispose()` dans une node pour libérer quelque chose | jamais appelé quand la node est sous une autre : `dispose()` ne l'est que sur le haut du sous-arbre | remplacer `on_disposed()` |
 | Appeler `bind_prop` avant d'initialiser les attributs utilisés par le setter | le setter est appelé tout de suite : `AttributeError` | `super().__init__()`, puis les attributs, puis `bind_prop` |
 | Remplacer l'Observable : `self.count = 5` | les nodes écoutent l'ancien objet, plus rien ne bouge | toujours `self.count.value = 5` |
 | Modifier une liste à l'intérieur : `obs.value.append(x)` | la valeur reste « égale » : personne n'est prévenu | affecter une nouvelle liste : `obs.value = [*obs.value, x]` |
@@ -957,7 +1105,7 @@ circulaires. Les boutons appellent ses méthodes directement.
 - [`tests/unit/ui/test_observable.py`](../../../tests/unit/ui/test_observable.py) : abonnements, `map`, désabonnement.
 - [`tests/unit/ui/test_nodes.py`](../../../tests/unit/ui/test_nodes.py) : placement, événements, zones à rafraîchir.
 - [`tests/unit/ui/test_controls.py`](../../../tests/unit/ui/test_controls.py) : `Row`, `TextField`, `ListBox`,
-  `Loading`, `Modal`, `Dynamic`, `Ticker`…
+  `Loading`, `Modal`, `Dynamic`, `PopupHost`, `Ticker`…
 - [`tests/unit/shared/test_tasks.py`](../../../tests/unit/shared/test_tasks.py) : `MainThreadExecutor` et `Tasks`.
 - [`tests/unit/views/`](../../../tests/unit/views/) : `test_pause_menu_view.py`, `test_home_view.py`,
   `test_login_view.py`, `test_settings_view.py`, `test_leaderboard_view.py`,

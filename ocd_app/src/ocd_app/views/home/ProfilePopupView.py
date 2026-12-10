@@ -25,9 +25,10 @@ from ocd_app.view_models.ProfilePopupViewModel import (
     ProfilePopupViewModel,
     ProfileWaiting,
 )
+from ocd_app.views.PopupView import PopupView
 
 
-class ProfilePopup(Panel):
+class ProfilePopupView(PopupView[ProfilePopupViewModel]):
     """
     The profile popup. Alone, the player types a pseudo and invites them (Enter or the button);
     in a party, the partner is shown with a button to leave the party. Escape or X closes it.
@@ -39,7 +40,6 @@ class ProfilePopup(Panel):
         PARTY_EXTRA_HEIGHT (int): How much taller it is in a party (a long partner name).
         INVITE_MESSAGE_KEYS (dict[InviteMessages, str]): The translation key of each invite error.
         LEAVE_MESSAGE_KEYS (dict[LeaveError, str]): The translation key of each leave error.
-        view_model (ProfilePopupViewModel): The state of the popup.
         close_button (ButtonNode): Closes the popup.
         action_button (ButtonNode): Invites the typed pseudo, or leaves the party.
         query_field (TextField | None): Where the pseudo is typed (None in a party).
@@ -68,21 +68,25 @@ class ProfilePopup(Panel):
 
     def __init__(self, theme: Theme, view_model: ProfilePopupViewModel) -> None:
         """
-        Build the popup.
+        Create the popup.
 
         Args:
             theme (Theme): The graphic charter.
             view_model (ProfilePopupViewModel): The state of the popup.
         """
         self.i18n = InternationalisationService.getInstance()
-        self.view_model = vm = view_model
+        self.query_field: TextField | None = None
+        self.partner_text: Paragraph | None = None
+        super().__init__(theme, view_model)
+
+    def compose(self) -> Node:
+        """The title and X, the pseudo field (or the partner), the action button and the message."""
+        theme, vm = self.theme, self.view_model
         text, grid = self.i18n.getValue, theme.GRID
         extra = self.PARTY_EXTRA_HEIGHT if vm.in_party else 0
         idle = vm.waiting.map(lambda waiting: waiting is ProfileWaiting.NOTHING)
 
         self.close_button = ButtonNode(theme, "X", vm.close, width=4 * grid, height=4 * grid)
-        self.query_field: TextField | None = None
-        self.partner_text: Paragraph | None = None
         middle: Node
         if vm.in_party:
             partner = text("profile_with_partner").format(partner=vm.session.partner)
@@ -108,12 +112,12 @@ class ProfilePopup(Panel):
             self.action_button = ButtonNode(
                 theme, text("profile_invite_button"), vm.invite, primary=True, visible=idle
             )
-        status = self._status(theme)
+        status = self._status()
         self.message = Label(
             theme, status.map(lambda pair: pair[0]), size=2 * grid, color=status.map(lambda pair: pair[1]), height=3 * grid
         )
         title = text("profile_group_title" if vm.in_party else "profile_title")
-        super().__init__(
+        return Panel(
             theme,
             fill=theme.FER_NOIR,
             border=theme.CUIVRE_CLAIR,
@@ -137,9 +141,9 @@ class ProfilePopup(Panel):
             ],
         )
 
-    def _status(self, theme: Theme) -> Readable[tuple[str, Color]]:
+    def _status(self) -> Readable[tuple[str, Color]]:
         """The message under the button and its color: the wait, or why the last action failed."""
-        vm, text = self.view_model, self.i18n.getValue
+        theme, vm, text = self.theme, self.view_model, self.i18n.getValue
 
         def compute() -> tuple[str, Color]:
             if vm.waiting.value is ProfileWaiting.LEAVE:

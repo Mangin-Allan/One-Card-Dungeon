@@ -9,6 +9,7 @@ from collections.abc import Iterator
 import pygame
 import pytest
 from ocd_app.services.Themes import Theme
+from ocd_app.shared.Tasks import Tasks
 from ocd_app.ui.Align import Align
 from ocd_app.ui.Column import Column
 from ocd_app.ui.controls.ButtonNode import ButtonNode
@@ -19,6 +20,7 @@ from ocd_app.ui.controls.Loading import Loading
 from ocd_app.ui.controls.Modal import Modal
 from ocd_app.ui.controls.Panel import Panel
 from ocd_app.ui.controls.Paragraph import Paragraph
+from ocd_app.ui.controls.PopupHost import PopupHost
 from ocd_app.ui.controls.ScrollBar import ScrollBar
 from ocd_app.ui.controls.Shortcut import Shortcut
 from ocd_app.ui.controls.TextField import TextField
@@ -29,6 +31,7 @@ from ocd_app.ui.Observable import Observable
 from ocd_app.ui.RootNode import RootNode
 from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
+from ocd_app.views.PopupView import PopupView
 from pygame.event import Event
 from pygame.rect import Rect
 
@@ -448,6 +451,75 @@ def test_a_dynamic_content_is_built_again_and_the_old_one_released(theme: Theme)
     assert dynamic.content is None
     assert text.subscriber_count == 0  # the old content is disposed
     assert built[0].root is None
+
+
+class ClickViewModel:
+    """The view model of a popup: a title, a button that counts its clicks, and tasks."""
+
+    def __init__(self) -> None:
+        self.title = Observable("Popup")
+        self.clicks = 0
+        self.tasks = Tasks()
+
+    def click(self) -> None:
+        self.clicks += 1
+
+
+class ClickPopup(PopupView[ClickViewModel]):
+    """A popup of 200x100: its title and its button."""
+
+    def compose(self) -> Node:
+        self.button = ButtonNode(self.theme, "OK", self.view_model.click, width=100)
+        return Panel(self.theme, blocks_mouse=True, width=200, height=100, children=[
+            Column(children=[
+                Label(self.theme, self.view_model.title, size=16, color=(0, 0, 0), height=20),
+                self.button,
+            ]),
+        ])
+
+
+def test_a_popup_view_is_centered_over_a_modal_layer(theme: Theme) -> None:
+    clicks: list[str] = []
+    under = ButtonNode(theme, "Under", lambda: clicks.append("under"), width=100)
+    popup = ClickPopup(theme, ClickViewModel())
+    root = mount(Node(children=[
+        Align(under, anchor="top"),
+        Shortcut(pygame.K_ESCAPE, lambda: clicks.append("escape")),
+        PopupHost(popup),
+    ]))
+
+    assert popup.content.rect.size == (200, 100)
+    assert popup.content.rect.center == SCREEN.center
+    root.dispatch_event(click(under.rect.center))
+    root.dispatch_event(keydown(pygame.K_ESCAPE))
+    root.dispatch_event(click(popup.button.rect.center))
+
+    assert clicks == []
+    assert popup.view_model.clicks == 1
+
+
+def test_a_popup_view_is_released_when_it_leaves_the_tree(theme: Theme) -> None:
+    shown = Observable(False)
+    view_models: list[ClickViewModel] = []
+
+    def build(show: bool) -> Node | None:
+        if not show:
+            return None
+        view_models.append(ClickViewModel())
+        return PopupHost(ClickPopup(theme, view_models[-1]))
+
+    root = mount(Node(children=[Dynamic(shown, build)]))
+    shown.value = True
+    assert view_models[0].title.subscriber_count == 1
+
+    shown.value = False  # the popup closes, the screen stays
+    assert view_models[0].title.subscriber_count == 0
+    assert view_models[0].tasks.cancelled
+
+    shown.value = True
+    root.dispose()  # the screen goes away with its popup
+    assert view_models[1].title.subscriber_count == 0
+    assert view_models[1].tasks.cancelled
 
 
 def test_the_hover_moves_to_a_content_that_appears_under_the_mouse(theme: Theme) -> None:
