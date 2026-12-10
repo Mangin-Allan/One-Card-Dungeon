@@ -1,6 +1,7 @@
 """The game screen: the map, the dice, the action buttons, the bots and the end of the game."""
 
 import os
+from typing import Any, TypeVar
 from unittest.mock import MagicMock
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -10,9 +11,17 @@ import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
-from ocd_app.services.RedrawCheck import UpdateSpy, click, is_full_screen, motion, play
+from ocd_app.services.RedrawCheck import (
+    UpdateSpy,
+    click,
+    is_full_screen,
+    key,
+    motion,
+    play,
+)
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
+from ocd_app.ui.controls.PopupHost import PopupHost
 from ocd_app.view_models.BotEvents import BOT_STEP_READY
 from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.BotStep import BotStep
@@ -21,9 +30,10 @@ from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.views.EndGameView import EndGameView
+from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
-from ocd_app.views.PauseMenuView import PauseMenuView
+from ocd_app.views.PopupView import PopupView
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.factory.PlayerFactory import PlayerFactory
@@ -41,6 +51,7 @@ from pygame.event import Event
 from pygame.rect import Rect
 
 FRAME_MS = 16  # one frame at 60 fps, as the game loop
+P = TypeVar("P", bound=PopupView[Any])
 
 
 def build_sample_map() -> Map:
@@ -104,6 +115,11 @@ def wait(view: GameView, duration_ms: int) -> None:
     """Let the time pass, frame by frame, as the game loop does."""
     for _ in range(duration_ms // FRAME_MS + 1):
         view.update(FRAME_MS)
+
+
+def shown_popups(view: GameView, kind: type[P]) -> list[P]:
+    """The popups of a kind shown over the game."""
+    return [node.view for node in view.root.walk() if isinstance(node, PopupHost) and isinstance(node.view, kind)]
 
 
 def place_dice(view: GameView) -> None:
@@ -417,7 +433,23 @@ def test_the_gear_opens_the_pause_menu_between_two_turns_only() -> None:
     assert view.settings_button.enabled
     press(view, view.settings_button.rect.center)
 
-    assert isinstance(view.navigation_manager.current_view, PauseMenuView)
+    (menu,) = shown_popups(view, PauseMenuPopupView)
+    assert menu.view_model is view.view_model.pause_menu.value
+    assert view.navigation_manager.current_view is view  # the game stays behind the menu
+
+
+def test_the_game_under_the_pause_menu_waits_until_it_is_resumed() -> None:
+    view, _, game = create_game_view(StateRollDice)
+    press(view, view.settings_button.rect.center)
+    roll = view.action_buttons[StateRollDice]
+
+    press(view, roll.rect.center)  # under the menu: nothing happens
+    assert game.executed == []
+
+    view.handle_event(key(pygame.K_ESCAPE))  # Escape resumes the game
+    assert not shown_popups(view, PauseMenuPopupView)
+    press(view, roll.rect.center)
+    assert [type(action) for action in game.executed] == [RollDiceAction]
 
 
 def test_the_end_of_the_game_opens_at_the_next_frame_over_the_last_move() -> None:

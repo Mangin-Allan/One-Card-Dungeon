@@ -7,16 +7,17 @@ from ocd_app.views.HomeView import HomeView
 def build_view_model() -> tuple[PauseMenuViewModel, MagicMock, MagicMock, MagicMock]:
     navigation = MagicMock()
     on_save = MagicMock()
-    resume_view = MagicMock()
-    return PauseMenuViewModel(navigation, on_save, resume_view), navigation, on_save, resume_view
+    on_resume = MagicMock()
+    return PauseMenuViewModel(navigation, on_save, on_resume), navigation, on_save, on_resume
 
 
-def test_resume_goes_back_to_the_game_without_saving() -> None:
-    view_model, navigation, on_save, resume_view = build_view_model()
+def test_resume_closes_the_menu_without_saving() -> None:
+    view_model, navigation, on_save, on_resume = build_view_model()
 
     view_model.resume()
 
-    navigation.goto.assert_called_once_with(resume_view)
+    on_resume.assert_called_once_with()
+    navigation.goto.assert_not_called()
     on_save.assert_not_called()
 
 
@@ -85,14 +86,15 @@ def test_saving_again_after_a_failure_leaves_the_game() -> None:
 
 
 def test_a_game_left_by_the_other_player_goes_back_to_the_main_menu() -> None:
-    navigation, on_exit, on_ended = MagicMock(), MagicMock(), MagicMock()
+    navigation, on_resume, on_exit, on_ended = MagicMock(), MagicMock(), MagicMock(), MagicMock()
     view_model = PauseMenuViewModel(
-        navigation, MagicMock(), MagicMock(), on_exit=on_exit, has_ended=lambda: True, on_ended=on_ended
+        navigation, MagicMock(), on_resume, on_exit=on_exit, has_ended=lambda: True, on_ended=on_ended
     )
 
     view_model.resume()
 
     navigation.goto.assert_called_once_with(HomeView)
+    on_resume.assert_not_called()
     # Cut by the other player, not left: the crash copy of the game is kept.
     on_ended.assert_called_once_with()
     on_exit.assert_not_called()

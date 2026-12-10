@@ -24,6 +24,7 @@ from ocd_app.view_models.game.PartnerInfo import PartnerInfo
 from ocd_app.view_models.game.PlayerInfo import PlayerInfo
 from ocd_app.view_models.game.Stats import Stats
 from ocd_app.view_models.game.WaitingButtonStatus import WaitingButtonStatus
+from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
 from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
@@ -60,8 +61,9 @@ class GameViewModel:
     state sent by the game server), ``refresh`` publishes what the screen shows, and only the
     parts that changed are redrawn. The buttons and the map call the commands of the screen
     (``roll``, ``validate_dice``, ``finish_turn``, ``click_tile``...), which play the actions of
-    the turn and publish the result. Once the game or the level is over, its popup opens at the
-    next frame, over the screen drawn with the last move.
+    the turn and publish the result. The pause menu has its own view model, published in
+    ``pause_menu``: the screen shows it over the game, which stays behind. Once the game or the
+    level is over, its popup opens at the next frame, over the screen drawn with the last move.
 
     Attributes:
         game_manager (IGameManagerService): The game.
@@ -85,6 +87,7 @@ class GameViewModel:
         can_validate_dice, can_place_dice, can_reroll (Readable[bool]): Whether the dice, placed,
             can be given to the stats, whether they can be placed, and whether the skill can roll
             them again now (never while they roll).
+        pause_menu (Observable[PauseMenuViewModel | None]): The open pause menu.
 
     Methods:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):
@@ -101,6 +104,8 @@ class GameViewModel:
             Whether the rewards popup is to be opened: the level is over and no reward is chosen yet.
         open_victory(self) -> None:
             Open the victory popup.
+        open_pause_menu(self) -> None:
+            Open the pause menu, between two turns only.
         player_hp, player_base_stats (property):
             The hp and the stats without dice, for the end of level rewards.
         heal_player, upgrade_player_stat:
@@ -160,7 +165,7 @@ class GameViewModel:
             ValueError: If the game has no current map, or the map has no monster or no player.
         """
         self.game_manager = game_manager
-        game_manager.consume_dirty()  # multiplayer: the states received meanwhile (in the pause menu)
+        game_manager.consume_dirty()  # multiplayer: the states received before the screen (the map is read below)
         self.navigation_manager = navigation_manager
         self.save_service = ISaveService.instance() if save_service is None else save_service
         self.audio = AudioManager.instance() if audio is None else audio
@@ -202,6 +207,7 @@ class GameViewModel:
         self.partner_info: Observable[PartnerInfo | None] = Observable(self._partner_info())
         self.controls: Observable[GameControls] = Observable(self._controls())
         self.syncing: Observable[bool] = Observable(game_manager.is_multiplayer and not game_manager.synced)
+        self.pause_menu: Observable[PauseMenuViewModel | None] = Observable(None)
 
         driver = game_manager.bot_driver
         self.bot_paused: Observable[bool] = Observable(driver is not None and driver.paused)
@@ -385,25 +391,22 @@ class GameViewModel:
             )
         )
 
-    def open_pause_menu(self, resume_view: ViewFactory) -> None:
-        """Open the pause popup."""
-        if self.navigation_manager is None or not self.can_save:
+    def open_pause_menu(self) -> None:
+        """Open the pause menu over the screen, between two turns only: Resume closes it."""
+        if self.navigation_manager is None or self._ending or not self.can_save:
             return
-        from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
-        from ocd_app.views.PauseMenuView import PauseMenuView
-
         game_manager = self.game_manager
-        pause_menu = PauseMenuViewModel(
+        self.pause_menu.value = PauseMenuViewModel(
             self.navigation_manager,
             on_save=self.save_game,
-            resume_view=resume_view,
+            on_resume=self._close_pause_menu,
             on_exit=self.quit_game,
             has_ended=lambda: game_manager.has_ended,
             on_ended=self.leave_cut_game,
         )
-        self.navigation_manager.goto(
-            lambda screen, manager: PauseMenuView(screen, manager, pause_menu)
-        )
+
+    def _close_pause_menu(self) -> None:
+        self.pause_menu.value = None
 
     @property
     def player_hp(self) -> tuple[int, int]:
@@ -1132,11 +1135,11 @@ class GameViewModel:
             self.refresh()
 
     def pause(self) -> None:
-        """The gear: open the pause popup, from which the game comes back as it is."""
-        self.open_pause_menu(resume_view=self._game_view())
+        """The gear: open the pause menu over the game."""
+        self.open_pause_menu()
 
     def _game_view(self) -> ViewFactory:
-        """The game screen of this game, opened again after a popup (pause, end of the level)."""
+        """The game screen of this game, opened again after the rewards of the end of the level."""
         from ocd_app.views.GameView import GameView
 
         game_manager = self.game_manager
@@ -1187,9 +1190,9 @@ class GameViewModel:
         """
         A tick of the timer of the bots (on the thread of the game loop): the bot partner plays its
         next step (it comes back like a move of a remote player), then the bot of the player, once
-        the dice have stopped rolling.
+        the dice have stopped rolling. Nothing is played while the pause menu is open.
         """
-        if self._ending:
+        if self._ending or self.pause_menu.value is not None:
             return
         self.game_manager.play_partner_bot()
         driver = self.game_manager.bot_driver

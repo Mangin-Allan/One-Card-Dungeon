@@ -551,11 +551,39 @@ def test_player_2_keeps_no_crash_copy(save_service: FakeSaveService) -> None:
 
 
 def test_player_2_can_not_open_the_pause_menu() -> None:
+    vm = GameViewModel(build_player_2_game_manager(), navigation_manager=Mock())
+
+    vm.open_pause_menu()
+
+    assert vm.pause_menu.value is None
+
+
+def test_the_pause_menu_opens_over_the_game_and_resume_closes_it() -> None:
     navigation = Mock()
+    vm = GameViewModel(build_game_manager(), navigation_manager=navigation)
 
-    GameViewModel(build_player_2_game_manager(), navigation_manager=navigation).open_pause_menu(Mock())
+    vm.pause()
+    menu = vm.pause_menu.value
+    assert menu is not None
+    menu.resume()
 
+    assert vm.pause_menu.value is None
     navigation.goto.assert_not_called()
+
+
+def test_the_bots_wait_while_the_pause_menu_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm, navigation_manager=Mock())
+    played = Mock()
+    monkeypatch.setattr(gm, "play_partner_bot", played)
+
+    vm.pause()
+    vm.on_bot_step()
+    played.assert_not_called()
+
+    vm.pause_menu.value = None
+    vm.on_bot_step()
+    played.assert_called_once_with()
 
 
 def test_player_1_has_the_settings() -> None:
