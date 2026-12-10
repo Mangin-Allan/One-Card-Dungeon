@@ -22,7 +22,7 @@ from ocd_app.services.RedrawCheck import (
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
 from ocd_app.ui.controls.PopupHost import PopupHost
-from ocd_app.view_models.BotEvents import BOT_STEP_READY
+from ocd_app.ui.game.BotEvents import BOT_STEP_READY
 from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
@@ -30,11 +30,13 @@ from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.views.EndGameView import EndGameView
+from ocd_app.views.game.EndLevelPopupView import EndLevelPopupView
 from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.PopupView import PopupView
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
 from ocd_lib.factory.PlayerFactory import PlayerFactory
 from ocd_lib.models.board.Grid import Grid
@@ -43,6 +45,7 @@ from ocd_lib.models.board.Tile import Tile
 from ocd_lib.models.entities.Monster import Monster
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
@@ -465,6 +468,30 @@ def test_the_end_of_the_game_opens_at_the_next_frame_over_the_last_move() -> Non
     assert isinstance(view.navigation_manager.current_view, EndGameView)
 
 
+def go_to_the_next_level(game: FakeGameManagerService) -> None:
+    """The reward is chosen: the game goes to the second level."""
+    board = game.board()
+    board.current_map = build_sample_map()
+    board.current_map_index = 1
+    game.set_state(StateRollDice)
+
+
+def test_the_reward_of_a_cleared_level_closes_its_popup_and_shows_the_next_level() -> None:
+    view, _, game = create_game_view(StatePlayer)
+    steps = iter([lambda: game.set_state(StateEndLvl), lambda: go_to_the_next_level(game)])
+    game.on_next = lambda: next(steps)()
+
+    press(view, view.action_buttons[StatePlayer].rect.center)
+    (rewards,) = shown_popups(view, EndLevelPopupView)
+    press(view, rewards.buttons[1].rect.center)  # +1 move
+
+    assert not shown_popups(view, EndLevelPopupView)
+    assert [type(action) for action in game.executed] == [RewardStatAction]
+    assert view.view_model.board_info.value.level == 1
+    assert view.view_model.current_map is game.board().current_map
+    assert view.action_buttons[StateRollDice].visible
+
+
 # --- Multiplayer --------------------------------------------------------------------------
 
 
@@ -613,6 +640,24 @@ def test_the_clock_of_the_bot_follows_its_speed_and_stops_when_the_player_leaves
     ]
 
 
+def test_the_bot_chooses_its_reward_at_the_ticks_of_its_timer() -> None:
+    game, driver = bot_game(StateEndLvl)
+    game.on_next = lambda: go_to_the_next_level(game)
+    view = show(game)
+    view.view_model.open_end_level()
+    (rewards,) = shown_popups(view, EndLevelPopupView)
+    driver.update.return_value = BotStep(BotStepKind.REWARD, RewardStatAction(0, defense=1))
+
+    press(view, rewards.buttons[0].rect.center)  # the buttons are for the bot
+    assert game.executed == []
+    view.handle_event(Event(BOT_STEP_READY))  # the popup takes the events, not the ticks
+
+    driver.update.assert_called_once_with(BotSpeed.NORMAL.delay_ms)
+    assert [type(action) for action in game.executed] == [RewardStatAction]
+    assert not shown_popups(view, EndLevelPopupView)
+    assert view.view_model.level == 1
+
+
 def test_a_game_without_bot_stops_the_clock_left_by_a_previous_one(monkeypatch: pytest.MonkeyPatch) -> None:
     timers: list[tuple[int, int]] = []
     monkeypatch.setattr(pygame.time, "set_timer", lambda event, delay: timers.append((event, delay)))
@@ -620,6 +665,17 @@ def test_a_game_without_bot_stops_the_clock_left_by_a_previous_one(monkeypatch: 
     show(build_game())
 
     assert timers == [(BOT_STEP_READY, 0)]
+
+
+def test_a_closed_screen_stops_the_clock_of_the_bot(monkeypatch: pytest.MonkeyPatch) -> None:
+    timers: list[tuple[int, int]] = []
+    monkeypatch.setattr(pygame.time, "set_timer", lambda event, delay: timers.append((event, delay)))
+    game, _ = bot_game(StateRollDice)
+    view = show(game)
+
+    view.dispose()
+
+    assert timers == [(BOT_STEP_READY, BotSpeed.NORMAL.delay_ms), (BOT_STEP_READY, 0)]
 
 
 # --- The end of the screen ----------------------------------------------------------------

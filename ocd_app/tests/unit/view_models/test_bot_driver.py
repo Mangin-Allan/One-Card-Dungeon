@@ -97,6 +97,15 @@ def test_a_paused_bot_does_nothing_until_it_is_resumed() -> None:
     assert driver.update(NORMAL) is not None
 
 
+def test_a_paused_bot_still_chooses_its_reward() -> None:
+    game = new_game(levels=2)
+    game.state = StateEndLvl(game.board)
+    driver = driver_of(game)
+    driver.toggle_pause()
+
+    assert driver.update(NORMAL).kind is BotStepKind.REWARD
+
+
 def test_the_bot_waits_while_the_screen_is_not_ready() -> None:
     driver = driver_of(new_game())
 

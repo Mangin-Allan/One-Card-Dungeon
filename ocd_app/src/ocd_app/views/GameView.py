@@ -31,12 +31,14 @@ from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable, computed
 from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
+from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.game.GameControls import GameControls
 from ocd_app.view_models.game.PartnerInfo import PartnerInfo
 from ocd_app.view_models.game.WaitingButtonStatus import WaitingButtonStatus
 from ocd_app.view_models.GameViewModel import GameViewModel
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.ComposedView import ComposedView
+from ocd_app.views.game.EndLevelPopupView import EndLevelPopupView
 from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
 from ocd_lib.state.AbcState import AbcState
 from ocd_lib.state.StateAssignDice import StateAssignDice
@@ -61,8 +63,8 @@ class GameView(ComposedView):
     The view only describes the screen: the view model publishes what it shows after each change
     of the game, and the nodes redraw what changed. The states of the game server, and the steps
     of the bots (at the ticks of their timer), are applied on the thread of the game loop. The
-    pause menu is shown over the darkened game by a ``PopupHost``, while the view model publishes
-    its view model.
+    popups (the pause menu, the rewards of the end of the level) are shown over the darkened game
+    by a ``PopupHost``, while the view model publishes their view model.
 
     Attributes:
         SCREEN_MARGIN (int): The space between the edges of the screen and its content.
@@ -131,7 +133,7 @@ class GameView(ComposedView):
         return self.view_model.controls.map(pick)
 
     def compose(self) -> Node:
-        """The map (with the partner under it) on the left, the right column, the pause menu and the loading veil."""
+        """The map (with the partner under it) on the left, the right column, the popups and the loading veil."""
         theme, vm, text = self.theme, self.view_model, self.i18n.getValue
         self.map = GameMap(theme, vm)
         if vm.partner is not None:
@@ -147,12 +149,18 @@ class GameView(ComposedView):
             ),
             Ticker(vm.dice.tick),  # the roll of the dice
             Dynamic(vm.pause_menu, self._pause_menu),
+            Dynamic(vm.end_level, self._end_level),
             Loading(theme, text("game_syncing"), visible=vm.syncing),
+            # Last: a popup takes the events of the screen, not the ticks of the bots (they choose
+            # their reward in the popup of the end of the level).
             BotTimer(vm.bot_delay, vm.on_bot_step),
         ])
 
     def _pause_menu(self, popup: PauseMenuViewModel | None) -> Node | None:
         return None if popup is None else PopupHost(PauseMenuPopupView(self.theme, popup), veil=True)
+
+    def _end_level(self, popup: EndLvlViewModel | None) -> Node | None:
+        return None if popup is None else PopupHost(EndLevelPopupView(self.theme, popup), veil=True)
 
     def _right_column(self) -> Node:
         """From the top: the monster, the player, the dice; the action buttons at the bottom; the dice over all."""

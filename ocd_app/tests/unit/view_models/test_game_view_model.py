@@ -1006,16 +1006,29 @@ def test_rollback_last_action_returns_false_when_the_manager_refuses(
     reverse.assert_called_once_with(1)
 
 
-def test_open_game_over_and_end_level() -> None:
-    gm = build_game_manager()
+def test_open_game_over() -> None:
     navigation = Mock()
-    vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
+    vm = GameViewModel(build_game_manager(), Mock(), navigation_manager=navigation)
 
     vm.open_game_over()
+
     assert navigation.goto.call_count == 1
 
-    vm.open_end_level(Mock())
-    assert navigation.goto.call_count == 2
+
+def test_the_reward_closes_its_popup_and_the_game_goes_on() -> None:
+    gm = build_game_manager()
+    gm.set_state(StateEndLvl)
+    gm.on_next = lambda: gm.set_state(StateRollDice)
+    vm = GameViewModel(gm, Mock(), navigation_manager=Mock())
+
+    vm.open_end_level()
+    rewards = vm.end_level.value
+    assert rewards is not None
+    rewards.choose_stat(0)
+
+    assert vm.end_level.value is None
+    assert gm.next_calls == 1
+    assert vm.controls.value.can_roll_dice
 
 
 
@@ -1058,6 +1071,40 @@ def test_a_solo_player_dead_after_the_monsters_has_lost() -> None:
 
     assert vm.is_spectating is False
     assert vm.is_game_over is True
+
+
+def test_a_game_left_while_the_reward_is_chosen_goes_back_to_the_main_menu() -> None:
+    from ocd_app.views.HomeView import HomeView
+
+    gm = build_game_manager()
+    gm.set_state(StateEndLvl)
+    navigation = Mock()
+    vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
+    vm.open_end_level()
+    rewards = vm.end_level.value
+    assert rewards is not None
+
+    gm.ended = True  # the other player left meanwhile
+    rewards.choose_stat(0)
+
+    assert gm.left
+    navigation.goto.assert_called_once_with(HomeView)
+
+
+def test_the_pause_menu_closes_when_the_end_of_the_level_opens(monkeypatch: pytest.MonkeyPatch) -> None:
+    gm = build_game_manager()
+    gm.multiplayer = True
+    gm.set_state(StateRollDice)
+    vm = GameViewModel(gm, Mock(), navigation_manager=Mock())
+    vm.pause()
+    assert vm.pause_menu.value is not None
+
+    gm.set_state(StateEndLvl)  # a state of the game server, received under the menu
+    monkeypatch.setattr(gm, "consume_dirty", lambda: True)
+    vm.on_network_update()
+
+    assert vm.pause_menu.value is None
+    assert vm.end_level.value is not None
 
 
 def test_the_reward_popup_is_not_opened_again_once_the_reward_is_chosen() -> None:

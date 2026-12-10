@@ -2,7 +2,7 @@
 
 from ctypes import ArgumentError
 
-from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.AudioManager import AudioManager
 from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.SoundEffect import SoundEffect
@@ -17,6 +17,7 @@ from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.DiceTrayViewModel import DiceTrayViewModel
+from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.game.BoardInfo import BoardInfo
 from ocd_app.view_models.game.GameControls import GameControls
 from ocd_app.view_models.game.MonsterInfo import MonsterInfo
@@ -61,9 +62,10 @@ class GameViewModel:
     state sent by the game server), ``refresh`` publishes what the screen shows, and only the
     parts that changed are redrawn. The buttons and the map call the commands of the screen
     (``roll``, ``validate_dice``, ``finish_turn``, ``click_tile``...), which play the actions of
-    the turn and publish the result. The pause menu has its own view model, published in
-    ``pause_menu``: the screen shows it over the game, which stays behind. Once the game or the
-    level is over, its popup opens at the next frame, over the screen drawn with the last move.
+    the turn and publish the result. The pause menu and the rewards of the end of the level have
+    their own view model, published in ``pause_menu`` and ``end_level``: the screen shows them over
+    the game, which stays behind. Once the game is over, its popup opens at the next frame, over
+    the screen drawn with the last move.
 
     Attributes:
         game_manager (IGameManagerService): The game.
@@ -88,6 +90,7 @@ class GameViewModel:
             can be given to the stats, whether they can be placed, and whether the skill can roll
             them again now (never while they roll).
         pause_menu (Observable[PauseMenuViewModel | None]): The open pause menu.
+        end_level (Observable[EndLvlViewModel | None]): The open rewards popup of the end of the level.
 
     Methods:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):
@@ -104,6 +107,8 @@ class GameViewModel:
             Whether the rewards popup is to be opened: the level is over and no reward is chosen yet.
         open_victory(self) -> None:
             Open the victory popup.
+        open_end_level(self) -> None:
+            Open the rewards popup of the end of the level.
         open_pause_menu(self) -> None:
             Open the pause menu, between two turns only.
         player_hp, player_base_stats (property):
@@ -208,6 +213,7 @@ class GameViewModel:
         self.controls: Observable[GameControls] = Observable(self._controls())
         self.syncing: Observable[bool] = Observable(game_manager.is_multiplayer and not game_manager.synced)
         self.pause_menu: Observable[PauseMenuViewModel | None] = Observable(None)
+        self.end_level: Observable[EndLvlViewModel | None] = Observable(None)
 
         driver = game_manager.bot_driver
         self.bot_paused: Observable[bool] = Observable(driver is not None and driver.paused)
@@ -366,30 +372,33 @@ class GameViewModel:
             )
         )
 
-    def open_end_level(self, return_view: ViewFactory) -> None:
-        """Open the end of level rewards popup."""
-        if self.navigation_manager is None:
-            return
-        from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
-        from ocd_app.views.EndLvlView import EndLevelView
-
+    def open_end_level(self) -> None:
+        """Open the end of level rewards popup over the screen: it closes once the reward is chosen."""
         current_hp, max_hp = self.player_hp
-        end_lvl_vm = EndLvlViewModel(
+        self.end_level.value = EndLvlViewModel(
             current_hp=current_hp,
             max_hp=max_hp,
             base_stats=self.player_base_stats,
             on_heal=self.heal_player,
             on_upgrade_stat=self.upgrade_player_stat,
             bot_driver=self.game_manager.bot_driver,
+            on_chosen=self._on_reward_chosen,
         )
-        self.navigation_manager.goto(
-            lambda screen, manager: EndLevelView(
-                screen=screen,
-                navigation_manager=manager,
-                view_model=end_lvl_vm,
-                return_view=return_view,
-            )
-        )
+
+    def _on_reward_chosen(self) -> None:
+        """
+        The reward is chosen: the popup closes and the screen shows the next level (alone), or waits
+        for the reward of the other player (multiplayer).
+        """
+        self.end_level.value = None
+        self._ending = False
+        if self.leave_if_ended():  # the other player left while the popup was open
+            return
+        self.game_manager.consume_dirty()  # multiplayer: the states received while the popup was open
+        self._follow_level()
+        self.autosave()
+        self._last_rolled_dice = self.player_dice  # the dice of the next level are not rolled yet
+        self.refresh()
 
     def open_pause_menu(self) -> None:
         """Open the pause menu over the screen, between two turns only: Resume closes it."""
@@ -414,13 +423,13 @@ class GameViewModel:
         return self.player.hp, self.player.max_hp
 
     @property
-    def player_base_stats(self) -> tuple[tuple[str, int, str], ...]:
-        """Return the 4 base stats (key, value, icon_name) without dice bonuses."""
+    def player_base_stats(self) -> tuple[tuple[str, int], ...]:
+        """Return the 4 base stats (key, value) without dice bonuses."""
         return (
-            ("move", self.player.move, "move"),
-            ("attack", self.player.attack, "attack"),
-            ("defense", self.player.defense, "defense"),
-            ("range", self.player.range, "range"),
+            ("move", self.player.move),
+            ("attack", self.player.attack),
+            ("defense", self.player.defense),
+            ("range", self.player.range),
         )
 
     def is_my_action_turn(self) -> bool:
@@ -551,18 +560,27 @@ class GameViewModel:
             return False, False
         self.autosave()
 
-        level_changed = False
-        new_level = gm.board().current_map_index
-        new_map = gm.board().current_map
-        if new_level is not None and new_map is not None and new_level != self.level:
-            self.level = new_level
-            self.current_map = new_map
-            if self.current_map.monsters:
-                self.monster = self.current_map.monsters[0]
-            if 0 <= self.player_index < len(self.current_map.players):
-                self.player = self.current_map.players[self.player_index]
-            level_changed = True
-        return True, level_changed
+        return True, self._follow_level()
+
+    def _follow_level(self) -> bool:
+        """
+        Follow the game to its current level (a state of the server, a reward chosen): its map,
+        its monster and the player on it.
+
+        Returns:
+            bool: True if the level changed.
+        """
+        board = self.game_manager.board()
+        new_level, new_map = board.current_map_index, board.current_map
+        if new_level is None or new_map is None or new_level == self.level:
+            return False
+        self.level = new_level
+        self.current_map = new_map
+        if new_map.monsters:
+            self.monster = new_map.monsters[0]
+        if 0 <= self.player_index < len(new_map.players):
+            self.player = new_map.players[self.player_index]
+        return True
 
     @property
     def partner_stats(self) -> Stats:
@@ -1138,29 +1156,25 @@ class GameViewModel:
         """The gear: open the pause menu over the game."""
         self.open_pause_menu()
 
-    def _game_view(self) -> ViewFactory:
-        """The game screen of this game, opened again after the rewards of the end of the level."""
-        from ocd_app.views.GameView import GameView
-
-        game_manager = self.game_manager
-        return lambda screen, manager: GameView(screen, manager, game_manager)
-
     def _end_if_over(self) -> None:
         """
-        Once the game or the level is over, open its popup at the next frame, over the screen drawn
-        with the last move. Nothing can be played meanwhile.
+        Once the game or the level is over, open its popup: the rewards of the level over the screen,
+        which shows the last move behind them, the end of the game at the next frame, over the screen
+        drawn with the last move. Nothing can be played while it is open.
         """
         if self._ending or not (self.is_won or self.should_open_end_level or self.is_game_over):
             return
         self._ending = True
+        self.pause_menu.value = None  # a popup at a time
+        if not self.is_won and self.should_open_end_level:
+            self.open_end_level()
+        else:
+            self.tasks.later(self._open_end_game)
         self.refresh()
-        self.tasks.later(self._open_end)
 
-    def _open_end(self) -> None:
+    def _open_end_game(self) -> None:
         if self.is_won:
             self.open_victory()
-        elif self.should_open_end_level:
-            self.open_end_level(return_view=self._game_view())
         elif self.is_game_over:
             self.open_game_over()
 
@@ -1190,8 +1204,13 @@ class GameViewModel:
         """
         A tick of the timer of the bots (on the thread of the game loop): the bot partner plays its
         next step (it comes back like a move of a remote player), then the bot of the player, once
-        the dice have stopped rolling. Nothing is played while the pause menu is open.
+        the dice have stopped rolling. In the rewards popup, the bot chooses its reward; nothing is
+        played while the pause menu is open, nor once the game is over.
         """
+        end_level = self.end_level.value
+        if end_level is not None:
+            end_level.on_bot_step()
+            return
         if self._ending or self.pause_menu.value is not None:
             return
         self.game_manager.play_partner_bot()

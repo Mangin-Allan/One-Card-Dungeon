@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pygame
+from ocd_app.ui.game.BotEvents import BOT_STEP_READY
 from ocd_app.ui.Node import Node, Prop
-from ocd_app.view_models.BotEvents import BOT_STEP_READY
 from pygame.event import Event
 
 
@@ -14,8 +14,9 @@ class BotTimer(Node):
     """
     The clock of the bots (the bot that plays the game, the bot partner), so that nothing is polled
     at each frame: it sets the pygame timer of BOT_STEP_READY to their delay (0 stops it: a game
-    without bot), and calls ``on_step`` at each tick. The timer goes on after the screen (the bot
-    chooses its reward in the popup of the end of the level).
+    without bot), and calls ``on_step`` at each tick. Put it last in the tree: a popup takes the
+    events of the screen under it, but not the ticks (the bot chooses its reward in the popup of
+    the end of the level).
 
     Attributes:
         on_step (Callable[[], object]): Called at each tick, on the thread of the game loop.
@@ -39,6 +40,10 @@ class BotTimer(Node):
         if delay_ms != self._delay_ms:
             self._delay_ms = delay_ms
             pygame.time.set_timer(BOT_STEP_READY, delay_ms)
+
+    def on_disposed(self) -> None:
+        """The screen goes away: no tick is left for the next one."""
+        self.set_delay(0)
 
     def handle_event(self, event: Event) -> bool:
         """A tick of the timer: the bots play."""
