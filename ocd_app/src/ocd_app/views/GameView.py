@@ -22,6 +22,7 @@ from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
+from ocd_app.view_models.game.Stats import Stats
 from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
 from ocd_app.views.AbcView import AbcView
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
@@ -84,10 +85,8 @@ class GameView(AbcView):
             self._get_asset(self.view_model.monster_name.lower()), (48, 48)
         )
         self._stat_assets = {
-            stat.icon_name: pygame.transform.scale(
-                self._get_asset(stat.icon_name), (24, 24)
-            )
-            for stat in self.view_model.monster_stats
+            name: pygame.transform.scale(self._get_asset(name), (24, 24))
+            for name in Stats._fields
         }
         self._dice_asset = pygame.transform.scale(
             self._get_asset("dice_black"), (self.DICE_SIZE, self.DICE_SIZE)
@@ -407,7 +406,7 @@ class GameView(AbcView):
         stats = self.view_model.partner_stats
         col_width = (panel_rect.width - 24) // max(1, len(stats))
         stat_y = panel_rect.top + 38
-        for idx, (_, val, icon_name) in enumerate(stats):
+        for idx, (icon_name, val) in enumerate(zip(Stats._fields, stats, strict=True)):
             x = panel_rect.left + 12 + idx * col_width
             icon = self._stat_assets[icon_name]
             self.screen.blit(icon, (x, stat_y))
@@ -848,7 +847,7 @@ class GameView(AbcView):
         cards_top = panel_rect.top + 58
         card_height = panel_rect.bottom - 8 - cards_top
 
-        for index, stat in enumerate(self.view_model.monster_stats):
+        for index, (icon_name, value) in enumerate(zip(Stats._fields, self.view_model.monster_stats, strict=True)):
             card_rect = Rect(
                 cards_start_x + index * (self.CARD_WIDTH + self.CARD_GAP),
                 cards_top,
@@ -862,12 +861,12 @@ class GameView(AbcView):
                 border=self.theme.GRIS_BORD,
                 decorative_corners=False,
             ).draw(self.screen)
-            icon = self._stat_assets[stat.icon_name]
+            icon = self._stat_assets[icon_name]
             self.screen.blit(
                 icon, icon.get_rect(midtop=(card_rect.centerx, card_rect.top + 6))
             )
             monster_value = stat_font.render(
-                str(stat.value), False, self.theme.OS_CLAIR
+                str(value), False, self.theme.OS_CLAIR
             )
             self.screen.blit(
                 monster_value,

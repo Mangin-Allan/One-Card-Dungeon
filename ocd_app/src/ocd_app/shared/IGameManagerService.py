@@ -29,6 +29,8 @@ class IGameManagerService(ABC):
         auto_save (AutoSave | None): The autosave of the game, kept with it between its screens.
         bot_driver (BotDriver | None): The bot that plays this game while the player watches, None
             when the player plays. Kept with the game between its screens.
+        synced (bool): Whether the game can be shown: False until the game server sent its first
+            state (multiplayer), always True for a game played on this computer.
 
     Methods:
         next(self) -> None:
@@ -97,6 +99,7 @@ class IGameManagerService(ABC):
     crash_id: int | None = None
     auto_save: AutoSave | None = None
     bot_driver: BotDriver | None = None
+    synced: bool = True
 
     @abstractmethod
     def serialise(self) -> str:

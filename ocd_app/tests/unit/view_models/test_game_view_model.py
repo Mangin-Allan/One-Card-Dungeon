@@ -10,6 +10,7 @@ from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.BotDriver import BotDriver
+from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
@@ -63,8 +64,8 @@ def test_game_view_model_initialization_and_properties() -> None:
     assert vm.level == 0
     assert vm.turn_number == 1
     assert vm.grid_size == (3, 3)
-    assert len(vm.monster_stats) == 4
-    assert len(vm.player_stats) == 4
+    assert vm.monster_stats == (vm.monster.move, vm.monster.attack, vm.monster.defense, vm.monster.range)
+    assert vm.player_stats.move == vm.player.move_total
     assert vm.player_dice == (0, 0, 0)
 
 
@@ -875,7 +876,7 @@ def test_assign_dice_executes_the_actions_of_the_assignment() -> None:
 
     assert [type(action) for action in gm.executed] == [RangerAction, AssignDiceAction]
     player = gm.map.players[0]
-    assert vm.player_stats[3] == player.range + 1  # the range card shows the range of the turn
+    assert vm.player_stats.range == player.range + 1  # the range card shows the range of the turn
 
 
 def test_assign_dice_refuses_an_incomplete_assignment() -> None:
@@ -946,6 +947,7 @@ def test_can_rollback_last_action_uses_the_local_player_and_one_action() -> None
     gm.set_state(StatePlayer)
     gm.can_reverse_result = True
     vm = GameViewModel(gm)
+    gm.can_reverse_calls.clear()  # already asked once, to show the undo button
 
     assert vm.can_rollback_last_action()
     assert gm.can_reverse_calls == [(gm.player_index, 1)]
@@ -1105,7 +1107,10 @@ def test_the_panel_of_a_solo_player_shows_the_pseudo_of_the_account() -> None:
 def bot_game(state_type: type[AbcState] = StateRollDice) -> FakeGameManagerService:
     gm = build_game_manager()
     gm.set_state(state_type)
-    gm.bot_driver = Mock(spec=BotDriver)
+    driver = Mock(spec=BotDriver)
+    driver.paused = False
+    driver.speed = BotSpeed.NORMAL
+    gm.bot_driver = driver
     return gm
 
 
@@ -1152,11 +1157,13 @@ def test_the_die_put_on_the_range_by_the_bot_ranger_goes_to_the_range_slot() -> 
     assert assignment.is_complete
 
 
-def game_with_a_bot_partner(game_id: str = "game_bot_3f9a1c2e") -> LocalCoopGameManagerService:
+def game_with_a_bot_partner(
+    game_id: str = "game_bot_3f9a1c2e", character: str = "PlayerBase"
+) -> LocalCoopGameManagerService:
     """A real game of the player (player 1) with a bot partner (player 2), at the dice roll."""
     tiles = [[Tile(True, char == "M", char == "P") for char in row] for row in ["P...", "P...", "...M"]]
     grid = Grid(tiles=tiles, monster=Monster(5, 2, 2, 1, 1, 0, 0, "Goblin"))
-    players = [PlayerFactory.create_default("PlayerBase"), PlayerFactory.create_default("Ranger")]
+    players = [PlayerFactory.create_default(character), PlayerFactory.create_default("Ranger")]
     return LocalCoopGameManagerService(
         GameManager(Board([grid], players, 0)), game_id, BotPlayer(Genome.default(), player=1)
     )
@@ -1193,3 +1200,22 @@ def test_no_turn_indicator_while_the_bot_plays_the_game() -> None:
     coop.turn.end_turn(0)  # au tour du bot partenaire
 
     assert GameViewModel(coop).waiting_button_state == (False, None)
+
+
+def test_the_skill_is_gone_once_the_dice_are_given_while_the_partner_still_places_theirs() -> None:
+    coop = game_with_a_bot_partner(character="Witch")
+    vm = GameViewModel(coop, audio=Mock())
+    vm.roll()
+    assert vm.controls.value.skill_shown
+    assert vm.can_use_skill
+
+    assignment = vm.new_dice_assignment()
+    for die, slot in enumerate((DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)):
+        assignment.assign(die, slot)
+    assert vm.assign_dice(assignment)
+    vm.refresh()
+
+    assert vm.is_state_active(StateAssignDice)  # the partner has not assigned yet
+    assert not vm.controls.value.skill_shown
+    assert not vm.can_use_skill
+    assert not vm.use_skill()

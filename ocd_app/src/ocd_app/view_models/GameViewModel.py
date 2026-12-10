@@ -1,8 +1,6 @@
 """State and actions of the game screen, independent from pygame."""
 
 from ctypes import ArgumentError
-from dataclasses import dataclass
-from enum import Enum
 
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.AudioManager import AudioManager
@@ -11,8 +9,21 @@ from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IGameManagerService import IGameManagerService
 from ocd_app.shared.ISaveService import ISaveService
+from ocd_app.shared.Tasks import Tasks
+from ocd_app.ui.Observable import Observable, Readable, computed
+from ocd_app.view_models.BotSpeed import BotSpeed
+from ocd_app.view_models.BotStep import BotStep
+from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
+from ocd_app.view_models.DiceTrayViewModel import DiceTrayViewModel
+from ocd_app.view_models.game.BoardInfo import BoardInfo
+from ocd_app.view_models.game.GameControls import GameControls
+from ocd_app.view_models.game.MonsterInfo import MonsterInfo
+from ocd_app.view_models.game.PartnerInfo import PartnerInfo
+from ocd_app.view_models.game.PlayerInfo import PlayerInfo
+from ocd_app.view_models.game.Stats import Stats
+from ocd_app.view_models.game.WaitingButtonStatus import WaitingButtonStatus
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
 from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
@@ -38,30 +49,19 @@ from ocd_lib.state.StateRollDice import StateRollDice
 from ocd_lib.state.StateWin import StateWin
 
 
-@dataclass(frozen=True)
-class MonsterStat:
-    """A monster statistic prepared for display."""
-
-    name: str
-    value: int
-    icon_name: str
-
-
-class WaitingButtonStatus(Enum):
-    """Semantic multiplayer status for the view's waiting indicator."""
-
-    RECONNECTING = "reconnecting"
-    SPECTATING = "spectating"
-    WAITING_FOR_PARTNER = "waiting_for_partner"
-    PARTNER_TURN = "partner_turn"
-
-
 class GameViewModel:
     """
     The game seen by the game screen: the map, the monster, the player, and the actions of a turn.
 
     Each action is only done in its state (roll the dice in StateRollDice, move in StatePlayer...);
     outside of it, it returns False and nothing happens.
+
+    The screen follows observables: after each change of the game (a click, a step of a bot, a
+    state sent by the game server), ``refresh`` publishes what the screen shows, and only the
+    parts that changed are redrawn. The buttons and the map call the commands of the screen
+    (``roll``, ``validate_dice``, ``finish_turn``, ``click_tile``...), which play the actions of
+    the turn and publish the result. Once the game or the level is over, its popup opens at the
+    next frame, over the screen drawn with the last move.
 
     Attributes:
         game_manager (IGameManagerService): The game.
@@ -72,6 +72,19 @@ class GameViewModel:
         player_index (int): The index of this player in the map.
         player_view_model (PlayerViewModel): What the character of the player changes (skill, dice assignment).
         audio (AudioManager): The sounds played by the actions.
+        tasks (Tasks): What the screen waits for (the states of the game server, the popups), cancelled
+            when the screen goes away.
+        dice (DiceTrayViewModel): The dice of the player: their roll, and where they are placed.
+        board_info, monster_info, player_info, partner_info, controls (Observable): What the map,
+            the panels and the buttons show (see view_models/game).
+        syncing (Observable[bool]): Whether the screen waits for the first state of the game server.
+        bot_paused (Observable[bool]): Whether the bot that plays the game is paused.
+        bot_speed (Observable[BotSpeed]): How fast it plays.
+        bot_delay (Readable[int]): The delay between two steps of the bots, 0 without any bot (or
+            once the player has left the bot).
+        can_validate_dice, can_place_dice, can_reroll (Readable[bool]): Whether the dice, placed,
+            can be given to the stats, whether they can be placed, and whether the skill can roll
+            them again now (never while they roll).
 
     Methods:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):
@@ -115,6 +128,16 @@ class GameViewModel:
         move_player, attack_monster, on_grid_click:
             The actions on the grid during the turn of the player: a click on the player
             hides or shows the zones, a click on an attackable monster attacks it.
+        refresh(self) -> None:
+            Publish the game as it is now.
+        roll, reroll, validate_dice, finish_turn, undo, click_tile, pause (self, ...) -> None:
+            The commands of the screen: its buttons and the map.
+        on_network_update(self) -> None:
+            Show a state sent by the game server (or by the bot partner).
+        on_bot_step(self) -> None, play_bot_step(self, step: BotStep) -> None:
+            Let the bots play, at each tick of their timer.
+        toggle_bot_pause, toggle_bot_speed, leave_bot_game (self) -> None:
+            The controls of a game played by the bot.
     """
 
     def __init__(
@@ -167,6 +190,44 @@ class GameViewModel:
             game_manager.auto_save = AutoSave(game_manager, self.save_service)
         self.autosave()
 
+        self.tasks = Tasks()
+        self.dice = DiceTrayViewModel()
+        self._last_rolled_dice: tuple[int, ...] = self.player_dice  # the dice seen: a new roll is shown rolling
+        self._monster_turn = False  # multiplayer: the turn is ended, the server makes the monsters play
+        self._ending = False  # the popup of the end of the game or of the level opens at the next frame
+        self._sync_dice()
+        self.board_info: Observable[BoardInfo] = Observable(self._board_info())
+        self.monster_info: Observable[MonsterInfo] = Observable(self._monster_info())
+        self.player_info: Observable[PlayerInfo] = Observable(self._player_info())
+        self.partner_info: Observable[PartnerInfo | None] = Observable(self._partner_info())
+        self.controls: Observable[GameControls] = Observable(self._controls())
+        self.syncing: Observable[bool] = Observable(game_manager.is_multiplayer and not game_manager.synced)
+
+        driver = game_manager.bot_driver
+        self.bot_paused: Observable[bool] = Observable(driver is not None and driver.paused)
+        self.bot_speed: Observable[BotSpeed] = Observable(BotSpeed.NORMAL if driver is None else driver.speed)
+        self._bots_playing = Observable(driver is not None or game_manager.has_partner_bot)
+        self.bot_delay: Readable[int] = computed(
+            lambda: self.bot_speed.value.delay_ms if self._bots_playing.value else 0,
+            self.bot_speed, self._bots_playing,
+        )
+
+        self.can_validate_dice: Readable[bool] = computed(
+            lambda: self.controls.value.assigning and not self.dice.rolling.value and self.dice.complete.value,
+            self.controls, self.dice.rolling, self.dice.complete,
+        )
+        self.can_place_dice: Readable[bool] = computed(
+            lambda: self.controls.value.assigning and not self.dice.rolling.value,
+            self.controls, self.dice.rolling,
+        )
+        self.can_reroll: Readable[bool] = computed(
+            lambda: self.controls.value.can_use_skill and not self.dice.rolling.value,
+            self.controls, self.dice.rolling,
+        )
+        # The states of the game server (or the moves of the bot partner) may come from another
+        # thread: they are shown at the next frame, on the thread of the game loop.
+        game_manager.set_on_state_updated(lambda: self.tasks.later(self.on_network_update))
+
     @property
     def turn_number(self) -> int:
         """The current turn, starting at 1 and kept with the game across screens."""
@@ -178,19 +239,14 @@ class GameViewModel:
         return self.monster.name
 
     @property
-    def monster_stats(self) -> tuple[MonsterStat, ...]:
-        """The stats of the monster, with the icon of each one."""
-        return (
-            MonsterStat("move", self.monster.move, "move"),
-            MonsterStat("attack", self.monster.attack, "attack"),
-            MonsterStat("defense", self.monster.defense, "defense"),
-            MonsterStat("range", self.monster.range, "range"),
-        )
+    def monster_stats(self) -> Stats:
+        """The stats of the monster."""
+        return Stats(self.monster.move, self.monster.attack, self.monster.defense, self.monster.range)
 
     @property
-    def player_stats(self) -> tuple[int, ...]:
-        """The stats of the player for this turn (with the dice): move, attack, defense, range."""
-        return (
+    def player_stats(self) -> Stats:
+        """The stats of the player for this turn, with the dice."""
+        return Stats(
             self.player.move_total,
             self.player.attack_total,
             self.player.defense_total,
@@ -506,17 +562,12 @@ class GameViewModel:
         return True, level_changed
 
     @property
-    def partner_stats(self) -> tuple[tuple[str, int, str], ...]:
-        """Les 4 stats totales du partenaire (clé, valeur, icône)."""
+    def partner_stats(self) -> Stats:
+        """Les stats totales du partenaire (toutes à 0 sans partenaire)."""
         p = self.partner
         if p is None:
-            return ()
-        return (
-            ("move", p.move_total, "move"),
-            ("attack", p.attack_total, "attack"),
-            ("defense", p.defense_total, "defense"),
-            ("range", p.range_total, "range"),
-        )
+            return Stats(0, 0, 0, 0)
+        return Stats(p.move_total, p.attack_total, p.defense_total, p.range_total)
 
     @property
     def partner_dice(self) -> tuple[int, int, int]:
@@ -690,7 +741,11 @@ class GameViewModel:
     @property
     def can_use_skill(self) -> bool:
         """Whether the dice can be rolled again now with the skill of the player, before they are assigned."""
-        return self.is_state_active(StateAssignDice) and self.player_view_model.can_reroll
+        return (
+            self.is_state_active(StateAssignDice)
+            and self.is_assign_dice_phase  # multiplayer: not once their dice are given
+            and self.player_view_model.can_reroll
+        )
 
     def use_skill(self) -> bool:
         """
@@ -927,3 +982,264 @@ class GameViewModel:
 
     execute_move = move_player
     execute_attack = attack_monster
+
+    # --- The screen -------------------------------------------------------------------
+
+    def refresh(self) -> None:
+        """
+        Publish the game as it is now, after each change (an action, a step of a bot, a state of the
+        server): the screen redraws what differs from what it shows.
+        """
+        self._sync_dice()
+        self.board_info.value = self._board_info()
+        self.monster_info.value = self._monster_info()
+        self.player_info.value = self._player_info()
+        self.partner_info.value = self._partner_info()
+        self.controls.value = self._controls()
+
+    def _sync_dice(self) -> None:
+        """The dice follow the game: assigned during the assignment of the player, in the tray otherwise."""
+        assigning = self.is_assign_dice_phase
+        if assigning and self.dice.assignment is None:
+            self.dice.set_assignment(self.new_dice_assignment())
+        elif not assigning and self.dice.assignment is not None:
+            self.dice.set_assignment(None)
+        self.dice.set_values(self.player_dice)
+
+    def _board_info(self) -> BoardInfo:
+        entities = (*self.current_map.monsters, *self.current_map.players)
+        return BoardInfo(
+            self.level,
+            tuple((entity.hp, entity.posx, entity.posy) for entity in entities),
+            self.move_zone,
+            self.attack_zone,
+        )
+
+    def _monster_info(self) -> MonsterInfo:
+        return MonsterInfo(self.level, self.turn_number, self.monster_name, self.monster_stats)
+
+    def _player_info(self) -> PlayerInfo:
+        return PlayerInfo(
+            self.player_name,
+            Stats(self.player.move, self.player.attack, self.player.defense, self.player.range),
+            self.player_stats,
+        )
+
+    def _partner_info(self) -> PartnerInfo | None:
+        partner = self.partner
+        if partner is None:
+            return None
+        return PartnerInfo(
+            self.partner_name,
+            partner.hp,
+            self.partner_stats,
+            self.partner_dice,
+        )
+
+    def _controls(self) -> GameControls:
+        """
+        What the player can do now. Nothing while the popup of the end opens; nothing by hand in a
+        game played by the bot (its own buttons take the place of the action button).
+        """
+        acting = not self._ending
+        by_hand = acting and not self.is_bot_game
+        waiting = WaitingButtonStatus.MONSTER_TURN if self._monster_turn else self.waiting_button_state[1]
+        return GameControls(
+            dice_shown=self._dice_shown(),
+            skill_shown=self.is_state_active(StateAssignDice) and self.is_assign_dice_phase,
+            assigning=by_hand and self.is_assign_dice_phase,
+            can_roll_dice=acting and self.can_roll_dice,
+            can_end_turn=acting and not self._monster_turn and self.can_end_turn,
+            can_rollback=by_hand and self.can_rollback_last_action(),
+            can_use_skill=by_hand and self.can_use_skill,
+            can_save=acting and self.can_save,
+            waiting=waiting,
+        )
+
+    def _dice_shown(self) -> bool:
+        """The tray is shown while the dice are rolled and assigned (by this player, in multiplayer)."""
+        phase = self.my_dice_phase
+        if phase is not None:
+            return phase in {"ROLL", "ASSIGN"}
+        return self.is_state_active(StateRollDice) or self.is_state_active(StateAssignDice)
+
+    def roll(self) -> None:
+        """
+        The Roll Dice button (or the bot): roll the dice, which roll on the screen before being placed.
+        A dead solo player opens the end of the game instead.
+        """
+        if self.roll_dice():
+            self._roll_on_screen()
+        self.refresh()
+        if self.is_game_over:
+            self._end_if_over()
+
+    def _roll_on_screen(self) -> None:
+        """Show the dice just rolled rolling, then let them be assigned."""
+        self._last_rolled_dice = self.player_dice
+        self.dice.start_roll(self.player_dice, self.new_dice_assignment())
+
+    def reroll(self) -> None:
+        """
+        The skill button (or the bot): roll the dice again with the skill, before they are assigned.
+        In multiplayer, the new dice come from the server: they roll when they are received.
+        """
+        if self.use_skill() and not self.game_manager.is_multiplayer:
+            self._roll_on_screen()
+        self.refresh()
+
+    def validate_dice(self) -> None:
+        """The Assign Dice button (or the bot): give the dice to the stats once they are all placed."""
+        assignment = self.dice.assignment
+        if assignment is None or not assignment.is_complete:
+            return
+        if self.assign_dice(assignment):
+            self.dice.set_assignment(None)
+            self.refresh()
+
+    def finish_turn(self) -> None:
+        """
+        The End Turn button (or the bot): the monsters play. In multiplayer, the server makes them
+        play: the button waits for its answer (on_network_update). Alone, the end of the level or
+        of the game opens if it came.
+        """
+        if not self.is_state_active(StatePlayer):
+            return
+        if self.game_manager.is_multiplayer:
+            self.end_turn()
+            self._monster_turn = not self.is_bot_game
+            self.refresh()
+            return
+        if self.end_turn():
+            self.refresh()
+            self._end_if_over()
+
+    def undo(self) -> None:
+        """The undo button: cancel the last action of the player."""
+        if self.rollback_last_action():
+            self.refresh()
+
+    def click_tile(self, column: int, row: int) -> None:
+        """
+        A click on a tile of the map, during the turn of the player: on the player, it hides or shows
+        the zones; on a monster in the attack zone, it attacks it; elsewhere, the player moves there.
+
+        Args:
+            column (int): The column of the tile.
+            row (int): The row of the tile.
+        """
+        if not self._ending and self.on_grid_click(column, row):
+            self.refresh()
+
+    def pause(self) -> None:
+        """The gear: open the pause popup, from which the game comes back as it is."""
+        self.open_pause_menu(resume_view=self._game_view())
+
+    def _game_view(self) -> ViewFactory:
+        """The game screen of this game, opened again after a popup (pause, end of the level)."""
+        from ocd_app.views.GameView import GameView
+
+        game_manager = self.game_manager
+        return lambda screen, manager: GameView(screen, manager, game_manager)
+
+    def _end_if_over(self) -> None:
+        """
+        Once the game or the level is over, open its popup at the next frame, over the screen drawn
+        with the last move. Nothing can be played meanwhile.
+        """
+        if self._ending or not (self.is_won or self.should_open_end_level or self.is_game_over):
+            return
+        self._ending = True
+        self.refresh()
+        self.tasks.later(self._open_end)
+
+    def _open_end(self) -> None:
+        if self.is_won:
+            self.open_victory()
+        elif self.should_open_end_level:
+            self.open_end_level(return_view=self._game_view())
+        elif self.is_game_over:
+            self.open_game_over()
+
+    def on_network_update(self) -> None:
+        """
+        Show a state sent by the game server (or a move of the bot partner): the new dice of the
+        player roll, the map follows the level, and the end of the level or of the game opens.
+        Back to the main menu if the other player has left the game.
+        """
+        if self._ending:
+            return
+        self.syncing.value = False
+        self._monster_turn = False  # the answer of the server: the buttons follow the game again
+        if self.leave_if_ended():
+            return
+        changed, _level_changed = self.sync_network_state()
+        if changed:
+            dice = self.player_dice
+            if dice != self._last_rolled_dice and any(value > 0 for value in dice):
+                self._roll_on_screen()
+            self._last_rolled_dice = dice
+        self.refresh()  # without change, the connection was cut or is back: only the buttons change
+        if changed:
+            self._end_if_over()
+
+    def on_bot_step(self) -> None:
+        """
+        A tick of the timer of the bots (on the thread of the game loop): the bot partner plays its
+        next step (it comes back like a move of a remote player), then the bot of the player, once
+        the dice have stopped rolling.
+        """
+        if self._ending:
+            return
+        self.game_manager.play_partner_bot()
+        driver = self.game_manager.bot_driver
+        if driver is None:
+            return
+        step = driver.update(driver.speed.delay_ms, ready=not self.dice.rolling.value)
+        if step is not None:
+            self.play_bot_step(step)
+
+    def play_bot_step(self, step: BotStep) -> None:
+        """
+        Play a step of the bot like a click of the player: same sounds, animations and popups.
+
+        Args:
+            step (BotStep): The step chosen by the bot.
+        """
+        action = step.action
+        if step.kind is BotStepKind.ROLL:
+            self.roll()
+        elif step.kind is BotStepKind.SKILL:
+            self.reroll()
+        elif step.kind is BotStepKind.ASSIGN and isinstance(action, AssignDiceAction):
+            self.dice.set_assignment(self.dice_assignment_of(action, step.skill))
+            self.validate_dice()
+        elif step.kind is BotStepKind.MOVE and isinstance(action, MoveAction):
+            self._after_bot_action(self.move_player(action.new_x, action.new_y))
+        elif step.kind is BotStepKind.ATTACK and isinstance(action, AttackAction):
+            self._after_bot_action(self.attack_monster(action.monster))
+        elif step.kind is BotStepKind.END_TURN:
+            self.finish_turn()
+
+    def _after_bot_action(self, done: bool) -> None:
+        """Show a move or an attack of the bot; a refused action ends its turn."""
+        if done:
+            self.refresh()
+            return
+        driver = self.game_manager.bot_driver
+        if driver is not None:
+            driver.abandon_turn()
+
+    def toggle_bot_pause(self) -> None:
+        """Pause or resume the bot that plays the game."""
+        driver = self.game_manager.bot_driver
+        if driver is not None:
+            driver.toggle_pause()
+            self.bot_paused.value = driver.paused
+
+    def toggle_bot_speed(self) -> None:
+        """Switch the bot that plays the game between its normal and its fast speed."""
+        driver = self.game_manager.bot_driver
+        if driver is not None:
+            driver.toggle_speed()
+            self.bot_speed.value = driver.speed
