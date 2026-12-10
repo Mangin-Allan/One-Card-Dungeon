@@ -638,14 +638,14 @@ class GameViewModel:
         return assignment
 
     def leave_bot_game(self) -> None:
-        """Stop watching the bot: back to the main menu (the game is not saved)."""
+        """Stop watching the bot: its clock and the computations of the bot partner stop, back to
+        the main menu (the game is not saved)."""
         if self.navigation_manager is None:
             return
         if self.game_manager.bot_driver is not None:
             self.game_manager.bot_driver.cancel()
-        import pygame
-        from ocd_app.view_models.BotEvents import BOT_STEP_READY
-        pygame.time.set_timer(BOT_STEP_READY, 0)
+        self.game_manager.leave()
+        self._bots_playing.value = False  # bot_delay 0: the clock of the screen stops (BotTimer)
         from ocd_app.views.HomeView import HomeView
 
         self.navigation_manager.goto(HomeView)

@@ -1,7 +1,8 @@
 """Drive the app like a player, for the functional tests: real views, real navigation, no window.
 
 Every interaction goes through RedrawCheck.play: besides the scenario, each step checks that
-the views push to the display every pixel they change.
+the views push to the display every pixel they change. As in the game loop, what a step leaves for
+the next frame (Tasks.later, the answers of the other threads) runs after it.
 """
 
 import pygame
@@ -9,6 +10,7 @@ from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.RedrawCheck import UpdateSpy, key, motion, play
 from ocd_app.services.RedrawCheck import click as click_event
 from ocd_app.services.Themes import Theme
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
 from ocd_app.views.AbcView import AbcView
 from pygame import Surface
 from pygame.event import Event
@@ -42,10 +44,11 @@ class AppDriver:
         return self.navigation.current_view
 
     def send(self, *events: Event) -> None:
-        """Send events to the view shown, checking its redraws."""
+        """Send events to the view shown, checking its redraws; what each one left for the next frame runs after it."""
         with UpdateSpy(self.screen) as spy:
             for event in events:
                 play(self.view, spy, [event])  # one by one: the view may change between two events
+                MainThreadExecutor.run_pending()
 
     def click(self, position: tuple[int, int]) -> None:
         """Move the mouse to a position, then click (a player always hovers before clicking)."""
@@ -58,6 +61,7 @@ class AppDriver:
     def wait(self, duration_ms: int) -> None:
         """Let the time pass, frame by frame, as the game loop does."""
         for _ in range(duration_ms // FRAME_MS + 1):
+            MainThreadExecutor.run_pending()
             self.view.update(FRAME_MS)
 
 
