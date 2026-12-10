@@ -54,6 +54,15 @@ def home_button(app: AppDriver, index: int) -> tuple[int, int]:
     return view.buttons[index].rect.center
 
 
+def new_game_button(app: AppDriver, label: str) -> tuple[int, int]:
+    """The center of the button of the New Game screen with this label."""
+    view = app.view
+    assert isinstance(view, NewGameView)
+    return next(
+        node.rect.center for node in view.root.walk() if isinstance(node, ButtonNode) and node.label == label
+    )
+
+
 def settings_button(view: SettingsView, label: str, index: int = 0) -> ButtonNode:
     """The index-th button of the settings screen with this label, in the order of the screen."""
     return [node for node in view.root.walk() if isinstance(node, ButtonNode) and node.label == label][index]
@@ -130,7 +139,7 @@ def test_a_new_game_starts_on_the_dice_roll(app: AppDriver) -> None:
     app.click(home_button(app, 0))
     assert isinstance(app.view, NewGameView)
 
-    app.click(app.view.start_button.rect.center)
+    app.click(new_game_button(app, "new_game_start_button"))
 
     assert isinstance(app.view, GameView)
     assert app.view.view_model.is_state_active(StateRollDice)
@@ -138,10 +147,9 @@ def test_a_new_game_starts_on_the_dice_roll(app: AppDriver) -> None:
 
 def test_a_game_with_a_bot_partner_rolls_the_dice_of_both_players(app: AppDriver) -> None:
     app.click(home_button(app, 0))
-    view = app.view
-    assert isinstance(view, NewGameView)
-    app.click(view.partner_button.rect.center)
-    app.click(view.start_button.rect.center)
+    assert isinstance(app.view, NewGameView)
+    app.click(new_game_button(app, "new_game_add_bot"))
+    app.click(new_game_button(app, "new_game_start_button"))
 
     game_view = app.view
     assert isinstance(game_view, GameView)
@@ -156,7 +164,7 @@ def test_a_game_with_a_bot_partner_rolls_the_dice_of_both_players(app: AppDriver
 
 def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
     app.click(home_button(app, 0))
-    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(new_game_button(app, "new_game_start_button"))
 
     app.click(app.view.action_buttons[StateRollDice].rect.center)  # type: ignore[attr-defined]
     app.wait(3000)  # the dice animation
@@ -171,7 +179,7 @@ def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(
     app: AppDriver, save_service: FakeSaveService
 ) -> None:
     app.click(home_button(app, 0))
-    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(new_game_button(app, "new_game_start_button"))
     game = app.view
     assert isinstance(game, GameView)
 
@@ -190,7 +198,7 @@ def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(
 
 def test_ending_the_turn_on_the_cleared_last_level_shows_the_victory(app: AppDriver) -> None:
     app.click(home_button(app, 0))
-    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(new_game_button(app, "new_game_start_button"))
     game = app.view
     assert isinstance(game, GameView)
     # The player has just killed the monsters of the last level.

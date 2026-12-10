@@ -5,12 +5,6 @@ import subprocess
 import sys
 from pathlib import Path
 from subprocess import Popen
-from threading import Thread
-
-import pygame
-
-# Posted when the dialog is closed; the event has a `path` attribute: the chosen file or None.
-FILE_DIALOG_CLOSED = pygame.event.custom_type()
 
 # Tk fallback, run in its own process so it never shares a display connection with pygame.
 _TK_SCRIPT = """
@@ -33,26 +27,28 @@ if chosen:  # a cancelled dialog returns an empty value (sometimes an empty tupl
 
 class FileDialogService:
     """
-    Open the operating system's file dialog without blocking the game.
+    Ask the player for a file with the operating system's dialog.
 
     The dialog is zenity on Linux when it is installed, otherwise the tkinter one. It runs in its
-    own process, watched by a thread which posts a FILE_DIALOG_CLOSED pygame event once it is closed.
-
-    Attributes:
-        None
+    own process (it never shares a display connection with pygame), and ``choose_json_file`` waits
+    for it to close: call it from ``Tasks.run``, so the game goes on meanwhile.
 
     Methods:
-        open_json_file(initial_directory: Path | None = None) -> None:
-            Open the dialog, the answer comes as a FILE_DIALOG_CLOSED event.
+        choose_json_file(initial_directory: Path | None = None) -> Path | None:
+            Open the dialog and wait for the chosen file.
     """
 
     @staticmethod
-    def open_json_file(initial_directory: Path | None = None) -> None:
+    def choose_json_file(initial_directory: Path | None = None) -> Path | None:
         """
-        Open a dialog to choose a JSON file.
+        Open a dialog to choose a JSON file, and wait until it is closed (in a background thread).
 
         Args:
             initial_directory (Path | None): The directory shown first, the user's home by default.
+
+        Returns:
+            Path | None: The chosen file, None if the dialog was cancelled or is unavailable (for
+                example tkinter is not installed).
         """
         start = str(initial_directory or Path.home())
         if sys.platform.startswith("linux") and shutil.which("zenity"):
@@ -63,23 +59,6 @@ class FileDialogService:
         else:
             command = [sys.executable, "-I", "-c", _TK_SCRIPT, start]
         process = Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        Thread(target=FileDialogService._post_when_closed, args=(process,), daemon=True).start()
-
-    @staticmethod
-    def _post_when_closed(process: Popen[str]) -> None:
-        """
-        Wait for the dialog to close, then post FILE_DIALOG_CLOSED.
-
-        The path is None if the dialog was cancelled or is unavailable (for example tkinter
-        is not installed).
-
-        Args:
-            process (Popen[str]): The dialog process.
-        """
         output, _ = process.communicate()
         chosen = output.strip()
-        path = Path(chosen) if process.returncode == 0 and chosen else None
-        try:
-            pygame.event.post(pygame.event.Event(FILE_DIALOG_CLOSED, path=path))
-        except pygame.error:  # pygame has been shut down while the dialog was open
-            pass
+        return Path(chosen) if process.returncode == 0 and chosen else None
