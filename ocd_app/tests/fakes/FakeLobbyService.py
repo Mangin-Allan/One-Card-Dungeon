@@ -1,5 +1,6 @@
 from typing import Any
 
+from ocd_app.services.PartyStatus import PartyStatus
 from ocd_app.shared.IPartyService import IPartyService
 
 
@@ -25,6 +26,7 @@ class FakeLobbyService(IPartyService):
         return []
 
     def invite(self, sender: str, receiver: str) -> bool:
+        self.invite_status = PartyStatus.PENDING  # as the real lobby: the answer comes later
         return True
 
     def set_launch_mode(

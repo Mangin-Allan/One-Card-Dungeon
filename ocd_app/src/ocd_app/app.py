@@ -16,6 +16,7 @@ from ocd_app.services.ResponsiveDisplay import ResponsiveDisplay
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.IAuthService import IAuthService
 from ocd_app.shared.IPartyService import IPartyService
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
 from ocd_app.views.LoginView import LoginView
 
 
@@ -68,6 +69,9 @@ def main(start_view: ViewFactory = LoginView) -> None:
                 redraw_debugger.begin_event(event)
                 navigator.current_view.handle_event(event)
                 redraw_debugger.end_event()
+
+        # What the other threads left: answers of the API, messages of the lobby.
+        MainThreadExecutor.run_pending()
 
         # The session has ended (refresh token refused or expired): log in again.
         if IAuthService.instance().session.expired and not isinstance(navigator.current_view, LoginView):

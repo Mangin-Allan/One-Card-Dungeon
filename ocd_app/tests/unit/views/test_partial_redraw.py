@@ -53,6 +53,7 @@ def test_home_view_pushes_only_what_changes(screen: Surface) -> None:
     assert isinstance(view, HomeView)
     centers = [button.rect.center for button in view.buttons]
     first_x, first_y = centers[0]
+    profile = view.party_profiles.centers()[0]
 
     with UpdateSpy(screen) as spy:
         updates = play(view, spy, [
@@ -61,10 +62,10 @@ def test_home_view_pushes_only_what_changes(screen: Surface) -> None:
             motion(centers[1]),
             motion(centers[4]),  # quit: blood splatter
             motion((5, 5)),
-            motion(view._logout_button.rect.center),
-            motion(view.profile_center),
-            click(view.profile_center),  # footer message
-            motion(centers[3]),  # every menu button opens a screen now: only the profile shows a message
+            motion(view.logout_button.rect.center),
+            motion(profile),
+            click(profile),  # the profile popup opens
+            motion(centers[3]),  # under the popup: the menu does not react
         ])
 
     assert updates[1] == []

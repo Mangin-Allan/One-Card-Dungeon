@@ -1,13 +1,13 @@
 """The state of the leaderboard screen, without pygame."""
 
-from enum import Enum
+from __future__ import annotations
 
+from typing import TYPE_CHECKING
 
-class LeaderboardAction(Enum):
-    """What the view has to do after an action of the view model."""
+from ocd_app.ui.Observable import Observable
 
-    NONE = "none"
-    BACK = "back"
+if TYPE_CHECKING:
+    from ocd_app.managers.NavigationManager import NavigationManager
 
 
 class LeaderboardViewModel:
@@ -18,22 +18,29 @@ class LeaderboardViewModel:
     read here once they are stored, the view only shows what this class gives.
 
     Attributes:
-        entries (list[str]): The rows of the leaderboard, best score first. Empty for now.
+        navigation_manager (NavigationManager | None): Used to leave the screen (None in some tests).
+        entries (Observable[tuple[str, ...]]): The rows of the leaderboard, best score first. Empty for now.
 
     Methods:
-        back(self) -> LeaderboardAction:
-            Ask to leave the screen.
+        back(self) -> None:
+            Go back to the main menu.
     """
 
-    def __init__(self) -> None:
-        """Create the state of the screen, with no score."""
-        self.entries: list[str] = []
-
-    def back(self) -> LeaderboardAction:
+    def __init__(self, navigation_manager: NavigationManager | None = None) -> None:
         """
-        Ask to leave the screen.
+        Create the state of the screen, with no score.
 
-        Returns:
-            LeaderboardAction: BACK, the view does the navigation.
+        Args:
+            navigation_manager (NavigationManager | None): Used to leave the screen.
         """
-        return LeaderboardAction.BACK
+        self.navigation_manager = navigation_manager
+        self.entries: Observable[tuple[str, ...]] = Observable(())
+
+    def back(self) -> None:
+        """Go back to the main menu."""
+        if self.navigation_manager is None:
+            return
+        # Imported here: the main menu opens this screen.
+        from ocd_app.views.HomeView import HomeView
+
+        self.navigation_manager.goto(HomeView)

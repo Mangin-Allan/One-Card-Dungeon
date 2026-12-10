@@ -1,13 +1,19 @@
 """State of the Login / Register screen, independent from pygame."""
 
-import threading
-from collections.abc import Callable
+from __future__ import annotations
+
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from ocd_app.services.AuthResult import AuthResult
 from ocd_app.shared.IAuthService import IAuthService
+from ocd_app.shared.Tasks import Tasks
+from ocd_app.ui.Observable import Observable, Readable
 from ocd_app.view_models.AuthMode import AuthMode
 from ocd_app.view_models.LoginField import LoginField
+
+if TYPE_CHECKING:
+    from ocd_app.managers.NavigationManager import NavigationManager
 
 
 class LoginMessage(Enum):
@@ -37,15 +43,17 @@ class LoginViewModel:
     Attributes:
         MAX_PSEUDO_LENGTH, MAX_PASSWORD_LENGTH (int): The maximum number of characters of each field.
         auth (IAuthService): Where the accounts are checked and created, and the session kept.
-        mode (AuthMode): Login or registration.
-        focused (LoginField): The field that receives the typed text.
-        pseudo (str): The typed pseudo.
-        password (str): The typed password.
-        message (LoginMessage): The last message to display.
+        navigation_manager (NavigationManager | None): Opens the main menu once logged in (None in some tests).
+        mode (Observable[AuthMode]): Login or registration.
+        focused (Observable[LoginField]): The field that receives the typed text.
+        pseudo (Observable[str]): The typed pseudo.
+        password (Observable[str]): The typed password.
+        password_display (Readable[str]): The password hidden behind stars.
+        message (Observable[LoginMessage]): The last message to display.
+        sending (Observable[bool]): Whether a request is waiting for the answer of the API.
+        tasks (Tasks): The request in progress (cancelled when the screen goes away).
 
     Methods:
-        password_display (property) -> str:
-            The password hidden behind stars.
         focus(self, field: LoginField) -> bool:
             Choose the field that receives the text.
         focus_next(self) -> None:
@@ -56,43 +64,37 @@ class LoginViewModel:
             Remove the last character of the focused field.
         toggle_mode(self) -> None:
             Switch between login and registration.
-        sending (property) -> bool:
-            Whether a request is waiting for the answer of the API.
-        start_thread(job) -> None:
-            Run a job in a new thread (how the request is sent by default).
         submit(self) -> bool:
-            Send the pseudo and the password, in the background.
-        finish(self) -> bool | None:
-            Apply the answer of the API once it came.
+            Send the pseudo and the password, in the background; the answer opens the main
+            menu, or shows a message.
     """
 
     MAX_PSEUDO_LENGTH: int = 32
     MAX_PASSWORD_LENGTH: int = 16
 
-    def __init__(self, auth: IAuthService | None = None) -> None:
+    def __init__(
+        self, auth: IAuthService | None = None, navigation_manager: NavigationManager | None = None
+    ) -> None:
         """
         Create an empty login form.
 
         Args:
             auth (IAuthService | None): Where the accounts are checked and created (the shared service if not given).
+            navigation_manager (NavigationManager | None): Opens the main menu once logged in.
         """
         self.auth = IAuthService.instance() if auth is None else auth
-        self.mode = AuthMode.LOGIN
-        self.focused = LoginField.PSEUDO
-        self.pseudo = ""
-        self.password = ""
-        self.message = LoginMessage.NONE
-        self._sending = False
-        # Written by the thread of the request, read by the game loop (finish).
-        self._result: AuthResult | None = None
+        self.navigation_manager = navigation_manager
+        self.mode: Observable[AuthMode] = Observable(AuthMode.LOGIN)
+        self.focused: Observable[LoginField] = Observable(LoginField.PSEUDO)
+        self.pseudo: Observable[str] = Observable("")
+        self.password: Observable[str] = Observable("")
+        self.password_display: Readable[str] = self.password.map(lambda password: "*" * len(password))
+        self.message: Observable[LoginMessage] = Observable(LoginMessage.NONE)
+        self.sending: Observable[bool] = Observable(False)
+        self.tasks = Tasks()
         if self.auth.session.expired:
             self.auth.session.expired = False
-            self.message = LoginMessage.SESSION_EXPIRED
-
-    @property
-    def password_display(self) -> str:
-        """The password hidden behind stars."""
-        return "*" * len(self.password)
+            self.message.value = LoginMessage.SESSION_EXPIRED
 
     def focus(self, field: LoginField) -> bool:
         """
@@ -104,13 +106,13 @@ class LoginViewModel:
         Returns:
             bool: True if the focus changed.
         """
-        changed = field is not self.focused
-        self.focused = field
+        changed = field is not self.focused.value
+        self.focused.value = field
         return changed
 
     def focus_next(self) -> None:
         """Go to the other field."""
-        self.focused = LoginField.PASSWORD if self.focused is LoginField.PSEUDO else LoginField.PSEUDO
+        self.focused.value = LoginField.PASSWORD if self.focused.value is LoginField.PSEUDO else LoginField.PSEUDO
 
     def type_text(self, text: str) -> bool:
         """
@@ -122,96 +124,65 @@ class LoginViewModel:
         Returns:
             bool: True if the field changed.
         """
-        current = self._value()
+        field = self._field()
+        current = field.value
         new_value = current + "".join(char for char in text if char.isprintable())
         max_length = (
             self.MAX_PSEUDO_LENGTH
-            if self.focused is LoginField.PSEUDO
+            if self.focused.value is LoginField.PSEUDO
             else self.MAX_PASSWORD_LENGTH
         )
-        if len(new_value) > max_length:
-            new_value = new_value[:max_length]
-        self._set_value(new_value)
-        return new_value != current
+        field.value = new_value[:max_length]
+        return field.value != current
 
     def erase(self) -> bool:
         """Remove the last character of the focused field. Returns True if a character was removed."""
-        current = self._value()
-        self._set_value(current[:-1])
+        field = self._field()
+        current = field.value
+        field.value = current[:-1]
         return current != ""
 
     def toggle_mode(self) -> None:
         """Switch between login and registration, and clear the message."""
-        self.mode = AuthMode.REGISTER if self.mode is AuthMode.LOGIN else AuthMode.LOGIN
-        self.message = LoginMessage.NONE
-
-    @property
-    def sending(self) -> bool:
-        """Whether a request is waiting for the answer of the API (the screen shows a loading)."""
-        return self._sending
-
-    @staticmethod
-    def start_thread(job: Callable[[], None]) -> None:
-        """
-        Run a job in a new thread, which doesn't keep the application open.
-
-        Args:
-            job (Callable[[], None]): The job.
-        """
-        threading.Thread(target=job, daemon=True).start()
+        self.mode.value = AuthMode.REGISTER if self.mode.value is AuthMode.LOGIN else AuthMode.LOGIN
+        self.message.value = LoginMessage.NONE
 
     def submit(self) -> bool:
         """
         Send the pseudo and the password to log in or to register, in the background: the API
         takes a while to check a password (Argon2), and the game must not freeze meanwhile.
 
+        Once the API answers, the main menu opens, or a message is shown and the password cleared.
+
         Returns:
-            bool: True if the request is sent (finish gives its result), False if a field is
-                empty (with a message) or a request is already waiting.
+            bool: True if the request is sent, False if a field is empty (with a message) or a
+                request is already waiting.
         """
-        if self._sending:
+        if self.sending.value:
             return False
-        if not self.pseudo or not self.password:
-            self.message = LoginMessage.CREDENTIALS_REQUIRED
+        pseudo, password = self.pseudo.value, self.password.value
+        if not pseudo or not password:
+            self.message.value = LoginMessage.CREDENTIALS_REQUIRED
             return False
-        send = self.auth.login if self.mode is AuthMode.LOGIN else self.auth.register
-        pseudo, password = self.pseudo, self.password
-        self._sending = True
-        self._result = None
-
-        def request() -> None:
-            self._result = send(pseudo, password)
-
-        self.start_thread(request)
+        send = self.auth.login if self.mode.value is AuthMode.LOGIN else self.auth.register
+        self.sending.value = True
+        self.tasks.run(lambda: send(pseudo, password), self._on_answer)
         return True
 
-    def finish(self) -> bool | None:
-        """
-        Apply the answer of the API once it came (called by the screen at each frame).
-
-        Returns:
-            bool | None: None while there is no answer (or no request); then, once, True if the
-                player is logged in, False with a message (and the password cleared) otherwise.
-        """
-        result = self._result
-        if not self._sending or result is None:
-            return None
-        self._sending = False
-        self._result = None
+    def _on_answer(self, result: AuthResult) -> None:
+        """The answer of the API: open the main menu, or tell what went wrong."""
+        self.sending.value = False
         if result is not AuthResult.OK:
-            self.message = _MESSAGES[result]
-            self.password = ""
-            return False
-        self.message = LoginMessage.NONE
-        return True
+            self.message.value = _MESSAGES[result]
+            self.password.value = ""
+            return
+        self.message.value = LoginMessage.NONE
+        if self.navigation_manager is not None:
+            # Imported here: the main menu leads back to this screen (log out).
+            from ocd_app.views.HomeView import HomeView
 
-    def _value(self) -> str:
-        """The text of the focused field."""
-        return self.pseudo if self.focused is LoginField.PSEUDO else self.password
+            self.navigation_manager.goto(HomeView)
 
-    def _set_value(self, value: str) -> None:
-        """Change the text of the focused field."""
-        if self.focused is LoginField.PSEUDO:
-            self.pseudo = value
-        else:
-            self.password = value
+    def _field(self) -> Observable[str]:
+        """The value of the focused field."""
+        return self.pseudo if self.focused.value is LoginField.PSEUDO else self.password

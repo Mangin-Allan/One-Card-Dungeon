@@ -10,6 +10,8 @@ dossier : camelCase
 
 ## Vues
 
+Les nouvelles vues se construisent avec des nodes (`ComposedView`, `Node`, `Observable`) : fonctionnement, schémas et exemples dans [ocd_app/src/ocd_app/ui/README.md](ocd_app/src/ocd_app/ui/README.md).
+
 Debug du redraw : **F3** dans l'app (ou `OCD_DEBUG_REDRAW=1`) fait clignoter chaque zone redessinée (vert = petite zone, rouge = écran entier).
 
 ## pygame-ce

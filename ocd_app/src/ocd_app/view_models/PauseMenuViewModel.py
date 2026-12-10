@@ -6,6 +6,8 @@ from collections.abc import Callable
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from ocd_app.ui.Observable import Observable
+
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 
@@ -28,11 +30,9 @@ class PauseMenuViewModel:
         on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
         has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
         on_ended (Callable[[], object]): Leaves the game cut by the other player (its crash copy is kept).
-        message (PauseMenuMessage): Why the game was not saved.
+        message (Observable[PauseMenuMessage]): Why the game was not saved (the view shows it).
 
     Methods:
-        buttons(self) -> list[ButtonModel]:
-            The buttons of the popup, the first one is the primary action.
         resume(self) -> None:
             Go back to the game, or to the main menu if the other player has left it.
         leave_if_ended(self) -> bool:
@@ -65,7 +65,7 @@ class PauseMenuViewModel:
         """
         self.navigation_manager = navigation_manager
         self.on_save = on_save
-        self.message = PauseMenuMessage.NONE
+        self.message: Observable[PauseMenuMessage] = Observable(PauseMenuMessage.NONE)
         self.resume_view = resume_view
         self.on_exit = on_exit
         self.has_ended = has_ended
@@ -97,9 +97,9 @@ class PauseMenuViewModel:
         with a message: leaving would lose the game, and end it for the partner in multiplayer.
         """
         if not self.on_save():
-            self.message = PauseMenuMessage.SAVE_FAILED
+            self.message.value = PauseMenuMessage.SAVE_FAILED
             return
-        self.message = PauseMenuMessage.NONE
+        self.message.value = PauseMenuMessage.NONE
         self.exit()
 
     def exit(self) -> None:

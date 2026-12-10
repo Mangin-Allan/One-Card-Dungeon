@@ -39,6 +39,8 @@ class AbcView(ABC):
             Move the animations forward (nothing by default).
         resize(self, screen: Surface) -> bool:
             Adapt the view to a screen of another shape (nothing by default).
+        dispose(self) -> None:
+            Release what the view holds, when it is replaced (nothing by default).
         _draw_decor(self) -> None:
             Draw the background shared by the full screen views: the frame and its corner decorations.
         handle_event(self, event: Event) -> None:
@@ -127,6 +129,12 @@ class AbcView(ABC):
             bool: True if the view adapted itself, False to be created again.
         """
         return False
+
+    def dispose(self) -> None:
+        """Release what the view holds (subscriptions...): it is replaced by another view.
+
+        Called by the NavigationManager. Does nothing by default.
+        """
 
     def _draw_decor(self) -> None:
         """Draw the background shared by the full screen views: the charcoal fill, then the frame
