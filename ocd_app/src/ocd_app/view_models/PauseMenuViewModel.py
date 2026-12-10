@@ -31,6 +31,7 @@ class PauseMenuViewModel:
         has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
         on_ended (Callable[[], object]): Leaves the game cut by the other player (its crash copy is kept).
         message (Observable[PauseMenuMessage]): Why the game was not saved (the view shows it).
+        tutorial_step (Observable[int | None]): The current rules tutorial step, or None when closed.
 
     Methods:
         resume(self) -> None:
@@ -66,6 +67,7 @@ class PauseMenuViewModel:
         self.navigation_manager = navigation_manager
         self.on_save = on_save
         self.message: Observable[PauseMenuMessage] = Observable(PauseMenuMessage.NONE)
+        self.tutorial_step: Observable[int | None] = Observable(None)
         self.on_resume = on_resume
         self.on_exit = on_exit
         self.has_ended = has_ended
@@ -75,6 +77,30 @@ class PauseMenuViewModel:
         """Close the popup, or go back to the main menu if the other player has left the game."""
         if not self.leave_if_ended():
             self.on_resume()
+
+    def start_tutorial(self) -> None:
+        """Show the first rules tutorial step."""
+        self.tutorial_step.value = 0
+
+    def previous_tutorial_step(self) -> None:
+        """Go to the previous rules tutorial step."""
+        step = self.tutorial_step.value
+        if step is not None and step > 0:
+            self.tutorial_step.value = step - 1
+
+    def next_tutorial_step(self, step_count: int) -> None:
+        """Go forward, or close the tutorial after the last step."""
+        step = self.tutorial_step.value
+        if step is None:
+            return
+        if step >= step_count - 1:
+            self.finish_tutorial()
+        else:
+            self.tutorial_step.value = step + 1
+
+    def finish_tutorial(self) -> None:
+        """Close the tutorial and return to the pause menu."""
+        self.tutorial_step.value = None
 
     def leave_if_ended(self) -> bool:
         """

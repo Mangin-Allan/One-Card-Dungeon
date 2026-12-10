@@ -9,32 +9,6 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
-from ocd_app.managers.NavigationManager import NavigationManager
-from ocd_app.services.InternationalisationService import InternationalisationService
-from ocd_app.services.RedrawCheck import (
-    UpdateSpy,
-    click,
-    is_full_screen,
-    key,
-    motion,
-    play,
-)
-from ocd_app.services.Themes import Theme
-from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
-from ocd_app.ui.controls.PopupHost import PopupHost
-from ocd_app.ui.game.BotEvents import BOT_STEP_READY
-from ocd_app.view_models.BotSpeed import BotSpeed
-from ocd_app.view_models.BotStep import BotStep
-from ocd_app.view_models.BotStepKind import BotStepKind
-from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
-from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
-from ocd_app.view_models.DiceSlot import DiceSlot
-from ocd_app.views.game.EndGamePopupView import EndGamePopupView
-from ocd_app.views.game.EndLevelPopupView import EndLevelPopupView
-from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
-from ocd_app.views.GameView import GameView
-from ocd_app.views.HomeView import HomeView
-from ocd_app.views.PopupView import PopupView
 from ocd_lib.actions.AssignDiceAction import AssignDiceAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 from ocd_lib.actions.RollDiceAction import RollDiceAction
@@ -52,6 +26,34 @@ from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
 from pygame.event import Event
 from pygame.rect import Rect
+
+from ocd_app.managers.NavigationManager import NavigationManager
+from ocd_app.services.InternationalisationService import InternationalisationService
+from ocd_app.services.RedrawCheck import (
+    UpdateSpy,
+    click,
+    is_full_screen,
+    key,
+    motion,
+    play,
+)
+from ocd_app.services.Themes import Theme
+from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
+from ocd_app.ui.controls.PopupHost import PopupHost
+from ocd_app.ui.game.BotEvents import BOT_STEP_READY
+from ocd_app.ui.TutorialSpotlight import TutorialSpotlight
+from ocd_app.view_models.BotSpeed import BotSpeed
+from ocd_app.view_models.BotStep import BotStep
+from ocd_app.view_models.BotStepKind import BotStepKind
+from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
+from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
+from ocd_app.view_models.DiceSlot import DiceSlot
+from ocd_app.views.game.EndGamePopupView import EndGamePopupView
+from ocd_app.views.game.EndLevelPopupView import EndLevelPopupView
+from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
+from ocd_app.views.GameView import GameView
+from ocd_app.views.HomeView import HomeView
+from ocd_app.views.PopupView import PopupView
 
 FRAME_MS = 16  # one frame at 60 fps, as the game loop
 P = TypeVar("P", bound=PopupView[Any])
@@ -439,6 +441,23 @@ def test_the_gear_opens_the_pause_menu_between_two_turns_only() -> None:
     (menu,) = shown_popups(view, PauseMenuPopupView)
     assert menu.view_model is view.view_model.popups.pause_menu.value
     assert view.navigation_manager.current_view is view  # the game stays behind the menu
+
+
+def test_rules_tutorial_uses_composable_game_targets() -> None:
+    view, _, game = create_game_view(StatePlayer)
+    game.set_state(StateRollDice)
+    view.view_model.screen.refresh()
+    press(view, view.settings_button.rect.center)
+    (menu,) = shown_popups(view, PauseMenuPopupView)
+
+    press(view, menu.buttons[1].rect.center)
+
+    assert menu.view_model.tutorial_step.value == 0
+    (spotlight,) = [
+        node for node in view.root.walk() if isinstance(node, TutorialSpotlight)
+    ]
+    assert spotlight._step == 0
+    assert spotlight._targets_by_name["map"] == (view.map,)
 
 
 def test_the_game_under_the_pause_menu_waits_until_it_is_resumed() -> None:
