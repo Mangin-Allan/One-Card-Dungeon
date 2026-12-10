@@ -24,7 +24,9 @@ class EntitySurface(Surface):
         release(self) -> None:
             Stop following the entity (the screen goes away).
         die_image(entity: AbcEntity, color: Color) -> Surface:
-            The die of an entity, also drawn alone (the panel of the other player).
+            The die of an entity.
+        die_of(hp: int, color: Color) -> Surface:
+            The die of an entity from its hp, also drawn alone (the panel of the other player).
     """
 
     def __init__(self, entity: AbcEntity, liste: list[Rect], color: Color) -> None:
@@ -76,14 +78,31 @@ class EntitySurface(Surface):
             FileNotFoundError: If the die asset is missing.
             ValueError: If the hp of the entity is above 6 (no pips asset).
         """
+        return EntitySurface.die_of(entity.hp, color)
+
+    @staticmethod
+    def die_of(hp: int, color: Color) -> Surface:
+        """
+        Build the die of an entity from its hp: the black die tinted by its side, with the pips of its hp.
+
+        Args:
+            hp (int): The hp of the entity.
+            color (Color): The tint of the die.
+
+        Returns:
+            Surface: The image of the die, transparent when the entity is dead.
+
+        Raises:
+            FileNotFoundError: If the die asset is missing.
+            ValueError: If the hp is above 6 (no pips asset).
+        """
         manager = AssetManager.instance()
         dice = manager.get("dice_black")
-        pips = manager.get(f"pips_{entity.hp}")
         if dice is None:
             raise FileNotFoundError("Asset 'dice_black' was not found.")
-        if entity.hp <= 0:
+        if hp <= 0:
             return Surface(dice.get_size(), pygame.SRCALPHA)
-        pips = manager.get(f"pips_{entity.hp}")
+        pips = manager.get(f"pips_{hp}")
         if pips is None:
             raise ValueError("An entity's health points must be between 1 and 6.")
 
