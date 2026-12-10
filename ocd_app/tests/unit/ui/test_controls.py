@@ -25,6 +25,7 @@ from ocd_app.ui.controls.ScrollBar import ScrollBar
 from ocd_app.ui.controls.Shortcut import Shortcut
 from ocd_app.ui.controls.TextField import TextField
 from ocd_app.ui.controls.Ticker import Ticker
+from ocd_app.ui.controls.Veil import Veil
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Observable
@@ -495,6 +496,20 @@ def test_a_popup_view_is_centered_over_a_modal_layer(theme: Theme) -> None:
     root.dispatch_event(click(popup.button.rect.center))
 
     assert clicks == []
+    assert popup.view_model.clicks == 1
+
+
+def test_a_veiled_popup_view_darkens_the_screen_under_it(theme: Theme) -> None:
+    shown = Observable(False)
+    popup = ClickPopup(theme, ClickViewModel())
+    root = mount(Node(children=[Dynamic(shown, lambda show: PopupHost(popup, veil=True) if show else None)]))
+
+    shown.value = True
+
+    assert [node.rect for node in root.walk() if isinstance(node, Veil)] == [SCREEN]
+    assert SCREEN in root.take_dirty()  # the whole screen is darkened
+    assert popup.content.rect.center == SCREEN.center
+    root.dispatch_event(click(popup.button.rect.center))
     assert popup.view_model.clicks == 1
 
 
