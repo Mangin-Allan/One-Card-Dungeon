@@ -4,7 +4,7 @@ import os
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pygame
 import pytest
@@ -15,7 +15,7 @@ from ocd_app.ui.Column import Column
 from ocd_app.ui.controls.ButtonNode import ButtonNode
 from ocd_app.ui.controls.Dynamic import Dynamic
 from ocd_app.ui.controls.Label import Label
-from ocd_app.ui.controls.ListBox import ListBox, ListItem
+from ocd_app.ui.controls.ListBox import ListBox
 from ocd_app.ui.controls.Loading import Loading
 from ocd_app.ui.controls.Modal import Modal
 from ocd_app.ui.controls.Panel import Panel
@@ -24,6 +24,7 @@ from ocd_app.ui.controls.PopupHost import PopupHost
 from ocd_app.ui.controls.ScrollBar import ScrollBar
 from ocd_app.ui.controls.Shortcut import Shortcut
 from ocd_app.ui.controls.TextField import TextField
+from ocd_app.ui.controls.TextRow import TextRow
 from ocd_app.ui.controls.Ticker import Ticker
 from ocd_app.ui.controls.Veil import Veil
 from ocd_app.ui.Insets import Insets
@@ -268,24 +269,45 @@ def test_a_paragraph_wraps_its_text_to_its_width(theme: Theme) -> None:
 # --- List box ------------------------------------------------------------------------
 
 
+def text_rows(theme: Theme, count: int, on_click: Callable[[int], object] | None = None) -> tuple[Node, ...]:
+    """Rows of text, each telling its index when it is clicked."""
+    return tuple(
+        TextRow(theme, f"line {index}", on_click=None if on_click is None else lambda index=index: on_click(index))
+        for index in range(count)
+    )
+
+
 def test_the_wheel_scrolls_the_list_under_the_mouse(theme: Theme) -> None:
     selected: list[int] = []
-    items = tuple(ListItem(f"line {index}") for index in range(20))
-    list_box = ListBox(theme, items, on_select=selected.append, row_height=40, padding=0)
-    other = ListBox(theme, items, row_height=40, padding=0)
+    list_box = ListBox(text_rows(theme, 20, selected.append), row_height=40, padding=0)
+    other = ListBox(text_rows(theme, 20), row_height=40, padding=0)
     root = mount(Row(children=[list_box, other]))
 
     root.dispatch_event(motion(list_box.rect.center))
     root.dispatch_event(wheel(-2))
-    root.dispatch_event(click(list_box.row_rect(2).center))
+    root.dispatch_event(click(list_box.items[2].rect.center))
 
     assert (list_box.scroll, other.scroll) == (2, 0)
     assert selected == [2]
 
 
+def test_a_list_with_a_number_of_rows_shrinks_them_to_fit(theme: Theme) -> None:
+    list_box = ListBox(text_rows(theme, 6), rows=3, row_height=100, gap=10, padding=0)
+    mount(Align(list_box, anchor="top"))  # the screen is shorter than 3 rows of 100
+
+    height = list_box.shown_row_height
+    assert height == (list_box.rect.height - 2 * 10) // 3
+    assert [row.visible for row in list_box.items] == [True] * 3 + [False] * 3
+    assert list_box.items[1].rect.top == list_box.items[0].rect.bottom + 10
+
+    list_box.scroll_by(5)
+
+    assert [row.visible for row in list_box.items] == [False] * 3 + [True] * 3
+
+
 def test_the_scroll_stays_within_a_shorter_list(theme: Theme) -> None:
-    items = Observable(tuple(ListItem(str(index)) for index in range(20)))
-    list_box = ListBox(theme, items, row_height=30, padding=0)
+    items = Observable(text_rows(theme, 20))
+    list_box = ListBox(items, row_height=30, padding=0)
     mount(list_box)
     list_box.scroll_by(100)
     assert list_box.scroll == 20 - 10
@@ -296,9 +318,8 @@ def test_the_scroll_stays_within_a_shorter_list(theme: Theme) -> None:
 
 
 def test_a_wheel_with_a_position_scrolls_the_list_at_that_position(theme: Theme) -> None:
-    items = tuple(ListItem(f"line {index}") for index in range(20))
-    first = ListBox(theme, items, row_height=40, padding=0)
-    second = ListBox(theme, items, row_height=40, padding=0)
+    first = ListBox(text_rows(theme, 20), row_height=40, padding=0)
+    second = ListBox(text_rows(theme, 20), row_height=40, padding=0)
     root = mount(Row(children=[first, second]))
     root.dispatch_event(motion(first.rect.center))
 
@@ -309,7 +330,7 @@ def test_a_wheel_with_a_position_scrolls_the_list_at_that_position(theme: Theme)
 
 def scrolled_list(theme: Theme, count: int) -> tuple[RootNode, ListBox, ScrollBar]:
     """A list of 30 pixels high lines (10 fit on the screen) and its scroll bar."""
-    list_box = ListBox(theme, tuple(ListItem(f"line {index}") for index in range(count)), row_height=30, padding=0)
+    list_box = ListBox(text_rows(theme, count), row_height=30, padding=0)
     bar = ScrollBar(theme, list_box, width=10)
     root = mount(Row(gap=12, children=[list_box, bar]))
     return root, list_box, bar

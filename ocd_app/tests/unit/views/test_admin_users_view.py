@@ -89,12 +89,12 @@ def test_the_actions_fit_the_smallest_window(view: AdminUsersView, screen: Surfa
 
 
 def test_the_allowed_actions_follow_the_selected_account(view: AdminUsersView) -> None:
-    view.handle_event(click(view.player_list.row_rect(0).center))
+    view.handle_event(click(view.player_list.items[0].rect.center))
     assert view.view_model.selected_id.value == 1
     assert view.player_list.items[0].selected
     assert view.delete_button.enabled is False  # not oneself
 
-    view.handle_event(click(view.player_list.row_rect(1).center))
+    view.handle_event(click(view.player_list.items[1].rect.center))
     assert view.delete_button.enabled is True
     assert view.role_button.label == "admin_promote"
 
@@ -105,7 +105,7 @@ def test_the_allowed_actions_follow_the_selected_account(view: AdminUsersView) -
 
 
 def test_the_password_is_typed_after_a_click_on_its_field(view: AdminUsersView) -> None:
-    view.handle_event(click(view.player_list.row_rect(1).center))
+    view.handle_event(click(view.player_list.items[1].rect.center))
     view.handle_event(text_input("ignored"))  # not focused yet
     assert view.view_model.password.value == ""
 
@@ -122,12 +122,12 @@ def test_the_password_is_typed_after_a_click_on_its_field(view: AdminUsersView) 
     assert service.password_updates == [(2, "secre")]
     assert view.password_field.text == ""
 
-    view.handle_event(click(view.player_list.row_rect(0).center))  # elsewhere: the field loses the keys
+    view.handle_event(click(view.player_list.items[0].rect.center))  # elsewhere: the field loses the keys
     assert not view.password_field.focused
 
 
 def test_a_deletion_is_confirmed_then_escape_cancels_or_leaves(view: AdminUsersView) -> None:
-    view.handle_event(click(view.player_list.row_rect(1).center))
+    view.handle_event(click(view.player_list.items[1].rect.center))
     view.handle_event(click(view.delete_button.rect.center))
     assert view.confirm_button.visible and view.cancel_button.visible
     assert not view.delete_button.visible
@@ -155,7 +155,7 @@ def test_the_wheel_scrolls_the_list_under_the_mouse(view: AdminUsersView) -> Non
     view.handle_event(Event(pygame.MOUSEWHEEL, x=0, y=-3))  # no position: where the mouse was seen last
     assert list_box.scroll == 3
 
-    view.handle_event(click(list_box.row_rect(3).center))  # the first line shown
+    view.handle_event(click(list_box.items[3].rect.center))  # the first line shown
     assert view.view_model.selected_id.value == 3
 
 
@@ -200,7 +200,7 @@ def test_dragging_the_scroll_bar_scrolls_the_accounts_and_pushes_only_the_list(
 
 
 def test_the_screen_pushes_only_what_changes(view: AdminUsersView, screen: Surface) -> None:
-    row = view.player_list.row_rect(1).center
+    row = view.player_list.items[1].rect.center
     with UpdateSpy(screen) as spy:
         updates = play(view, spy, [
             motion(view.back_button.rect.center),
