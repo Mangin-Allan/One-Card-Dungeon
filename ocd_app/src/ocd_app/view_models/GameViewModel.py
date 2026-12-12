@@ -17,6 +17,7 @@ from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.DiceTrayViewModel import DiceTrayViewModel
+from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.game.BoardInfo import BoardInfo
 from ocd_app.view_models.game.GameControls import GameControls
@@ -62,10 +63,9 @@ class GameViewModel:
     state sent by the game server), ``refresh`` publishes what the screen shows, and only the
     parts that changed are redrawn. The buttons and the map call the commands of the screen
     (``roll``, ``validate_dice``, ``finish_turn``, ``click_tile``...), which play the actions of
-    the turn and publish the result. The pause menu and the rewards of the end of the level have
-    their own view model, published in ``pause_menu`` and ``end_level``: the screen shows them over
-    the game, which stays behind. Once the game is over, its popup opens at the next frame, over
-    the screen drawn with the last move.
+    the turn and publish the result. The popups of the screen (the pause menu, the rewards of the
+    end of the level, the end of the game) have their own view model, published in ``pause_menu``,
+    ``end_level`` and ``end_game``: the screen shows them over the game, which stays behind.
 
     Attributes:
         game_manager (IGameManagerService): The game.
@@ -76,8 +76,8 @@ class GameViewModel:
         player_index (int): The index of this player in the map.
         player_view_model (PlayerViewModel): What the character of the player changes (skill, dice assignment).
         audio (AudioManager): The sounds played by the actions.
-        tasks (Tasks): What the screen waits for (the states of the game server, the popups), cancelled
-            when the screen goes away.
+        tasks (Tasks): What the screen waits for (the states of the game server, and the end of the
+            game through its child group), cancelled when the screen goes away.
         dice (DiceTrayViewModel): The dice of the player: their roll, and where they are placed.
         board_info, monster_info, player_info, partner_info, controls (Observable): What the map,
             the panels and the buttons show (see view_models/game).
@@ -91,6 +91,7 @@ class GameViewModel:
             them again now (never while they roll).
         pause_menu (Observable[PauseMenuViewModel | None]): The open pause menu.
         end_level (Observable[EndLvlViewModel | None]): The open rewards popup of the end of the level.
+        end_game (Observable[EndGameViewModel | None]): The open popup of the end of the game.
 
     Methods:
         monster_name, monster_stats, player_stats, player_dice, grid_size (property):
@@ -105,8 +106,8 @@ class GameViewModel:
             Whether the player is dead in multiplayer: it watches the other one until the next level.
         should_open_end_level (property) -> bool:
             Whether the rewards popup is to be opened: the level is over and no reward is chosen yet.
-        open_victory(self) -> None:
-            Open the victory popup.
+        open_victory, open_game_over (self) -> None:
+            Open the popup of the end of the game, won or lost.
         open_end_level(self) -> None:
             Open the rewards popup of the end of the level.
         open_pause_menu(self) -> None:
@@ -163,7 +164,7 @@ class GameViewModel:
         Args:
             game_manager (IGameManagerService): The game.
             audio (AudioManager | None): The sounds of the game (the shared manager if not given).
-            navigation_manager (NavigationManager | None): Used to open the end of game popup (None in some tests).
+            navigation_manager (NavigationManager | None): Used to leave the game (None in some tests).
             save_service (ISaveService | None): Where the game is saved (the shared service if not given).
 
         Raises:
@@ -204,7 +205,7 @@ class GameViewModel:
         self.dice = DiceTrayViewModel()
         self._last_rolled_dice: tuple[int, ...] = self.player_dice  # the dice seen: a new roll is shown rolling
         self._monster_turn = False  # multiplayer: the turn is ended, the server makes the monsters play
-        self._ending = False  # the popup of the end of the game or of the level opens at the next frame
+        self._ending = False  # the popup of the end of the game or of the level is open
         self._sync_dice()
         self.board_info: Observable[BoardInfo] = Observable(self._board_info())
         self.monster_info: Observable[MonsterInfo] = Observable(self._monster_info())
@@ -214,6 +215,7 @@ class GameViewModel:
         self.syncing: Observable[bool] = Observable(game_manager.is_multiplayer and not game_manager.synced)
         self.pause_menu: Observable[PauseMenuViewModel | None] = Observable(None)
         self.end_level: Observable[EndLvlViewModel | None] = Observable(None)
+        self.end_game: Observable[EndGameViewModel | None] = Observable(None)
 
         driver = game_manager.bot_driver
         self.bot_paused: Observable[bool] = Observable(driver is not None and driver.paused)
@@ -340,17 +342,8 @@ class GameViewModel:
         return self.is_state_active(StateWin)
 
     def open_victory(self) -> None:
-        """Open the victory popup over the screen, which becomes its darkened background."""
-        if self.navigation_manager is None:
-            return
-        from ocd_app.views.EndGameView import EndGameView
-
-        self._discard_crash_copy()
-        level = self.level
-        game_manager = self.game_manager
-        self.navigation_manager.goto(
-            lambda screen, manager: EndGameView(screen, manager, won=True, level=level, game_manager=game_manager)
-        )
+        """Open the victory popup over the screen."""
+        self._open_end_game(won=True)
 
     def _discard_crash_copy(self) -> None:
         """The game is over: there is nothing left to go on with in its crash copy."""
@@ -359,17 +352,13 @@ class GameViewModel:
 
     def open_game_over(self) -> None:
         """Open the game over popup over the screen."""
-        if self.navigation_manager is None:
-            return
-        from ocd_app.views.EndGameView import EndGameView
+        self._open_end_game(won=False)
 
+    def _open_end_game(self, won: bool) -> None:
+        """The popup of the end of the game: it follows the game server in a group of the screen."""
         self._discard_crash_copy()
-        level = self.level
-        game_manager = self.game_manager
-        self.navigation_manager.goto(
-            lambda screen, manager: EndGameView(
-                screen, manager, won=False, level=level, game_manager=game_manager
-            )
+        self.end_game.value = EndGameViewModel(
+            won, self.level, self.navigation_manager, self.game_manager, tasks=self.tasks.child()
         )
 
     def open_end_level(self) -> None:
@@ -1158,25 +1147,20 @@ class GameViewModel:
 
     def _end_if_over(self) -> None:
         """
-        Once the game or the level is over, open its popup: the rewards of the level over the screen,
-        which shows the last move behind them, the end of the game at the next frame, over the screen
-        drawn with the last move. Nothing can be played while it is open.
+        Once the game or the level is over, open its popup over the screen, which shows the last move
+        behind it. Nothing can be played while it is open.
         """
         if self._ending or not (self.is_won or self.should_open_end_level or self.is_game_over):
             return
         self._ending = True
         self.pause_menu.value = None  # a popup at a time
-        if not self.is_won and self.should_open_end_level:
-            self.open_end_level()
-        else:
-            self.tasks.later(self._open_end_game)
-        self.refresh()
-
-    def _open_end_game(self) -> None:
         if self.is_won:
             self.open_victory()
-        elif self.is_game_over:
+        elif self.should_open_end_level:
+            self.open_end_level()
+        else:
             self.open_game_over()
+        self.refresh()
 
     def on_network_update(self) -> None:
         """
@@ -1205,7 +1189,7 @@ class GameViewModel:
         A tick of the timer of the bots (on the thread of the game loop): the bot partner plays its
         next step (it comes back like a move of a remote player), then the bot of the player, once
         the dice have stopped rolling. In the rewards popup, the bot chooses its reward; nothing is
-        played while the pause menu is open, nor once the game is over.
+        played while the pause menu or the end of the game is open.
         """
         end_level = self.end_level.value
         if end_level is not None:

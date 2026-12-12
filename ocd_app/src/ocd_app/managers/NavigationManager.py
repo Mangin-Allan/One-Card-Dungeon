@@ -8,7 +8,7 @@ from pygame.surface import Surface
 
 # Something that builds a view from the screen and the manager: a view class
 # (``HomeView``), or a function giving extra arguments
-# (``lambda screen, manager: EndGameView(screen, manager, won=True, level=2)``).
+# (``lambda screen, manager: NewGameView(screen, manager, player_count=2)``).
 ViewFactory = Callable[[Surface, "NavigationManager"], AbcView]
 
 

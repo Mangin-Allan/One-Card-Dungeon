@@ -15,18 +15,18 @@ if TYPE_CHECKING:
 
 class EndGameViewModel:
     """
-    The content of the popup shown when the game ends (victory or defeat).
+    The content of the popup shown over the game screen when the game ends (victory or defeat).
 
     Attributes:
         won (bool): If the game is won.
         level (int): The index (starting at 0) of the level where the game ended.
         navigation_manager (NavigationManager | None): Used to leave the popup (None in some tests).
         game_manager (IGameManagerService | None): The game that ended. In online multiplayer,
-            player 1 chooses for both: play the same game again (the server sends it to both) or go
-            back to the menu (leaving the game sends player 2 to the menu too); player 2 waits. A
-            game with a bot partner is chosen for like a solo game.
-        tasks (Tasks): The updates of the game server followed while the popup is shown
-            (cancelled with the view).
+            player 1 chooses for both: a new game (both players go back to the New Game screen) or
+            the menu (leaving the game sends player 2 to the menu too); player 2 waits, or leaves
+            the party. A game with a bot partner is chosen for like a solo game.
+        tasks (Tasks): The updates of the game server followed while the popup is shown (cancelled
+            when the popup leaves the screen, or with the game screen).
         waits_for_player_one (bool): Whether this player waits for the choice of player 1 (the
             buttons are then hidden).
 
@@ -35,6 +35,8 @@ class EndGameViewModel:
             Play again.
         menu(self) -> None:
             Go back to the main menu.
+        leave_party(self) -> None:
+            Player 2 stops waiting: leave the party and go back to the main menu.
         on_network_update(self) -> None:
             Follow the choice of player 1 sent by the server: the menu, or the game again.
     """
@@ -45,6 +47,7 @@ class EndGameViewModel:
         level: int,
         navigation_manager: NavigationManager | None = None,
         game_manager: IGameManagerService | None = None,
+        tasks: Tasks | None = None,
     ) -> None:
         """
         Create the content of the popup.
@@ -54,12 +57,14 @@ class EndGameViewModel:
             level (int): The index (starting at 0) of the level where the game ended.
             navigation_manager (NavigationManager | None): Used to leave the popup.
             game_manager (IGameManagerService | None): The game that ended (needed in multiplayer).
+            tasks (Tasks | None): The group of the popup, made by the game screen with
+                ``tasks.child()`` (a group of its own if not given).
         """
         self.won: bool = won
         self.level: int = level
         self.navigation_manager = navigation_manager
         self.game_manager = game_manager
-        self.tasks = Tasks()
+        self.tasks = Tasks() if tasks is None else tasks
         self.waits_for_player_one: bool = (
             game_manager is not None and self._is_online and game_manager.player_index != 0
         )
@@ -136,10 +141,17 @@ class EndGameViewModel:
         if self.navigation_manager is None or self.waits_for_player_one:
             return
         self._leave_game()
-        # Imported here: the home screen leads to the game, which opens this popup.
-        from ocd_app.views.HomeView import HomeView
+        self._go_home()
 
-        self.navigation_manager.goto(HomeView)
+    def leave_party(self) -> None:
+        """Player 2 stops waiting for player 1: leave the party and the game, then the main menu."""
+        if self.navigation_manager is None or not self.waits_for_player_one:
+            return
+        from ocd_app.shared.IPartyService import IPartyService
+
+        IPartyService.instance().leave_party()
+        self._leave_game()
+        self._go_home()
 
     def _leave_game(self) -> None:
         """Leave a game of two players (the connection, or the computations of the bot partner)."""
@@ -149,3 +161,11 @@ class EndGameViewModel:
         if gm.auto_save is not None:
             gm.auto_save.stop()
         gm.leave()
+
+    def _go_home(self) -> None:
+        if self.navigation_manager is None:
+            return
+        # Imported here: the home screen leads to the game, which opens this popup.
+        from ocd_app.views.HomeView import HomeView
+
+        self.navigation_manager.goto(HomeView)

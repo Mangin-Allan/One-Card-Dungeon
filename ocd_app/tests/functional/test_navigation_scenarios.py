@@ -17,7 +17,7 @@ from ocd_app.services.RedrawCheck import UpdateSpy, play
 from ocd_app.services.RedrawCheck import click as click_event
 from ocd_app.ui.controls.ButtonNode import ButtonNode
 from ocd_app.ui.controls.PopupHost import PopupHost
-from ocd_app.views.EndGameView import EndGameView
+from ocd_app.views.game.EndGamePopupView import EndGamePopupView
 from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
@@ -224,7 +224,10 @@ def test_ending_the_turn_on_the_cleared_last_level_shows_the_victory(app: AppDri
     game.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
     last_level = app.view
 
-    app.click(last_level.action_buttons[StatePlayer].rect.center)  # type: ignore[attr-defined]
+    assert isinstance(last_level, GameView)
 
-    assert isinstance(app.view, EndGameView)
-    assert app.view.view_model.won
+    app.click(last_level.action_buttons[StatePlayer].rect.center)
+
+    end = shown_popup(last_level)
+    assert isinstance(end, EndGamePopupView)
+    assert end.view_model.won

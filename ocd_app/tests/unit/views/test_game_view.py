@@ -29,7 +29,7 @@ from ocd_app.view_models.BotStepKind import BotStepKind
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceRollAnimation import DiceRollAnimation
 from ocd_app.view_models.DiceSlot import DiceSlot
-from ocd_app.views.EndGameView import EndGameView
+from ocd_app.views.game.EndGamePopupView import EndGamePopupView
 from ocd_app.views.game.EndLevelPopupView import EndLevelPopupView
 from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
 from ocd_app.views.GameView import GameView
@@ -455,17 +455,17 @@ def test_the_game_under_the_pause_menu_waits_until_it_is_resumed() -> None:
     assert [type(action) for action in game.executed] == [RollDiceAction]
 
 
-def test_the_end_of_the_game_opens_at_the_next_frame_over_the_last_move() -> None:
+def test_the_end_of_the_game_opens_over_the_last_move() -> None:
     view, _, game = create_game_view(StatePlayer)
     game.on_next = lambda: game.set_state(StateGameOver)
 
     press(view, view.action_buttons[StatePlayer].rect.center)
 
-    # The screen shows the end of the turn first, and nothing can be played meanwhile.
+    (end,) = shown_popups(view, EndGamePopupView)
+    assert not end.view_model.won
+    # The game stays behind the popup, and nothing can be played there anymore.
     assert view.navigation_manager.current_view is view
     assert not any(button.visible for button in view.action_buttons.values())
-    MainThreadExecutor.run_pending()
-    assert isinstance(view.navigation_manager.current_view, EndGameView)
 
 
 def go_to_the_next_level(game: FakeGameManagerService) -> None:

@@ -2,7 +2,6 @@ from collections.abc import Callable
 from ctypes import ArgumentError
 from unittest.mock import Mock
 
-import ocd_app.views.EndGameView as end_game_module
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from fakes.FakeSaveService import FakeSaveService
@@ -724,21 +723,29 @@ def test_the_game_is_won_in_state_win() -> None:
     assert vm.is_won
 
 
-def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_open_victory_shows_the_won_end_of_game() -> None:
     gm = build_game_manager()
     gm.set_state(StateWin)
     navigation = Mock()
     vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
-    end_game_view = Mock()
-    monkeypatch.setattr(end_game_module, "EndGameView", end_game_view)
 
     vm.open_victory()
-    open_end = navigation.goto.call_args.args[0]
-    open_end("screen", "manager")
 
-    end_game_view.assert_called_once_with(
-        "screen", "manager", won=True, level=vm.level, game_manager=gm
-    )
+    end = vm.end_game.value
+    assert end is not None
+    assert (end.won, end.level, end.game_manager, end.navigation_manager) == (True, vm.level, gm, navigation)
+    navigation.goto.assert_not_called()  # the popup opens over the game
+
+
+def test_the_end_of_the_game_follows_the_server_in_a_group_of_the_screen() -> None:
+    vm = GameViewModel(build_game_manager(), Mock(), navigation_manager=Mock())
+    vm.open_game_over()
+    end = vm.end_game.value
+    assert end is not None and not end.won
+
+    vm.tasks.cancel()  # the game screen goes away
+
+    assert end.tasks.cancelled
 
 
 # --- help zones -------------------------------------------------------------------
@@ -1004,15 +1011,6 @@ def test_rollback_last_action_returns_false_when_the_manager_refuses(
 
     assert not vm.rollback_last_action()
     reverse.assert_called_once_with(1)
-
-
-def test_open_game_over() -> None:
-    navigation = Mock()
-    vm = GameViewModel(build_game_manager(), Mock(), navigation_manager=navigation)
-
-    vm.open_game_over()
-
-    assert navigation.goto.call_count == 1
 
 
 def test_the_reward_closes_its_popup_and_the_game_goes_on() -> None:
