@@ -2,22 +2,15 @@
 
 from __future__ import annotations
 
-from enum import Enum
 from typing import TYPE_CHECKING
 
+from ocd_app.shared.Tasks import Tasks
 from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateWin import StateWin
 
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager
     from ocd_app.shared.IGameManagerService import IGameManagerService
-
-
-class EndGameWaitingStatus(Enum):
-    """Semantic state shown while this player waits for the other player."""
-
-    RESTARTING = "restarting"
-    WAITING_FOR_PLAYER_ONE = "waiting_for_player_one"
 
 
 class EndGameViewModel:
@@ -28,17 +21,20 @@ class EndGameViewModel:
         won (bool): If the game is won.
         level (int): The index (starting at 0) of the level where the game ended.
         navigation_manager (NavigationManager | None): Used to leave the popup (None in some tests).
-        game_manager (IGameManagerService | None): The game that ended. In multiplayer, player 1
-            chooses for both: play the same game again (the server sends it to both) or go back to
-            the menu (leaving the game sends player 2 to the menu too); player 2 waits.
+        game_manager (IGameManagerService | None): The game that ended. In online multiplayer,
+            player 1 chooses for both: play the same game again (the server sends it to both) or go
+            back to the menu (leaving the game sends player 2 to the menu too); player 2 waits. A
+            game with a bot partner is chosen for like a solo game.
+        tasks (Tasks): The updates of the game server followed while the popup is shown
+            (cancelled with the view).
+        waits_for_player_one (bool): Whether this player waits for the choice of player 1 (the
+            buttons are then hidden).
 
     Methods:
         replay(self) -> None:
             Play again.
         menu(self) -> None:
             Go back to the main menu.
-        waiting_status(self) -> EndGameWaitingStatus | None:
-            Whether the player waits for player 1 or for the restarted game.
         on_network_update(self) -> None:
             Follow the choice of player 1 sent by the server: the menu, or the game again.
     """
@@ -63,24 +59,20 @@ class EndGameViewModel:
         self.level: int = level
         self.navigation_manager = navigation_manager
         self.game_manager = game_manager
-        self._restarting = False
+        self.tasks = Tasks()
+        self.waits_for_player_one: bool = (
+            game_manager is not None and self._is_online and game_manager.player_index != 0
+        )
+        if game_manager is not None and self._is_online:
+            # Called by the thread of the connection: the update is applied at the next frame,
+            # unless the popup is closed meanwhile.
+            game_manager.set_on_state_updated(lambda: self.tasks.later(self.on_network_update))
 
     @property
-    def _is_multiplayer(self) -> bool:
-        return self.game_manager is not None and self.game_manager.is_multiplayer
-
-    @property
-    def _chooses(self) -> bool:
-        """Whether this player chooses what comes next: always in solo, player 1 in multiplayer."""
-        return not self._is_multiplayer or (self.game_manager is not None and self.game_manager.player_index == 0)
-
-    @property
-    def waiting_status(self) -> EndGameWaitingStatus | None:
-        if self._restarting:
-            return EndGameWaitingStatus.RESTARTING
-        if not self._chooses:
-            return EndGameWaitingStatus.WAITING_FOR_PLAYER_ONE
-        return None
+    def _is_online(self) -> bool:
+        """Whether player 2 is someone else: a game with a bot partner is played on this computer."""
+        gm = self.game_manager
+        return gm is not None and gm.is_multiplayer and not gm.has_partner_bot
 
     def on_network_update(self) -> None:
         """
@@ -88,7 +80,7 @@ class EndGameViewModel:
         game, or the game screen once the server has started the game again.
         """
         gm = self.game_manager
-        if gm is None or self.navigation_manager is None or not gm.is_multiplayer:
+        if gm is None or self.navigation_manager is None or not self._is_online:
             return
         if gm.has_ended:
             if gm.auto_save is not None:
@@ -118,39 +110,42 @@ class EndGameViewModel:
 
     def replay(self) -> None:
         """
-        Play again: the New Game screen, to start a new game. In multiplayer, player 1 starts
+        Play again: the New Game screen, to start a new game. In online multiplayer, player 1 starts
         a new shared setup and player 2 joins it from the party update.
         """
-        if self._is_multiplayer:
-            if self._chooses and not self._restarting and self.game_manager is not None:
-                self._restarting = True
-                from ocd_app.shared.IPartyService import IPartyService
-
-                IPartyService.instance().set_launch_mode("newGame")
-                if self.game_manager.auto_save is not None:
-                    self.game_manager.auto_save.stop()
-                self.game_manager.leave()
-                if self.navigation_manager is not None:
-                    from ocd_app.views.NewGameView import NewGameView
-
-                    self.navigation_manager.goto(
-                        lambda screen, manager: NewGameView(screen, manager, player_count=2)
-                    )
+        if self.waits_for_player_one:
             return
+        online = self._is_online
+        if online:
+            from ocd_app.shared.IPartyService import IPartyService
+
+            IPartyService.instance().set_launch_mode("newGame")
+        self._leave_game()
         if self.navigation_manager is None:
             return
         # Imported here: the New Game screen leads to the game, which opens this popup.
         from ocd_app.views.NewGameView import NewGameView
 
-        self.navigation_manager.goto(NewGameView)
+        if online:
+            self.navigation_manager.goto(lambda screen, manager: NewGameView(screen, manager, player_count=2))
+        else:
+            self.navigation_manager.goto(NewGameView)
 
     def menu(self) -> None:
         """Go back to the main menu. In multiplayer, player 1 leaves the game: player 2 goes back too."""
-        if self.navigation_manager is None or not self._chooses:
+        if self.navigation_manager is None or self.waits_for_player_one:
             return
-        if self._is_multiplayer and self.game_manager is not None:
-            self.game_manager.leave()
+        self._leave_game()
         # Imported here: the home screen leads to the game, which opens this popup.
         from ocd_app.views.HomeView import HomeView
 
         self.navigation_manager.goto(HomeView)
+
+    def _leave_game(self) -> None:
+        """Leave a game of two players (the connection, or the computations of the bot partner)."""
+        gm = self.game_manager
+        if gm is None or not gm.is_multiplayer:
+            return
+        if gm.auto_save is not None:
+            gm.auto_save.stop()
+        gm.leave()

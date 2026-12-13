@@ -8,9 +8,8 @@ from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.shared.IGameManagerService import IGameManagerService
-from ocd_app.view_models.EndGameViewModel import EndGameViewModel, EndGameWaitingStatus
+from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.views.AbcView import AbcView
-from ocd_app.views.GameView import NETWORK_STATE_UPDATED
 from pygame.rect import Rect
 from pygame.surface import Surface
 
@@ -37,6 +36,8 @@ class EndGameView(AbcView):
             Run the actions that match a pygame event, redraw when the hovered button changes.
         draw(self) -> None:
             Draw the backdrop, the veil and the popup.
+        dispose(self) -> None:
+            Stop following the game server.
     """
 
     PANEL_SIZE: tuple[int, int] = (480, 360)
@@ -68,7 +69,7 @@ class EndGameView(AbcView):
         self.i18n = InternationalisationService.getInstance()
         self.view_model: EndGameViewModel = EndGameViewModel(won, level, navigation_manager, game_manager)
         self.backdrop: Surface = screen.copy()
-        self.actions: dict[str, Callable[[], None]] = {"replay": self._replay, "menu": self.view_model.menu}
+        self.actions: dict[str, Callable[[], None]] = {"replay": self.view_model.replay, "menu": self.view_model.menu}
         self.panel: Rect = Rect((0, 0), self.PANEL_SIZE)
         self.panel.center = (screen_size[0] // 2, screen_size[1] // 2)
         self.buttons: list[Button] = []
@@ -103,7 +104,7 @@ class EndGameView(AbcView):
 
     def _build_buttons(self) -> None:
         """Create the buttons of the view model: none while the player waits (multiplayer)."""
-        if self.view_model.waiting_status is not None:
+        if self.view_model.waits_for_player_one:
             self.buttons = []
             return
         labels = {
@@ -119,13 +120,6 @@ class EndGameView(AbcView):
             rect.top = first_top + button_index * step
             self.buttons.append(Button(rect, self.theme, label, self.actions[action], primary=action == "replay"))
 
-    def _replay(self) -> None:
-        """Start a new game; only redraw the waiting popup if it remains the current view."""
-        self.view_model.replay()
-        if self.view_model.waiting_status is not None and self.navigation_manager.current_view is self:
-            self._build_buttons()
-            self.refresh()
-
     def handle_event(self, event: pygame.event.Event) -> None:
         """
         Run the actions that match a pygame event.
@@ -135,9 +129,7 @@ class EndGameView(AbcView):
         Args:
             event (pygame.event.Event): The event to handle.
         """
-        if event.type == NETWORK_STATE_UPDATED:
-            self.view_model.on_network_update()
-        elif event.type == pygame.MOUSEMOTION:
+        if event.type == pygame.MOUSEMOTION:
             self.refresh_rects([button.rect for button in self.buttons if button.update_hover(event.pos)])
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for button in self.buttons:
@@ -172,13 +164,11 @@ class EndGameView(AbcView):
         button: Button
         for button in self.buttons:
             button.draw(self.screen)
-        waiting_status = self.view_model.waiting_status
-        if waiting_status is not None:
-            waiting_key = (
-                "end_game_restarting"
-                if waiting_status is EndGameWaitingStatus.RESTARTING
-                else "end_game_waiting_for_player_one"
-            )
-            waiting_text = self.i18n.getValue(waiting_key)
+        if self.view_model.waits_for_player_one:
+            waiting_text = self.i18n.getValue("end_game_waiting_for_player_one")
             waiting: Surface = self.theme.get_font(18).render(waiting_text, False, self.theme.GRIS_TEXTE)
             self.screen.blit(waiting, waiting.get_rect(center=(self.panel.centerx, self.panel.bottom - 70)))
+
+    def dispose(self) -> None:
+        """Stop following the game server: the popup is closed."""
+        self.view_model.tasks.cancel()
