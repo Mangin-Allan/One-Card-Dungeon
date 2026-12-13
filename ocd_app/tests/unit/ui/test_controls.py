@@ -398,7 +398,7 @@ def test_the_loading_veil_blocks_the_screen_while_shown(theme: Theme) -> None:
     assert keys == []
 
 
-def test_the_loading_dots_redraw_only_their_box(theme: Theme) -> None:
+def test_the_loading_dots_redraw_only_their_label(theme: Theme) -> None:
     loading = Loading(theme, "Wait", visible=True)
     root = mount(loading)
 
@@ -406,7 +406,7 @@ def test_the_loading_dots_redraw_only_their_box(theme: Theme) -> None:
     assert root.take_dirty() == []
     root.update(1)
 
-    assert root.take_dirty() == [loading.box()]
+    assert root.take_dirty() == [loading.label.rect]
     assert loading.text == "Wait."
 
 
