@@ -35,6 +35,21 @@ def test_disabled_button_ignores_clicks() -> None:
     assert calls == []
 
 
+def test_a_disabled_button_still_shows_that_it_is_selected() -> None:
+    def background(button: Button) -> tuple[int, int, int]:
+        surface = pygame.Surface((120, 70))
+        button.draw(surface)
+        return surface.get_at((15, 15))[:3]
+
+    button: Button = make_button([])
+    button.enabled = False
+    greyed = background(button)
+    button.selected = True
+
+    assert background(button) != greyed
+    assert background(button) == background(Button(RECT, Theme(), "Go", lambda: None, primary=True))
+
+
 def test_a_long_label_stays_inside_the_button() -> None:
     pygame.init()
     button = Button(pygame.Rect(40, 10, 90, 32), Theme(), "Soigner (PV : 3/6)", lambda: None)

@@ -20,7 +20,7 @@ class Button:
         on_click (Callable[[], None]): The function called when the button is clicked.
         primary (bool): Whether the button uses the accent color (main action of a screen).
         enabled (bool): Whether the button reacts to clicks. A disabled button is greyed out.
-        selected (bool): Whether the button is highlighted as the current choice.
+        selected (bool): Whether the button is highlighted as the current choice (even when disabled).
         hovered (bool): Whether the mouse is over the button. Set by update_hover, read by draw:
             draw never reads the mouse itself, so the view knows when to redraw the button.
 
@@ -108,15 +108,15 @@ class Button:
 
     def draw(self, surface: Surface) -> None:
         """
-        Render the button: its color depends on its state (disabled, selected or primary, hovered).
+        Render the button: its color depends on its state (selected, disabled, primary, hovered).
 
         Args:
             surface (Surface): The surface on which the button is drawn.
         """
-        if not self.enabled:
-            background, text_color = self.theme.FER_NOIR, self.theme.GRIS_BORD
-        elif self.selected or self.primary:
+        if self.selected or (self.enabled and self.primary):  # a disabled button still shows the current choice
             background, text_color = self.theme.CUIVRE_CLAIR, self.theme.CHARBON
+        elif not self.enabled:
+            background, text_color = self.theme.FER_NOIR, self.theme.GRIS_BORD
         elif self.hovered:
             background, text_color = self.theme.CUIVRE, self.theme.OS_CLAIR
         else:
