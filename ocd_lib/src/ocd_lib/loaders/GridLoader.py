@@ -26,6 +26,8 @@ class GridLoader(ILoader[list[Grid]]):
 
     def load_data(self, data: object) -> list[Grid]:
         """Load grids from an already decoded JSON object."""
+        # TODO: validate every level (value types, rows of equal length, a monster tile, a player
+        # spawn, a known monster name): some broken maps are accepted here and crash during the game.
         if not isinstance(data, dict):
             raise TypeError("The JSON file must contain a board object.")
         data = cast(dict[str, Any], data)
