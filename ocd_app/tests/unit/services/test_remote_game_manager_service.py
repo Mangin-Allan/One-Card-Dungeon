@@ -13,7 +13,6 @@ from ocd_lib.managers.GameManager import GameManager
 from ocd_lib.models.board.Board import Board
 from ocd_lib.state.StateEndLvl import StateEndLvl
 from ocd_lib.state.StateMonster import StateMonster
-from ocd_lib.state.StateRollDice import StateRollDice
 
 
 @pytest.fixture
@@ -233,19 +232,3 @@ def test_the_skill_and_its_state_go_through_the_server(bridge: MagicMock) -> Non
     assert board.players[0].skill_available is False
     assert board.players[1].range_total == 7
     assert service.rewarded_players == [1]
-
-
-def test_a_restarted_game_creates_its_map_again_on_the_same_level(bridge: MagicMock) -> None:
-    board = _two_player_board()
-    assert board.current_map is not None
-    service = RemoteGameManagerService("r1", 0, board)
-    _receive(service, {"type": "FULL_STATE", "state": {"current_state": "StateGameOver", "level": 0, "round": 0}})
-    old_map = board.current_map
-
-    service.restart()
-    bridge.send.assert_called_once_with({"action": "RESTART"})
-    _receive(service, {"type": "FULL_STATE", "state": {"current_state": "StateRollDice", "level": 0, "round": 1}})
-
-    assert board.current_map is not old_map
-    assert board.current_map_index == 0
-    assert isinstance(service.state(), StateRollDice)

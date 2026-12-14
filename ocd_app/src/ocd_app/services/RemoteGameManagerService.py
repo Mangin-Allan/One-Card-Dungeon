@@ -102,8 +102,6 @@ class RemoteGameManagerService(IGameManagerService):
         # The monster of each key of the server, for the current map.
         self._monster_keys: dict[str, AbcEntity] = {}
         self._keyed_map: object | None = None
-        # How many times the server started the game again: a new round creates the map again.
-        self._round = 0
         # Set before the connection: the server sends the state as soon as it is connected.
         self._on_state_updated: Callable[[], None] | None = None
 
@@ -267,14 +265,8 @@ class RemoteGameManagerService(IGameManagerService):
         self._monster_keys = matched
 
     def _apply_snapshot(self, state_data: dict[str, Any]) -> None:
-        game_round = int(state_data.get("round", self._round))
-        restarted = game_round != self._round
         if "level" in state_data:
-            if restarted:  # the game started again: a new map, even on the same level
-                self._board.createMap(int(state_data["level"]))
-            else:
-                self._sync_board_level(int(state_data["level"]))
-        self._round = game_round
+            self._sync_board_level(int(state_data["level"]))
         self._match_monsters(list(state_data.get("monsters", {})))
         self._apply_delta(state_data)
         self.dirty = True
@@ -444,10 +436,6 @@ class RemoteGameManagerService(IGameManagerService):
     @property
     def has_ended(self) -> bool:
         return self._ended
-
-    def restart(self) -> None:
-        """Ask the server to start the game again (player 1): it sends the new game to both players."""
-        self.bridge.send({"action": "RESTART"})
 
     @staticmethod
     def start_thread(job: Callable[[], None]) -> None:

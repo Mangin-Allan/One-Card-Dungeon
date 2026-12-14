@@ -127,10 +127,6 @@ class Board(BaseModel):
         """Record the start of the next turn."""
         self._turn_number += 1
 
-    def reset_turn_number(self) -> None:
-        """Reset the turn counter when a new game starts."""
-        self._turn_number = 1
-
     def set_turn_number(self, turn_number: int) -> None:
         """Set a restored or synchronized turn number."""
         if turn_number < 1:

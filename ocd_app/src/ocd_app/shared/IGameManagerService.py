@@ -193,7 +193,3 @@ class IGameManagerService(ABC):
     def leave(self) -> None:
         """Leave the game; in multiplayer, the other player is sent back to the menu."""
         return
-
-    def restart(self) -> None:
-        """Start the same game again once it is over (multiplayer, player 1: for both players)."""
-        return

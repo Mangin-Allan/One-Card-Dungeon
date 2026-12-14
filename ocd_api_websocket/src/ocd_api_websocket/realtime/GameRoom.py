@@ -52,8 +52,6 @@ class GameRoom:
         end_tasks (dict[int, asyncio.Task[None]]): For each player whose connection was cut, the
             task that ends the game if the player doesn't come back in time.
         turn_map (Map | None): The map of `turn_state`: a Roll Dice on another map is a new level.
-        round (int): How many times the game was started again (`restart`): the clients create
-            their map again when it changes, even on the same level.
     """
 
     def __init__(self, room_id: str, party: Party) -> None:
@@ -75,7 +73,6 @@ class GameRoom:
         self.player_classes: list[str] = []
         self.serializer = StateSerializer()
         self._party = party
-        self.round = 0
         self._init_game()
 
         # Réseau & Concurrence : player_index (0 ou 1) -> sid Socket.IO actif
@@ -100,22 +97,6 @@ class GameRoom:
             self._init_from_save(self._party)
         else:
             self._init_new_game(self._party)
-
-    def restart(self) -> None:
-        """
-        Start the game again, after a victory or a defeat: a new game with the same classes and
-        difficulty, or the same save again for a loaded game. The turn trackers start again too.
-        """
-        self._init_game()
-        self.game_manager.board.reset_turn_number()
-        self.serializer = StateSerializer()
-        self.round += 1
-        self.active_player_index = 0
-        self.rolled_players.clear()
-        self.assigned_players.clear()
-        self.rewarded_players.clear()
-        self.turn_state = None
-        self.turn_map = None
 
     def _init_new_game(self, party: Party) -> None:
         """
