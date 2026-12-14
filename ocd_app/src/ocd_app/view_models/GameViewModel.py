@@ -130,7 +130,7 @@ class GameViewModel:
             Leave the game, keeping its crash copy (game cut) or deleting it (left without saving).
         autosave(self) -> None:
             Write the game in its crash copy if a new turn started.
-        roll_dice, assign_dice, end_turn, end_turn_monster (self) -> bool:
+        roll_dice, assign_dice, end_turn (self) -> bool:
             The actions of the turn, in their order.
         can_use_skill (property) -> bool, use_skill(self) -> bool:
             Roll the dice again with the skill of the player, before they are assigned.
@@ -811,14 +811,6 @@ class GameViewModel:
             self._play_monster_attack_sound(hp_before)
             # The monsters have played: the next turn starts from here, written in the crash copy.
             self.autosave()
-        return changed
-
-    def end_turn_monster(self) -> bool:
-        """End the monster's turn if currently in StateMonster: a new turn starts, autosaved."""
-        if not self.is_state_active(StateMonster):
-            return False
-        changed = self.is_state_changed()
-        self.autosave()
         return changed
 
     def autosave(self) -> None:

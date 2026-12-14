@@ -72,7 +72,7 @@ def test_turn_number_is_preserved_when_the_game_view_model_is_recreated() -> Non
     gm, vm, _ = build_with_audio(StateMonster)
     gm.on_next = lambda: gm.set_state(StateRollDice)
 
-    assert vm.end_turn_monster()
+    vm.roll_dice()
     assert vm.turn_number == 2
     assert GameViewModel(gm).turn_number == 2
 
@@ -482,7 +482,7 @@ def test_a_game_cut_by_the_partner_keeps_its_crash_copy(save_service: FakeSaveSe
     assert crash_copies(save_service) == [gm.serialise()]
     assert gm.left
     next_turn(gm)
-    vm.end_turn_monster()
+    vm.roll_dice()
     assert '"turn": 0' in crash_copies(save_service)[0]
 
 
@@ -682,16 +682,16 @@ def test_a_monster_out_of_range_plays_nothing() -> None:
     audio.play.assert_not_called()
 
 
-def test_the_end_of_the_monster_turn_plays_nothing() -> None:
+def test_the_end_of_the_monster_turn_plays_only_the_dice() -> None:
     gm, vm, audio = build_with_audio(StatePlayer)
     player = gm.map.players[0]
     player.posx, player.posy = 2, 1
     gm.set_state(StateMonster)
     gm.on_next = lambda: gm.set_state(StateRollDice)
 
-    vm.end_turn_monster()
+    vm.roll_dice()
 
-    audio.play.assert_not_called()
+    audio.play.assert_called_once_with(SoundEffect.DICE)
 
 
 # --- end of level reward ----------------------------------------------------------
