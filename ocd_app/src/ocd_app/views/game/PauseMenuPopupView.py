@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import ClassVar
 
 import pygame
-
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Align import Align

@@ -1,11 +1,10 @@
 """A dimmed game view with the regions relevant to the current tutorial step highlighted."""
 
 import pygame
-from pygame.surface import Surface
-
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable
+from pygame.surface import Surface
 
 
 class TutorialSpotlight(Node):

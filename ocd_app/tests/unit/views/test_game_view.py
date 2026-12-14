@@ -9,24 +9,6 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
-from ocd_lib.actions.AssignDiceAction import AssignDiceAction
-from ocd_lib.actions.RewardStatAction import RewardStatAction
-from ocd_lib.actions.RollDiceAction import RollDiceAction
-from ocd_lib.factory.PlayerFactory import PlayerFactory
-from ocd_lib.models.board.Grid import Grid
-from ocd_lib.models.board.Map import Map
-from ocd_lib.models.board.Tile import Tile
-from ocd_lib.models.entities.Monster import Monster
-from ocd_lib.state.AbcState import AbcState
-from ocd_lib.state.StateAssignDice import StateAssignDice
-from ocd_lib.state.StateEndLvl import StateEndLvl
-from ocd_lib.state.StateGameOver import StateGameOver
-from ocd_lib.state.StateMonster import StateMonster
-from ocd_lib.state.StatePlayer import StatePlayer
-from ocd_lib.state.StateRollDice import StateRollDice
-from pygame.event import Event
-from pygame.rect import Rect
-
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.RedrawCheck import (
@@ -54,6 +36,23 @@ from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.PopupView import PopupView
+from ocd_lib.actions.AssignDiceAction import AssignDiceAction
+from ocd_lib.actions.RewardStatAction import RewardStatAction
+from ocd_lib.actions.RollDiceAction import RollDiceAction
+from ocd_lib.factory.PlayerFactory import PlayerFactory
+from ocd_lib.models.board.Grid import Grid
+from ocd_lib.models.board.Map import Map
+from ocd_lib.models.board.Tile import Tile
+from ocd_lib.models.entities.Monster import Monster
+from ocd_lib.state.AbcState import AbcState
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateEndLvl import StateEndLvl
+from ocd_lib.state.StateGameOver import StateGameOver
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+from pygame.event import Event
+from pygame.rect import Rect
 
 FRAME_MS = 16  # one frame at 60 fps, as the game loop
 P = TypeVar("P", bound=PopupView[Any])
