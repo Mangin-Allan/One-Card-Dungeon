@@ -11,8 +11,7 @@ un message et trois boutons empilés, au centre »). Les nodes se placent, se de
 
 > État actuel : tous les écrans du jeu utilisent ce système (menu principal, connexion,
 > paramètres, classement, administration, nouvelle partie, chargement, partie, menu pause, fins
-> de niveau et de partie). Seule `TemporaryView`, une vue de débogage, hérite encore directement
-> d'`AbcView` : les deux cohabitent sans problème.
+> de niveau et de partie).
 
 ## Sommaire
 
