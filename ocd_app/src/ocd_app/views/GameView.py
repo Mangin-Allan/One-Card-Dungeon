@@ -33,9 +33,9 @@ from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
-from ocd_app.view_models.game.GameControls import GameControls
-from ocd_app.view_models.game.PartnerInfo import PartnerInfo
-from ocd_app.view_models.game.WaitingButtonStatus import WaitingButtonStatus
+from ocd_app.view_models.game.model.GameControls import GameControls
+from ocd_app.view_models.game.model.PartnerInfo import PartnerInfo
+from ocd_app.view_models.game.model.WaitingButtonStatus import WaitingButtonStatus
 from ocd_app.view_models.GameViewModel import GameViewModel
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.ComposedView import ComposedView

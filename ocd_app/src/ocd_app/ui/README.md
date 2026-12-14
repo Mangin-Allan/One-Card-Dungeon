@@ -119,7 +119,7 @@ classDiagram
   Remettre la **même** valeur (comparée avec `==`) ne prévient personne : un view model peut
   réécrire tout son état après chaque action, seul ce qui a vraiment changé sera redessiné.
   C'est ce que fait `GameViewModel.refresh()` après chaque coup : il publie des valeurs
-  immuables (les `dataclass(frozen=True)` de [`view_models/game`](../view_models/game/)),
+  immuables (les `dataclass(frozen=True)` de [`view_models/game/model`](../view_models/game/model/)),
   et chaque node ne se redessine que si la partie qu'elle suit (`.map`) a changé.
 - **`Readable`** : ce qu'une node a besoin de connaître, une valeur qu'on peut lire et suivre
   mais pas modifier.
@@ -797,7 +797,7 @@ d'un bot et à chaque état du serveur de jeu. Il suit les mêmes règles que le
 
 - **Le view model publie, les nodes comparent.** Après chaque changement,
   `GameViewModel.refresh()` réécrit ce que l'écran montre (la carte, le monstre, le joueur, le
-  partenaire, les boutons : [`view_models/game`](../view_models/game/)) ; seul ce qui a
+  partenaire, les boutons : [`view_models/game/model`](../view_models/game/model/)) ; seul ce qui a
   changé est redessiné.
 - **Les panneaux** (le monstre, le joueur, le partenaire) sont découpés en petites nodes, pour
   qu'un changement ne renvoie à l'écran que ce qu'il touche. Le panneau ne dessine lui-même que ce

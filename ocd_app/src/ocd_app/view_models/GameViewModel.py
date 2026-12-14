@@ -19,13 +19,13 @@ from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.DiceTrayViewModel import DiceTrayViewModel
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
-from ocd_app.view_models.game.BoardInfo import BoardInfo
-from ocd_app.view_models.game.GameControls import GameControls
-from ocd_app.view_models.game.MonsterInfo import MonsterInfo
-from ocd_app.view_models.game.PartnerInfo import PartnerInfo
-from ocd_app.view_models.game.PlayerInfo import PlayerInfo
-from ocd_app.view_models.game.Stats import Stats
-from ocd_app.view_models.game.WaitingButtonStatus import WaitingButtonStatus
+from ocd_app.view_models.game.model.BoardInfo import BoardInfo
+from ocd_app.view_models.game.model.GameControls import GameControls
+from ocd_app.view_models.game.model.MonsterInfo import MonsterInfo
+from ocd_app.view_models.game.model.PartnerInfo import PartnerInfo
+from ocd_app.view_models.game.model.PlayerInfo import PlayerInfo
+from ocd_app.view_models.game.model.Stats import Stats
+from ocd_app.view_models.game.model.WaitingButtonStatus import WaitingButtonStatus
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.view_models.PlayerViewModel import PlayerViewModel
 from ocd_app.view_models.PlayerViewModelFactory import PlayerViewModelFactory
@@ -80,7 +80,7 @@ class GameViewModel:
             game through its child group), cancelled when the screen goes away.
         dice (DiceTrayViewModel): The dice of the player: their roll, and where they are placed.
         board_info, monster_info, player_info, partner_info, controls (Observable): What the map,
-            the panels and the buttons show (see view_models/game).
+            the panels and the buttons show (see view_models/game/model).
         syncing (Observable[bool]): Whether the screen waits for the first state of the game server.
         bot_paused (Observable[bool]): Whether the bot that plays the game is paused.
         bot_speed (Observable[BotSpeed]): How fast it plays.

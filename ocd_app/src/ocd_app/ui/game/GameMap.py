@@ -8,7 +8,7 @@ import pygame
 from ocd_app.services.Themes import Color, Theme
 from ocd_app.surfaces.MapSurface import MapSurface
 from ocd_app.ui.Node import Node
-from ocd_app.view_models.game.BoardInfo import BoardInfo
+from ocd_app.view_models.game.model.BoardInfo import BoardInfo
 from ocd_app.view_models.GameViewModel import GameViewModel
 from pygame.event import Event
 from pygame.rect import Rect
