@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ocd_app.shared.Tasks import Tasks
-from ocd_lib.state.StateGameOver import StateGameOver
-from ocd_lib.state.StateWin import StateWin
 
 if TYPE_CHECKING:
     from ocd_app.managers.NavigationManager import NavigationManager
@@ -38,7 +36,7 @@ class EndGameViewModel:
         leave_party(self) -> None:
             Player 2 stops waiting: leave the party and go back to the main menu.
         on_network_update(self) -> None:
-            Follow the choice of player 1 sent by the server: the menu, or the game again.
+            Follow the choice of player 1 sent by the server: the menu, or a new game.
     """
 
     def __init__(
@@ -81,8 +79,8 @@ class EndGameViewModel:
 
     def on_network_update(self) -> None:
         """
-        Follow the choice of player 1 (multiplayer): back to the menu once player 1 has left the
-        game, or the game screen once the server has started the game again.
+        Follow the choice of player 1 (multiplayer): once player 1 has left the game, back to the
+        New Game screen if the party prepares a new game, otherwise to the menu.
         """
         gm = self.game_manager
         if gm is None or self.navigation_manager is None or not self._is_online:
@@ -105,13 +103,7 @@ class EndGameViewModel:
 
             self.navigation_manager.goto(HomeView)
             return
-        gm.consume_dirty()
-        if isinstance(gm.state(), (StateGameOver, StateWin)):
-            return
-        gm.auto_save = None  # a new game: a new crash copy, created by the game screen
-        from ocd_app.views.GameView import GameView
-
-        self.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, gm))
+        gm.consume_dirty()  # the other updates are applied: the game stays over
 
     def replay(self) -> None:
         """

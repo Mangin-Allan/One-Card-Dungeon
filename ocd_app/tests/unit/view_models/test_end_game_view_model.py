@@ -105,7 +105,6 @@ def test_player_2_waits_for_the_choice_of_player_1() -> None:
     view_model.replay()
     view_model.menu()
 
-    game_manager.restart.assert_not_called()
     game_manager.leave.assert_not_called()
     navigation.goto.assert_not_called()
 

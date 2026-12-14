@@ -40,7 +40,6 @@ def test_full_state_interprets_the_current_state_and_action_history(bridge: Magi
             "state": {
                 "current_state": "StatePlayer",
                 "level": 0,
-                "round": 0,
                 "turn_number": 6,
                 "past_actions": {
                     "0": {"reversible": False},
@@ -84,7 +83,7 @@ def test_turn_counter_comes_from_the_server_state(bridge: MagicMock) -> None:
     assert board.turn_number == 2
 
 
-def test_restarted_game_uses_turn_number_from_the_server_snapshot(bridge: MagicMock) -> None:
+def test_a_full_state_gives_the_turn_number_of_the_server(bridge: MagicMock) -> None:
     board = _board()
     service = RemoteGameManagerService("r1", 0, board)
     board.set_turn_number(5)
@@ -93,7 +92,7 @@ def test_restarted_game_uses_turn_number_from_the_server_snapshot(bridge: MagicM
         service,
         {
             "type": "FULL_STATE",
-            "state": {"current_state": "StateRollDice", "level": 0, "round": 1, "turn_number": 1},
+            "state": {"current_state": "StateRollDice", "level": 0, "turn_number": 1},
         },
     )
 
@@ -110,7 +109,6 @@ def test_delta_updates_action_history_when_actions_are_added_and_removed(bridge:
             "state": {
                 "current_state": "StatePlayer",
                 "level": 0,
-                "round": 0,
                 "past_actions": {"0": {"reversible": True, "player": 0}},
                 "monsters": {str(index): {} for index, _ in enumerate(board.current_map.monsters)},
             },
@@ -148,7 +146,6 @@ def test_delta_replaces_an_action_reused_at_the_same_index(bridge: MagicMock) ->
             "state": {
                 "current_state": "StatePlayer",
                 "level": 0,
-                "round": 0,
                 "past_actions": {"0": {"reversible": True, "player": 0}},
                 "monsters": {str(index): {} for index, _ in enumerate(board.current_map.monsters)},
             },
@@ -176,7 +173,6 @@ def test_delta_removes_multiple_actions_from_the_end_of_the_history(bridge: Magi
             "state": {
                 "current_state": "StatePlayer",
                 "level": 0,
-                "round": 0,
                 "past_actions": {
                     "0": {"reversible": True, "player": 0},
                     "1": {"reversible": True, "player": 0},
