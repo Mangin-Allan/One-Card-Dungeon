@@ -33,9 +33,9 @@ from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
-from ocd_app.view_models.game.GameControls import GameControls
-from ocd_app.view_models.game.PartnerInfo import PartnerInfo
-from ocd_app.view_models.game.WaitingButtonStatus import WaitingButtonStatus
+from ocd_app.view_models.game.model.GameControls import GameControls
+from ocd_app.view_models.game.model.PartnerInfo import PartnerInfo
+from ocd_app.view_models.game.model.WaitingButtonStatus import WaitingButtonStatus
 from ocd_app.view_models.GameViewModel import GameViewModel
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.ComposedView import ComposedView
@@ -132,15 +132,15 @@ class GameView(ComposedView):
 
     def _controls(self, pick: Callable[[GameControls], T]) -> Readable[T]:
         """A part of what the player can do, followed: only the nodes bound to it change with it."""
-        return self.view_model.controls.map(pick)
+        return self.view_model.screen.controls.map(pick)
 
     def compose(self) -> Node:
         """The map (with the partner under it) on the left, the right column, the popups and the loading veil."""
         theme, vm, text = self.theme, self.view_model, self.i18n.getValue
         self.map = GameMap(theme, vm)
-        if vm.partner is not None:
+        if vm.context.partner is not None:
             self.partner_panel = PartnerPanel(
-                theme, vm.partner_info, dice_title=text("game_partner_dice"), height=self.PARTNER_PANEL_HEIGHT
+                theme, vm.screen.partner_info, dice_title=text("game_partner_dice"), height=self.PARTNER_PANEL_HEIGHT
             )
         board = BoardArea(self.map, self.partner_panel, gap=theme.GRID, partner_height=self.PARTNER_PANEL_HEIGHT)
         return Decor(theme, children=[
@@ -149,14 +149,14 @@ class GameView(ComposedView):
                 gap=theme.GRID,
                 children=[board, self._right_column()],
             ),
-            Ticker(vm.dice.tick),  # the roll of the dice
-            Dynamic(vm.pause_menu, self._pause_menu),
-            Dynamic(vm.end_level, self._end_level),
-            Dynamic(vm.end_game, self._end_game),
-            Loading(theme, text("game_syncing"), visible=vm.syncing),
+            Ticker(vm.screen.dice.tick),  # the roll of the dice
+            Dynamic(vm.popups.pause_menu, self._pause_menu),
+            Dynamic(vm.popups.end_level, self._end_level),
+            Dynamic(vm.popups.end_game, self._end_game),
+            Loading(theme, text("game_syncing"), visible=vm.screen.syncing),
             # Last: a popup takes the events of the screen, not the ticks of the bots (they choose
             # their reward in the popup of the end of the level).
-            BotTimer(vm.bot_delay, vm.on_bot_step),
+            BotTimer(vm.bot.bot_delay, vm.bot.on_bot_step),
         ])
 
     def _pause_menu(self, popup: PauseMenuViewModel | None) -> Node | None:
@@ -171,25 +171,25 @@ class GameView(ComposedView):
     def _right_column(self) -> Node:
         """From the top: the monster, the player, the dice; the action buttons at the bottom; the dice over all."""
         theme, vm, text = self.theme, self.view_model, self.i18n.getValue
-        self.monster_panel = MonsterPanel(theme, vm.monster_info, height=self.MONSTER_PANEL_HEIGHT)
+        self.monster_panel = MonsterPanel(theme, vm.screen.monster_info, height=self.MONSTER_PANEL_HEIGHT)
         self.settings_button = GearButton(
             theme,
-            vm.pause,
+            vm.popups.open_pause_menu,
             size=self.SETTINGS_BUTTON_SIZE,
             enabled=self._controls(lambda controls: controls.can_save),
-            visible=vm.shows_settings,
+            visible=vm.phase.shows_settings,
         )
         self.player_panel = PlayerPanel(
             theme,
-            vm.player_info,
-            vm.dice.available_slots,
+            vm.screen.player_info,
+            vm.screen.dice.available_slots,
             default_name=text("game_player_default"),
             die_size=self.DICE_SIZE,
             height=self.PLAYER_PANEL_HEIGHT,
         )
         dice_shown = self._controls(lambda controls: controls.dice_shown)
         self.dice_tray = DiceTray(theme, text("game_dice"), die_size=self.DICE_SIZE, visible=dice_shown)
-        self.dice = DiceLayer(vm.dice, self.dice_tray, self.player_panel, enabled=vm.can_place_dice, visible=dice_shown)
+        self.dice = DiceLayer(vm.screen.dice, self.dice_tray, self.player_panel, enabled=vm.screen.can_place_dice, visible=dice_shown)
         return Node(width=self.RIGHT_PANEL_WIDTH, children=[
             Column(children=[
                 Node(height=self.MONSTER_PANEL_HEIGHT, children=[
@@ -213,8 +213,8 @@ class GameView(ComposedView):
         self.skill_button = ButtonNode(
             theme,
             self.i18n.getValue("game_skill"),
-            vm.reroll,
-            enabled=vm.can_reroll,
+            vm.commands.reroll,
+            enabled=vm.screen.can_reroll,
             visible=self._controls(lambda controls: controls.skill_shown),
             width=self.SKILL_BUTTON_WIDTH,
             height=self.DICE_SIZE,
@@ -235,9 +235,9 @@ class GameView(ComposedView):
         def action(label: str, on_click: Callable[[], object], shown: Readable[bool], primary: bool = False) -> ButtonNode:
             return ButtonNode(theme, text(label), on_click, primary=primary, visible=shown, width=width, height=height)
 
-        roll = action("game_roll_dice", vm.roll, self._controls(lambda controls: controls.can_roll_dice), primary=True)
-        assign = action("game_assign_dice", vm.validate_dice, vm.can_validate_dice)
-        end_turn = action("game_player_end_turn", vm.finish_turn, self._controls(lambda controls: controls.can_end_turn))
+        roll = action("game_roll_dice", vm.commands.roll, self._controls(lambda controls: controls.can_roll_dice), primary=True)
+        assign = action("game_assign_dice", vm.commands.validate_dice, vm.screen.can_validate_dice)
+        end_turn = action("game_player_end_turn", vm.commands.finish_turn, self._controls(lambda controls: controls.can_end_turn))
         self.action_buttons: dict[type[AbcState], ButtonNode] = {
             StateRollDice: roll,
             StateAssignDice: assign,
@@ -247,21 +247,21 @@ class GameView(ComposedView):
         waiting = self._controls(lambda controls: controls.waiting)
         self.waiting_button = WaitingButton(
             theme,
-            computed(lambda: self._waiting_text(waiting.value, vm.partner_info.value), waiting, vm.partner_info),
+            computed(lambda: self._waiting_text(waiting.value, vm.screen.partner_info.value), waiting, vm.screen.partner_info),
             width=width,
             height=height,
             visible=waiting.map(lambda status: status is not None),
         )
-        if vm.is_bot_game:
+        if vm.context.is_bot_game:
             self.spectator_buttons = [
                 ButtonNode(
                     theme,
-                    vm.bot_paused.map(lambda paused: text("game_bot_play" if paused else "game_bot_pause")),
-                    vm.toggle_bot_pause,
+                    vm.bot.bot_paused.map(lambda paused: text("game_bot_play" if paused else "game_bot_pause")),
+                    vm.bot.toggle_bot_pause,
                     primary=True,
                 ),
-                ButtonNode(theme, vm.bot_speed.map(lambda speed: speed.label), vm.toggle_bot_speed),
-                ButtonNode(theme, text("game_bot_exit"), vm.leave_bot_game),
+                ButtonNode(theme, vm.bot.bot_speed.map(lambda speed: speed.label), vm.bot.toggle_bot_speed),
+                ButtonNode(theme, text("game_bot_exit"), vm.bot.leave_bot_game),
             ]
         actions = Node(width=width, children=[
             roll,
@@ -274,7 +274,7 @@ class GameView(ComposedView):
         self.rollback_button = ButtonNode(
             theme,
             "",
-            vm.undo,
+            vm.commands.undo,
             icon=picture("undo", (24, 24)),
             visible=self._controls(lambda controls: controls.can_rollback),
             width=rollback_width,

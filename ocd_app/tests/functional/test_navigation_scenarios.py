@@ -151,7 +151,7 @@ def test_a_new_game_starts_on_the_dice_roll(app: AppDriver) -> None:
     app.click(new_game_button(app, "new_game_start_button"))
 
     assert isinstance(app.view, GameView)
-    assert app.view.view_model.is_state_active(StateRollDice)
+    assert app.view.view_model.context.is_state_active(StateRollDice)
 
 
 def test_a_game_with_a_bot_partner_rolls_the_dice_of_both_players(app: AppDriver) -> None:
@@ -162,13 +162,13 @@ def test_a_game_with_a_bot_partner_rolls_the_dice_of_both_players(app: AppDriver
 
     game_view = app.view
     assert isinstance(game_view, GameView)
-    assert game_view.view_model.game_manager.has_partner_bot
+    assert game_view.view_model.context.game_manager.has_partner_bot
     app.click(game_view.action_buttons[StateRollDice].rect.center)
     app.wait(3000)  # the dice animation
 
-    assert game_view.view_model.is_state_active(StateAssignDice)
-    assert game_view.view_model.game_manager.rolled_players == [0, 1]
-    game_view.view_model.game_manager.leave()
+    assert game_view.view_model.context.is_state_active(StateAssignDice)
+    assert game_view.view_model.context.game_manager.rolled_players == [0, 1]
+    game_view.view_model.context.game_manager.leave()
 
 
 def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
@@ -180,8 +180,8 @@ def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
 
     view = app.view
     assert isinstance(view, GameView)
-    assert view.view_model.is_state_active(StateAssignDice)
-    assert all(1 <= value <= 6 for value in view.view_model.player_dice)
+    assert view.view_model.context.is_state_active(StateAssignDice)
+    assert all(1 <= value <= 6 for value in view.view_model.info.player_dice)
 
 
 def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(
@@ -213,7 +213,7 @@ def test_ending_the_turn_on_the_cleared_last_level_shows_the_victory(app: AppDri
     game = app.view
     assert isinstance(game, GameView)
     # The player has just killed the monsters of the last level.
-    game_manager = game.view_model.game_manager
+    game_manager = game.view_model.context.game_manager
     assert isinstance(game_manager, LibGameManagerService)
     board = game_manager.board()
     board.createMap(len(board.grids) - 1)

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from ocd_app.view_models.game.Stats import Stats
+from ocd_app.view_models.game.model.Stats import Stats
 
 
 @dataclass(frozen=True)

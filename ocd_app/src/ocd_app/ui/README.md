@@ -118,8 +118,8 @@ classDiagram
 - **`Observable`** : la valeur qu'on modifie dans le view model (`self.message.value = ...`).
   Remettre la **même** valeur (comparée avec `==`) ne prévient personne : un view model peut
   réécrire tout son état après chaque action, seul ce qui a vraiment changé sera redessiné.
-  C'est ce que fait `GameViewModel.refresh()` après chaque coup : il publie des valeurs
-  immuables (les `dataclass(frozen=True)` de [`view_models/game`](../view_models/game/)),
+  C'est ce que fait `GameScreen.refresh()` après chaque coup : il publie des valeurs
+  immuables (les `dataclass(frozen=True)` de [`view_models/game/model`](../view_models/game/model/)),
   et chaque node ne se redessine que si la partie qu'elle suit (`.map`) a changé.
 - **`Readable`** : ce qu'une node a besoin de connaître, une valeur qu'on peut lire et suivre
   mais pas modifier.
@@ -318,7 +318,7 @@ et oublié si l'écran (ou le popup) a été fermé entre-temps.
 
 ```python
 # GameViewModel.__init__ (et EndGameViewModel, le popup de la fin de la partie)
-game_manager.set_on_state_updated(lambda: self.tasks.later(self.on_network_update))
+game_manager.set_on_state_updated(lambda: self.tasks.later(self.commands.on_network_update))
 ```
 
 #### `child` : les tâches d'un popup
@@ -796,8 +796,8 @@ L'arbre est construit une fois. Trois nodes couvrent ce qui change de forme ou d
 d'un bot et à chaque état du serveur de jeu. Il suit les mêmes règles que les menus :
 
 - **Le view model publie, les nodes comparent.** Après chaque changement,
-  `GameViewModel.refresh()` réécrit ce que l'écran montre (la carte, le monstre, le joueur, le
-  partenaire, les boutons : [`view_models/game`](../view_models/game/)) ; seul ce qui a
+  `GameScreen.refresh()` réécrit ce que l'écran montre (la carte, le monstre, le joueur, le
+  partenaire, les boutons : [`view_models/game/model`](../view_models/game/model/)) ; seul ce qui a
   changé est redessiné.
 - **Les panneaux** (le monstre, le joueur, le partenaire) sont découpés en petites nodes, pour
   qu'un changement ne renvoie à l'écran que ce qu'il touche. Le panneau ne dessine lui-même que ce
@@ -819,7 +819,7 @@ d'un bot et à chaque état du serveur de jeu. Il suit les mêmes règles que le
   de la fin du niveau). C'est `on_bot_step` qui ne fait rien pendant la pause ou la fin de la
   partie.
 - **Les popups** (le menu pause, les récompenses de la fin du niveau, la fin de la partie) sont
-  des [`PopupView`](#les-popupview) : `GameViewModel` publie leur view model (`pause_menu`,
+  des [`PopupView`](#les-popupview) : `GamePopups` publie leur view model (`pause_menu`,
   `end_level`, `end_game`) et l'écran les montre avec `PopupHost(..., veil=True)`, par-dessus la
   partie assombrie, qui reste vivante dessous. Une récompense choisie ferme son popup, et l'écran
   passe au niveau suivant sans être recréé.

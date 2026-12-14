@@ -16,7 +16,7 @@ from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable
 from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
-from ocd_app.view_models.game.MonsterInfo import MonsterInfo
+from ocd_app.view_models.game.model.MonsterInfo import MonsterInfo
 from pygame.surface import Surface
 
 

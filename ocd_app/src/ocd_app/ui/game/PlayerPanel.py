@@ -13,7 +13,7 @@ from ocd_app.ui.Node import Node, Prop
 from ocd_app.ui.Observable import Readable
 from ocd_app.ui.Row import Row
 from ocd_app.view_models.DiceSlot import DiceSlot
-from ocd_app.view_models.game.PlayerInfo import PlayerInfo
+from ocd_app.view_models.game.model.PlayerInfo import PlayerInfo
 from pygame.rect import Rect
 from pygame.surface import Surface
 

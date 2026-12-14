@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from ocd_app.view_models.game.WaitingButtonStatus import WaitingButtonStatus
+from ocd_app.view_models.game.model.WaitingButtonStatus import WaitingButtonStatus
 
 
 @dataclass(frozen=True)

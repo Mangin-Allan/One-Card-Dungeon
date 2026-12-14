@@ -11,8 +11,8 @@ from ocd_app.ui.controls.Picture import Picture
 from ocd_app.ui.game.GamePictures import ICON_SIZE, STAT_NAMES, die_picture, stat_icons
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable
-from ocd_app.view_models.game.PartnerInfo import PartnerInfo
-from ocd_app.view_models.game.Stats import Stats
+from ocd_app.view_models.game.model.PartnerInfo import PartnerInfo
+from ocd_app.view_models.game.model.Stats import Stats
 from pygame.rect import Rect
 from pygame.surface import Surface
 

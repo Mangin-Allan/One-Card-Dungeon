@@ -57,10 +57,8 @@ class RemoteGameLauncher:
         game_manager.crash_id = crash_id
 
         def build_game_view(screen: Surface, manager: NavigationManager) -> GameView:
-            game_view = GameView(screen, manager, game_manager)
-            game_view.view_model.player_index = my_index
-            game_view.view_model.player = game_view.view_model.current_map.players[my_index]
-            return game_view
+            # The screen plays the player of this index: the game manager gives it.
+            return GameView(screen, manager, game_manager)
 
         navigation_manager.goto(build_game_view)
         return game_manager
