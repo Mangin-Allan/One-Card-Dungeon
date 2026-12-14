@@ -19,7 +19,7 @@ class Theme:
     Attributes:
         CHARBON, FER_NOIR, CUIVRE, OS_CLAIR, VERT_DE_GRIS, ROUILLE (Color): The palette of the charter.
         CUIVRE_CLAIR, CUIVRE_TEXTE, OR, ROUGE_HORREUR, ROUGE_HORREUR_CLAIR, BOIS_SOMBRE,
-        BOIS_BORD, GRIS_TEXTE, GRIS_BORD (Color):
+        GRIS_TEXTE, GRIS_BORD (Color):
             The variants used by the panels and the buttons.
         VERT_ZONE (Color): The veil over the tiles the player can move to.
         DE_MONSTRE, DE_JOUEUR, DE_PARTENAIRE (Color): The tints of the dice of the entities: the
@@ -45,7 +45,6 @@ class Theme:
     CUIVRE_CLAIR: Color = (0xB1, 0x7B, 0x4D)
     CUIVRE_TEXTE: Color = (0xCC, 0x95, 0x65)
     BOIS_SOMBRE: Color = (0x28, 0x22, 0x1D)
-    BOIS_BORD: Color = (0x7D, 0x61, 0x49)
     GRIS_TEXTE: Color = (0xB5, 0xBE, 0xC1)
     GRIS_BORD: Color = (0x3E, 0x49, 0x4C)
     VERT_ZONE: Color = (0x3C, 0xD0, 0x50)
