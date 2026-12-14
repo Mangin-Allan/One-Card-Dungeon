@@ -12,8 +12,9 @@ from pygame.surface import Surface
 
 class Decor(Node):
     """
-    The background shared by the full screen views (the same as ``AbcView._draw_decor``),
-    drawn under its children: put it at the top of the tree, the content in it.
+    The background shared by the full screen views (the charcoal fill, then the frame of the
+    screen with its decorations in each corner), drawn under its children: put it at the top of
+    the tree, the content in it.
     """
 
     def __init__(self, theme: Theme, *, children: Iterable[Node] = ()) -> None:

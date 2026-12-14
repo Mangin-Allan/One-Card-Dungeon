@@ -3,6 +3,7 @@
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pygame
 import pytest
@@ -15,12 +16,14 @@ from ocd_app.services.Preferences import Language, PreferencesStore
 from ocd_app.services.RedrawCheck import UpdateSpy, play
 from ocd_app.services.RedrawCheck import click as click_event
 from ocd_app.ui.controls.ButtonNode import ButtonNode
-from ocd_app.views.EndGameView import EndGameView
+from ocd_app.ui.controls.PopupHost import PopupHost
+from ocd_app.views.game.EndGamePopupView import EndGamePopupView
+from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
 from ocd_app.views.GameView import GameView
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.LeaderboardView import LeaderboardView
 from ocd_app.views.NewGameView import NewGameView
-from ocd_app.views.PauseMenuView import PauseMenuView
+from ocd_app.views.PopupView import PopupView
 from ocd_app.views.SettingsView import SettingsView
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StatePlayer import StatePlayer
@@ -52,6 +55,21 @@ def home_button(app: AppDriver, index: int) -> tuple[int, int]:
     view = app.view
     assert isinstance(view, HomeView)
     return view.buttons[index].rect.center
+
+
+def new_game_button(app: AppDriver, label: str) -> tuple[int, int]:
+    """The center of the button of the New Game screen with this label."""
+    view = app.view
+    assert isinstance(view, NewGameView)
+    return next(
+        node.rect.center for node in view.root.walk() if isinstance(node, ButtonNode) and node.label == label
+    )
+
+
+def shown_popup(view: GameView) -> PopupView[Any]:
+    """The popup shown over the game."""
+    (popup,) = [node.view for node in view.root.walk() if isinstance(node, PopupHost)]
+    return popup
 
 
 def settings_button(view: SettingsView, label: str, index: int = 0) -> ButtonNode:
@@ -130,7 +148,7 @@ def test_a_new_game_starts_on_the_dice_roll(app: AppDriver) -> None:
     app.click(home_button(app, 0))
     assert isinstance(app.view, NewGameView)
 
-    app.click(app.view.start_button.rect.center)
+    app.click(new_game_button(app, "new_game_start_button"))
 
     assert isinstance(app.view, GameView)
     assert app.view.view_model.is_state_active(StateRollDice)
@@ -138,10 +156,9 @@ def test_a_new_game_starts_on_the_dice_roll(app: AppDriver) -> None:
 
 def test_a_game_with_a_bot_partner_rolls_the_dice_of_both_players(app: AppDriver) -> None:
     app.click(home_button(app, 0))
-    view = app.view
-    assert isinstance(view, NewGameView)
-    app.click(view.partner_button.rect.center)
-    app.click(view.start_button.rect.center)
+    assert isinstance(app.view, NewGameView)
+    app.click(new_game_button(app, "new_game_add_bot"))
+    app.click(new_game_button(app, "new_game_start_button"))
 
     game_view = app.view
     assert isinstance(game_view, GameView)
@@ -156,7 +173,7 @@ def test_a_game_with_a_bot_partner_rolls_the_dice_of_both_players(app: AppDriver
 
 def test_rolling_the_dice_leads_to_their_assignment(app: AppDriver) -> None:
     app.click(home_button(app, 0))
-    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(new_game_button(app, "new_game_start_button"))
 
     app.click(app.view.action_buttons[StateRollDice].rect.center)  # type: ignore[attr-defined]
     app.wait(3000)  # the dice animation
@@ -171,26 +188,28 @@ def test_the_pause_menu_saves_the_game_before_the_dice_are_rolled(
     app: AppDriver, save_service: FakeSaveService
 ) -> None:
     app.click(home_button(app, 0))
-    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(new_game_button(app, "new_game_start_button"))
     game = app.view
     assert isinstance(game, GameView)
 
     app.click(game.settings_button.rect.center)
-    assert isinstance(app.view, PauseMenuView)
+    menu = shown_popup(game)
+    assert isinstance(menu, PauseMenuPopupView)
 
     save_and_exit = next(
         button
-        for button in app.view.buttons
-        if button.label == app.view.i18n.getValue("pause_save_and_exit")
+        for button in menu.buttons
+        if button.label == menu.i18n.getValue("pause_save_and_exit")
     )
     app.click(save_and_exit.rect.center)
 
     assert len(save_service.saves) == 1
+    assert isinstance(app.view, HomeView)
 
 
 def test_ending_the_turn_on_the_cleared_last_level_shows_the_victory(app: AppDriver) -> None:
     app.click(home_button(app, 0))
-    app.click(app.view.start_button.rect.center)  # type: ignore[attr-defined]
+    app.click(new_game_button(app, "new_game_start_button"))
     game = app.view
     assert isinstance(game, GameView)
     # The player has just killed the monsters of the last level.
@@ -205,7 +224,10 @@ def test_ending_the_turn_on_the_cleared_last_level_shows_the_victory(app: AppDri
     game.navigation_manager.goto(lambda screen, manager: GameView(screen, manager, game_manager))
     last_level = app.view
 
-    app.click(last_level.action_buttons[StatePlayer].rect.center)  # type: ignore[attr-defined]
+    assert isinstance(last_level, GameView)
 
-    assert isinstance(app.view, EndGameView)
-    assert app.view.view_model.won
+    app.click(last_level.action_buttons[StatePlayer].rect.center)
+
+    end = shown_popup(last_level)
+    assert isinstance(end, EndGamePopupView)
+    assert end.view_model.won

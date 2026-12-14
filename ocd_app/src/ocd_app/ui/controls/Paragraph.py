@@ -13,7 +13,7 @@ from pygame.surface import Surface
 
 class Paragraph(Node):
     """
-    A text wrapped to the width of the rectangle (a long pseudo is cut between two characters),
+    A text wrapped to the width of the rectangle (cut at the spaces, or between two characters for a word longer than the width),
     each line centered, the block centered vertically (or against the top, ``valign="top"``).
     It is not cut when it is too high.
 

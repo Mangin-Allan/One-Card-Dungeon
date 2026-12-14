@@ -3,16 +3,15 @@
 Ce dossier contient un système pour construire les écrans du jeu **en décrivant leur
 contenu** au lieu de le dessiner à la main.
 
-Une vue classique (`AbcView`) fait tout elle-même : elle calcule les positions au pixel près,
-dessine chaque élément, regarde où est la souris et pense à rafraîchir l'écran.
+Sans lui, chaque écran ferait tout lui-même : calculer les positions au pixel près, dessiner
+chaque élément, regarder où est la souris et penser à rafraîchir l'écran.
 Une vue composée (`ComposedView`) se contente de décrire un **arbre de nodes** (« un titre,
 un message et trois boutons empilés, au centre »). Les nodes se placent, se dessinent, réagissent
 à la souris et se mettent à jour toutes seules quand les données du view model changent.
 
-> État actuel : `PauseMenuView`, `HomeView`, `LoginView`, `SettingsView`, `LeaderboardView` et
-> `AdminUsersView` utilisent ce système. Les autres vues (partie, nouvelle partie, chargement,
-> fins de niveau et de partie) héritent toujours directement d'`AbcView` ; les deux cohabitent sans
-> problème.
+> État actuel : tous les écrans du jeu utilisent ce système (menu principal, connexion,
+> paramètres, classement, administration, nouvelle partie, chargement, partie, menu pause, fins
+> de niveau et de partie).
 
 ## Sommaire
 
@@ -26,6 +25,7 @@ un message et trois boutons empilés, au centre »). Les nodes se placent, se de
   - [Événements](#événements-souris-et-clavier)
   - [Nodes disponibles](#nodes-disponibles)
   - [Popups, chargement, animations](#popups-chargement-animations)
+  - [L'écran de la partie](#lécran-de-la-partie)
   - [Créer une node](#créer-une-node)
 - [Les ComposedView](#les-composedview)
   - [Cycle de vie](#cycle-de-vie-dune-composedview)
@@ -69,9 +69,9 @@ Qui fait quoi :
 | `Observable` | une donnée du view model qui prévient ses abonnés quand elle change | [Observable.py](Observable.py) |
 | `Node` | une brique de l'écran : un rectangle qui se dessine, a des enfants et réagit aux événements | [Node.py](Node.py) |
 | `RootNode` | le sommet de l'arbre : place les nodes, distribue les événements, note les zones à rafraîchir | [RootNode.py](RootNode.py) |
-| `ComposedView` | relie l'arbre au reste de l'application (`AbcView`, `NavigationManager`) | [../views/ComposedView.py](../views/ComposedView.py) |
+| `ComposedView` | la classe de base de chaque écran : relie l'arbre au reste de l'application (`NavigationManager`, affichage) | [../views/ComposedView.py](../views/ComposedView.py) |
 | `PopupView` | un popup avec son propre view model, décrit comme une `ComposedView` | [../views/PopupView.py](../views/PopupView.py) |
-| `PopupHost` | la node qui place une `PopupView` dans l'arbre d'un écran | [controls/PopupHost.py](controls/PopupHost.py) |
+| `PopupHost` | la node qui place une `PopupView` dans l'arbre d'un écran (sur l'écran assombri avec `veil=True`) | [controls/PopupHost.py](controls/PopupHost.py) |
 
 ---
 
@@ -118,6 +118,9 @@ classDiagram
 - **`Observable`** : la valeur qu'on modifie dans le view model (`self.message.value = ...`).
   Remettre la **même** valeur (comparée avec `==`) ne prévient personne : un view model peut
   réécrire tout son état après chaque action, seul ce qui a vraiment changé sera redessiné.
+  C'est ce que fait `GameViewModel.refresh()` après chaque coup : il publie des valeurs
+  immuables (les `dataclass(frozen=True)` de [`view_models/game`](../view_models/game/)),
+  et chaque node ne se redessine que si la partie qu'elle suit (`.map`) a changé.
 - **`Readable`** : ce qu'une node a besoin de connaître, une valeur qu'on peut lire et suivre
   mais pas modifier.
 - **`.map(f)`** : une valeur calculée à partir d'une autre, et mise à jour avec elle.
@@ -271,7 +274,8 @@ Par défaut (`now=True`), le callback reçoit aussi **tout de suite** la valeur 
 `now=False`, il ne reçoit que les changements suivants : voir `later` juste après.
 
 Utilisé par [`HomeViewModel`](../view_models/HomeViewModel.py) (groupe, partie prête, connexion),
-[`NewGameView`](../views/NewGameView.py) (groupe, partie prête) et
+[`NewGameViewModel`](../view_models/NewGameViewModel.py) et
+[`LoadGameViewModel`](../view_models/LoadGameViewModel.py) (groupe, partie prête), et
 [`ProfilePopupViewModel`](../view_models/ProfilePopupViewModel.py) (invitation, sortie du groupe).
 
 #### `later` : attendre que l'écran soit construit
@@ -303,8 +307,19 @@ self.tasks.watch(service.game_ready, self._on_game_ready, now=False)
 self.tasks.later(lambda: self._on_party(self.party_service.party))
 ```
 
-Utilisé par [`HomeViewModel`](../view_models/HomeViewModel.py) et
-[`NewGameView`](../views/NewGameView.py).
+Utilisé par [`HomeViewModel`](../view_models/HomeViewModel.py),
+[`NewGameViewModel`](../view_models/NewGameViewModel.py) et
+[`LoadGameViewModel`](../view_models/LoadGameViewModel.py).
+
+`later` sert aussi pour **un callback appelé depuis un autre thread.** Le serveur de jeu annonce
+un nouvel état depuis le thread de sa connexion (`set_on_state_updated`). `later` peut être appelé
+depuis n'importe quel thread : l'état est appliqué à l'image suivante, sur le thread de la boucle,
+et oublié si l'écran (ou le popup) a été fermé entre-temps.
+
+```python
+# GameViewModel.__init__ (et EndGameViewModel, le popup de la fin de la partie)
+game_manager.set_on_state_updated(lambda: self.tasks.later(self.on_network_update))
+```
 
 #### `child` : les tâches d'un popup
 
@@ -441,17 +456,21 @@ boucle.
 ## Les nodes
 
 Toutes les briques héritent de [`Node`](Node.py). Un écran est un arbre de nodes, comme des
-boîtes rangées dans d'autres boîtes. L'arbre du menu pause :
+boîtes rangées dans d'autres boîtes. L'arbre de l'écran de la partie, menu pause ouvert :
 
 ```mermaid
 flowchart TD
-    Root["RootNode"] --> Screen["Node<br/>(plein écran)"]
-    Screen --> Pic["Picture<br/>jeu assombri"]
-    Screen --> Al["Align<br/>anchor=center"]
-    Screen --> Sc["Shortcut<br/>Échap → resume"]
-    Al --> Pop["PopupFrame<br/>400×300"]
+    Root["RootNode"] --> Screen["Decor<br/>(plein écran)"]
+    Screen --> Game["Row<br/>la carte, les panneaux, les boutons"]
+    Screen --> D["Dynamic<br/>← vm.pause_menu"]
+    D --> H["PopupHost<br/>veil=True"]
+    H --> HN["Node"]
+    HN --> V["Veil<br/>jeu assombri"]
+    HN --> Al["Align<br/>au centre"]
+    Al --> Pop["Panel<br/>400×300"]
     Pop --> Col1["Column<br/>(haut)"]
     Pop --> Col2["Column<br/>(bas)"]
+    Pop --> Sc["Shortcut<br/>Échap → resume"]
     Col1 --> T["Label<br/>« Pause »"]
     Col1 --> M["Label<br/>message ← vm.message"]
     Col2 --> Sp["Spacer"]
@@ -460,8 +479,8 @@ flowchart TD
     Col2 --> B3["ButtonNode<br/>Quitter"]
 ```
 
-Les enfants sont dessinés **par-dessus** leur parent, dans l'ordre de la liste : ici la popup
-passe au-dessus de l'image du jeu.
+Les enfants sont dessinés **par-dessus** leur parent, dans l'ordre de la liste : ici le voile
+passe au-dessus du jeu, et la popup au-dessus du voile.
 
 ### Cycle de vie d'une node
 
@@ -625,9 +644,9 @@ sequenceDiagram
 - `draw(surface)` est vide par défaut : c'est là qu'on met le code pygame.
 - `bounds()` vaut `rect` par défaut. On ne l'agrandit que si la node dessine **volontairement**
   en dehors de son rectangle (le `MenuButton` pour ses épées). C'est à éviter : ce qui dépasse
-  risque d'écraser une autre node ou d'être écrasé par elle. Le `Label` et le `ButtonNode`
-  coupent donc leur texte à leur bord : un texte coupé signale un texte trop long ou un
-  rectangle trop petit.
+  risque d'écraser une autre node ou d'être écrasé par elle, et n'est pas renvoyé à l'écran. Le
+  `Label` et le `ButtonNode` coupent donc leur texte à leur bord (`surface.set_clip`) : un texte
+  coupé signale un texte trop long ou un rectangle trop petit.
 - `invalidate_tree()` invalide ce que dessinent la node et ses descendants visibles. Seules les
   nodes qui remplacent `draw` comptent : un `Align` plein écran ne dessine rien, il ne fait pas
   redessiner tout l'écran. C'est ce qu'on utilise quand une node apparaît ou disparaît.
@@ -641,15 +660,19 @@ sequenceDiagram
 > seulement appeler les `draw` avec les rectangles déjà calculés.
 >
 > Pourquoi ne pas redessiner seulement les zones changées ? Dessiner tout l'arbre prend moins de
-> 0,5 ms pour les menus. Et limiter le dessin à une zone (`set_clip`) n'est pas fiable : avec
-> pygame 2.6, les contours (`draw.rect` avec une épaisseur) et les lignes ne donnent pas les mêmes
+> 0,5 ms pour les menus, et de 0,7 à 1,5 ms pour la partie (selon la taille de la fenêtre). Et
+> limiter le dessin à une zone (`set_clip`) n'est pas fiable : avec pygame-ce 2.5.8, les contours
+> (`draw.rect` avec une épaisseur) et les lignes lissées (`draw.aaline`) ne donnent pas les mêmes
 > pixels avec et sans zone, ce qui laisse des défauts au bord des zones (voir
-> `AbcView.refresh_rects`). Si un écran devient lent à dessiner (la partie, par exemple), on
-> pourra ne dessiner que les nodes qui touchent une zone changée, sans `set_clip`.
+> `ComposedView.refresh_rects`). Si un écran devient lent à dessiner, on pourra ne dessiner que les
+> nodes qui touchent une zone changée, sans `set_clip`.
 
 **Si seule une partie de la node change**, ne réécrivez pas `invalidate()`. Découpez plutôt la
-node en enfants (chaque partie qui change seule devient sa propre node), ou, en dernier recours,
-indiquez la zone vous-même avec `self.root.add_dirty(zone)`.
+node en enfants (chaque partie qui change seule devient sa propre node, comme les panneaux de la
+partie : voir [L'écran de la partie](#lécran-de-la-partie)), ou, en dernier recours,
+indiquez la zone vous-même avec `self.root.add_dirty(zone)` : c'est ce que fait la carte de la
+partie ([`GameMap`](game/GameMap.py)), qui ne renvoie que les cases d'une entité qui
+bouge et celles dont le voile change.
 
 Pour voir ce qui est redessiné : **F3** dans l'app (ou `OCD_DEBUG_REDRAW=1`).
 
@@ -690,10 +713,11 @@ flowchart TD
   reçoit donc Échap en premier.
 - **Le survol** : la racine retient la node survolée et appelle `set_hovered(True/False)` quand
   la souris entre ou sort ; la node reçoit `on_hover_changed()`. Le survol est aussi recalculé
-  après un nouveau placement ou l'apparition d'un popup, au cas où une node serait passée sous
-  la souris.
+  après un nouveau placement, l'apparition d'un popup, et quand une node apparaît ou disparaît
+  (`visible`), au cas où une node serait passée sous la souris (ou n'y serait plus).
 - **La capture** (`root.capture(node)`) envoie tous les événements souris à une node, où que
-  soit la souris : c'est fait pour le glisser-déposer. `root.capture(None)` pour arrêter.
+  soit la souris : c'est fait pour le glisser-déposer (les dés de la partie,
+  [`DiceLayer`](game/DiceLayer.py)). `root.capture(None)` pour arrêter.
 - **Les animations** : `self.animated = True` pour recevoir `update(dt_ms)` à chaque image.
   Seules les nodes animées et visibles sont appelées.
 
@@ -715,27 +739,35 @@ flowchart TD
 | Node | Rôle | Props |
 |---|---|---|
 | [`Decor`](controls/Decor.py) | le fond des écrans plein écran (charbon et cadre décoré), sous son contenu | — |
-| [`Label`](controls/Label.py) | une ligne de texte, centrée ou contre un bord (`align`) | `text`, `color` |
+| [`Label`](controls/Label.py) | une ligne de texte, centrée ou contre un bord (`align`) ; avec `min_size`, un texte trop large est écrit plus petit ; `antialias=True` lisse le texte | `text`, `color` |
 | [`Paragraph`](controls/Paragraph.py) | un texte sur plusieurs lignes, coupé à la largeur, centré ou en haut (`valign`) | `text` |
-| [`ButtonNode`](controls/ButtonNode.py) | un bouton (même aspect que `components/Button`), avec une `icon` éventuelle | `label`, `enabled`, `selected` |
+| [`ButtonNode`](controls/ButtonNode.py) | un bouton, avec une `icon` éventuelle | `label`, `enabled`, `selected` |
 | [`TextField`](controls/TextField.py) | un champ de saisie ; il prévient le view model (`on_type`, `on_erase`, `on_submit`, `on_focus`), qui décide du texte (longueur, mot de passe masqué) | `text`, `focused`, `placeholder` |
-| [`ListBox`](controls/ListBox.py) | des lignes (`ListItem`) qui défilent à la molette ; un clic en sélectionne une (`on_select`) | `items` |
+| [`ListBox`](controls/ListBox.py) | des lignes (des `Node` données par la vue, reconstruites quand `items` change) qui défilent à la molette ; chaque ligne gère son clic ; `row_height` fixe (autant de lignes que possible) ou `rows` fixe (lignes plus petites sur un écran court) | `items` |
+| [`TextRow`](controls/TextRow.py) | une ligne de texte pour une `ListBox`, surlignée si `selected`, `on_click` au clic | — |
 | [`ScrollBar`](controls/ScrollBar.py) | la barre de défilement de la `ListBox` qu'on lui donne (à placer à côté, dans une `Row`) : clic sur la piste, glisser de la poignée, molette ; rien n'est dessiné tant que tout tient | — (suit la position de la `ListBox`) |
 | [`Panel`](controls/Panel.py) | un panneau au cadre `PixelFrame` (tableau, ligne des paramètres, popup) ; `blocks_mouse=True` pour que les clics ne passent pas dessous | `border` |
 | [`Picture`](controls/Picture.py) | une image, non redimensionnée | `surface` |
-| [`PopupFrame`](controls/PopupFrame.py) | le cadre décoré d'une popup ; interactif, pour que les clics sur la popup n'atteignent pas ce qu'il y a dessous | — |
+| [`Veil`](controls/Veil.py) | un voile sombre sur l'écran, sous un popup (c'est celui de `PopupHost(view, veil=True)`) | `visible` |
 | [`Shortcut`](controls/Shortcut.py) | une ou plusieurs touches liées à une action (invisible) | — |
-| [`Loading`](controls/Loading.py) | le voile de chargement ; tant qu'il est visible, rien en dessous ne reçoit d'événement | `message`, `visible` |
-| [`Modal`](controls/Modal.py) | une couche invisible sous un popup : ce qui est dessous ne réagit plus | — |
-| [`PopupHost`](controls/PopupHost.py) | place une [`PopupView`](#les-popupview) au centre, sur un `Modal`, et la libère quand elle quitte l'arbre | — |
+| [`Loading`](controls/Loading.py) | le voile de chargement : un `Modal` fait de nodes (`Veil`, `Panel`, `Label`) qui assombrit l'écran et affiche un message ; tant qu'il est visible, rien en dessous ne reçoit d'événement | `message`, `visible` |
+| [`Modal`](controls/Modal.py) | une couche invisible sous un popup, ou seule (`Modal(visible=...)`) : ce qui est dessous ne réagit plus | — |
+| [`PopupHost`](controls/PopupHost.py) | place une [`PopupView`](#les-popupview) au centre, sur un `Modal` (et sur un `Veil` avec `veil=True`), et la libère quand elle quitte l'arbre | — |
 | [`Dynamic`](controls/Dynamic.py) | un contenu reconstruit quand une valeur du view model change | la valeur |
 | [`Ticker`](controls/Ticker.py) | appelle une fonction à chaque image (invisible) | — |
 
 La plupart acceptent aussi `visible` ; ce n'est pas le cas d'`Align`, `Decor`, `Picture`,
-`PopupFrame`, `Shortcut`, `Ticker`, `Dynamic` et `PopupHost`. Pour cacher l'une d'elles selon le view model,
-on la met dans une `Node(children=[...], visible=vm.x)`. Les nodes propres au menu principal (`MenuButton`,
-`PartyProfiles` et ses `ProfileBadge` / `ProfileIcon`) sont dans [`home/`](home/), et ses popups
-(`ProfilePopupView`, `InvitePopupView`) dans [`../views/home/`](../views/home/).
+`Shortcut`, `Ticker`, `Dynamic` et `PopupHost`. Pour cacher l'une d'elles selon le view model,
+on la met dans une `Node(children=[...], visible=vm.x)`.
+
+Les nodes propres à un écran sont dans un dossier à son nom, ici, et ses popups dans le même
+dossier sous [`../views/`](../views/) :
+
+| Écran | Ses nodes | Ses popups |
+|---|---|---|
+| menu principal | [`home/`](home/) : `MenuButton`, `PartyProfiles` et ses `ProfileBadge` / `ProfileIcon` | [`../views/home/`](../views/home/) : `ProfilePopupView`, `InvitePopupView` |
+| chargement | [`load_game/`](load_game/) : `SaveRow` | [`../views/load_game/`](../views/load_game/) : `DeleteSavePopupView` |
+| partie | [`game/`](game/) : la carte, les panneaux, les dés… (voir [L'écran de la partie](#lécran-de-la-partie)) | [`../views/game/`](../views/game/) : `PauseMenuPopupView`, `EndLevelPopupView`, `EndGamePopupView` |
 
 ### Popups, chargement, animations
 
@@ -757,6 +789,42 @@ L'arbre est construit une fois. Trois nodes couvrent ce qui change de forme ou d
   `Ticker(vm.tick)`, qui reçoit `dt_ms` à chaque image. **Pas pour attendre une réponse** : une
   requête passe par `Tasks`, qui prévient le view model quand elle a fini (voir
   [Travail en arrière-plan](#travail-en-arrière-plan--mainthreadexecutor-et-tasks)).
+
+### L'écran de la partie
+
+[`GameView`](../views/GameView.py) est l'écran qui change le plus : à chaque clic, à chaque pas
+d'un bot et à chaque état du serveur de jeu. Il suit les mêmes règles que les menus :
+
+- **Le view model publie, les nodes comparent.** Après chaque changement,
+  `GameViewModel.refresh()` réécrit ce que l'écran montre (la carte, le monstre, le joueur, le
+  partenaire, les boutons : [`view_models/game`](../view_models/game/)) ; seul ce qui a
+  changé est redessiné.
+- **Les panneaux** (le monstre, le joueur, le partenaire) sont découpés en petites nodes, pour
+  qu'un changement ne renvoie à l'écran que ce qu'il touche. Le panneau ne dessine lui-même que ce
+  qui ne change jamais (le fond, et pour chaque carte de stat, [`StatCard`](game/StatCard.py), son
+  cadre et son icône) ; chaque valeur est un `Label` qui suit sa partie de la donnée publiée
+  (`info.map(lambda player: str(player.total_stats[index]))`), et chaque case d'un dé sa propre
+  node. Un nouveau tour ne renvoie que la ligne du tour, des dés donnés aux stats que le bas de
+  leurs cartes.
+- **La carte** ([`GameMap`](game/GameMap.py)) ne renvoie à l'écran que les cases qui
+  changent (voir [Dessin et zones à rafraîchir](#dessin-et-zones-à-rafraîchir)), et cesse de
+  suivre les entités de la partie quand l'écran disparaît (`GameView.dispose`).
+- **Les dés** ([`DiceTrayViewModel`](../view_models/DiceTrayViewModel.py), sans pygame) roulent
+  au rythme d'un `Ticker` ; [`DiceLayer`](game/DiceLayer.py) les dessine par-dessus les
+  panneaux et les fait glisser avec `root.capture`.
+- **Les bots** jouent aux tops d'un minuteur pygame, sans sondage : la node invisible
+  [`BotTimer`](game/BotTimer.py) règle le minuteur sur `vm.bot_delay` (0 l'arrête, comme la
+  fermeture de l'écran) et appelle `vm.on_bot_step` à chaque top. Elle est le **dernier** enfant de l'écran : un popup
+  prend les événements de l'écran, mais pas les tops (le bot choisit sa récompense dans le popup
+  de la fin du niveau). C'est `on_bot_step` qui ne fait rien pendant la pause ou la fin de la
+  partie.
+- **Les popups** (le menu pause, les récompenses de la fin du niveau, la fin de la partie) sont
+  des [`PopupView`](#les-popupview) : `GameViewModel` publie leur view model (`pause_menu`,
+  `end_level`, `end_game`) et l'écran les montre avec `PopupHost(..., veil=True)`, par-dessus la
+  partie assombrie, qui reste vivante dessous. Une récompense choisie ferme son popup, et l'écran
+  passe au niveau suivant sans être recréé.
+- **Les états du serveur** passent par `tasks.later` (voir
+  [`later`](#later--attendre-que-lécran-soit-construit)).
 
 ### Créer une node
 
@@ -838,29 +906,26 @@ Pour une node cliquable, prenez [`ButtonNode`](controls/ButtonNode.py) comme mod
 
 ## Les ComposedView
 
-[`ComposedView`](../views/ComposedView.py) hérite d'`AbcView` : pour le `NavigationManager`, c'est
-une vue comme les autres. Une vue qui en hérite n'a qu'une méthode à écrire : **`compose()`**,
+[`ComposedView`](../views/ComposedView.py) est la classe de base de tous les écrans : c'est elle
+que le `NavigationManager` affiche. Une vue qui en hérite n'a qu'une méthode à écrire : **`compose()`**,
 qui renvoie son arbre. Tout le reste (`draw`, `handle_event`, `update`, `resize`, `dispose`) est
 déjà fait.
 
 ```mermaid
 classDiagram
-    class AbcView {
-        <<abstract>>
-        +refresh()
-        +refresh_rects(rects)
-        +handle_event(event)
-        +update(dt_ms)
-        +resize(screen) bool
-        +dispose()
-        +draw()
-    }
     class ComposedView {
         <<abstract>>
         +root RootNode
         +compose()* Node
+        +handle_event(event)
+        +update(dt_ms)
+        +draw()
+        +refresh()
+        +refresh_rects(rects)
+        +resize(screen)
+        +dispose()
     }
-    class PauseMenuView {
+    class GameView {
         +compose() Node
     }
     class HomeView {
@@ -870,8 +935,7 @@ classDiagram
         +compose() Node
     }
     class RootNode
-    AbcView <|-- ComposedView
-    ComposedView <|-- PauseMenuView
+    ComposedView <|-- GameView
     ComposedView <|-- HomeView
     ComposedView <|-- LoginView
     ComposedView *-- RootNode
@@ -906,13 +970,11 @@ sequenceDiagram
     alt la fenêtre change de forme
         NM->>V: resize(screen)
         V->>R: arrange(nouvel écran)
-        V-->>NM: True (vue gardée)
     end
 ```
 
-- **`resize(screen)`** : par défaut, garde le même arbre et le replace sur le nouvel écran ; l'état
-  des nodes (texte, survol…) est conservé. Renvoyer `False` demande au `NavigationManager` de
-  recréer la vue.
+- **`resize(screen)`** : garde le même arbre et le replace sur le nouvel écran ; l'état des nodes
+  (texte, survol…) est conservé.
 - **`dispose()`** : appelé par le `NavigationManager` **avant** de créer la vue suivante (qui peut
   s'abonner au même view model). Après, la vue ne dessine plus rien, même si un clic de cet
   écran vient d'en ouvrir un autre. Les `tasks` du view model sont annulées : une réponse de
@@ -983,8 +1045,7 @@ Inutile d'écrire `draw`, `handle_event`, des calculs de position, la gestion du
 appels à `refresh`.
 
 Si la vue doit faire une vérification avant que l'arbre traite l'événement, elle remplace
-`handle_event` et appelle ensuite `super().handle_event(event)` (voir `PauseMenuView`, qui
-revient au menu principal si l'autre joueur a quitté la partie, ou `AdminUsersView`, où un clic
+`handle_event` et appelle ensuite `super().handle_event(event)` (voir `AdminUsersView`, où un clic
 hors du champ de mot de passe lui retire le clavier).
 
 Le view model fait la navigation lui-même (`back()`, la réponse d'une requête qui ouvre l'écran
@@ -996,7 +1057,8 @@ circulaires. Les boutons appellent ses méthodes directement.
 
 ## Les PopupView
 
-Un popup qui a son propre view model (le profil et l'invitation du menu principal) est une
+Un popup qui a son propre view model (le profil et l'invitation du menu principal, la
+suppression d'une sauvegarde, le menu pause et les fins de niveau et de partie) est une
 [`PopupView`](../views/PopupView.py) : elle se décrit comme une `ComposedView`, avec
 **`compose()`** appelée une fois dans `__init__`, mais ce **n'est pas un écran**. Elle ne possède pas
 l'affichage et le `NavigationManager` ne la connaît pas. C'est la node
@@ -1004,6 +1066,7 @@ l'affichage et le `NavigationManager` ne la connaît pas. C'est la node
 
 - elle place `view.content` (l'arbre renvoyé par `compose()`) au centre, à sa taille ;
 - elle est un `Modal` : l'écran dessous ne reçoit plus rien, ni clic ni touche ;
+- avec `veil=True`, elle assombrit l'écran dessous (un `Veil`), qui continue de se dessiner ;
 - quand elle quitte l'arbre (le `Dynamic` change de contenu, ou l'écran disparaît), les abonnements
   du popup sont annulés avec l'arbre, puis `view.dispose()` annule les `tasks` de son view model.
 
@@ -1024,7 +1087,12 @@ classDiagram
     }
     PopupView <|-- ProfilePopupView
     PopupView <|-- InvitePopupView
+    PopupView <|-- DeleteSavePopupView
+    PopupView <|-- PauseMenuPopupView
+    PopupView <|-- EndLevelPopupView
+    PopupView <|-- EndGamePopupView
     Modal <|-- PopupHost
+    Modal <|-- Loading
     PopupHost o-- PopupView
 ```
 
@@ -1045,7 +1113,7 @@ Pour créer un popup :
    service (`HomeViewModel.invite_popup`, construit par `.map` depuis l'invitation reçue) ;
 3. la **`PopupView`** : `compose()` renvoie le panneau du popup, avec sa largeur et sa hauteur ;
 4. dans `compose()` de l'écran, un `Dynamic` qui construit le `PopupHost`, **après** le `Shortcut`
-   de l'écran (le popup reçoit les touches en premier).
+   de l'écran (le popup reçoit les touches en premier) ; `veil=True` pour assombrir l'écran.
 
 ```python
 class ConfirmPopupView(PopupView[ConfirmPopupViewModel]):
@@ -1090,11 +1158,13 @@ popup affiché par son hôte : `[node.view for node in root.walk() if isinstance
 | Modifier une liste à l'intérieur : `obs.value.append(x)` | la valeur reste « égale » : personne n'est prévenu | affecter une nouvelle liste : `obs.value = [*obs.value, x]` |
 | Appeler `invalidate()` même quand rien n'a changé | redessins inutiles | comparer avant (`if text != self._text`) |
 | Lire la souris ou dessiner hors de `self.rect` dans une node | survol faux, traces à l'écran | passer par `handle_event` / `on_hover_changed`, remplacer `bounds()` si besoin |
-| Copier l'écran (`screen.copy()`) dans une vue recréée au redimensionnement | on recopie l'image de la vue elle-même (le menu pause assombrissait le jeu une 2ᵉ fois) | garder l'image d'origine et gérer `resize` (voir `PauseMenuView._make_backdrop`) |
+| Ouvrir un popup comme un écran à part (`navigation_manager.goto`), sur une copie de l'écran (`screen.copy()`) | l'écran dessous est détruit : il faut le recréer à la fermeture, et la copie se fige (ou s'assombrit une 2ᵉ fois au redimensionnement) | une [`PopupView`](#les-popupview) dans un `PopupHost(..., veil=True)` : l'écran reste vivant dessous (voir `GameView`) |
+| Un `Veil` sur un écran sans fond opaque | le voile se dessine sur l'image d'avant et s'assombrit à chaque dessin | un fond sous le voile (`Decor`), comme dans tous les écrans |
 | Lire `.value` dans `compose()` pour une donnée qui change | la node garde la valeur du début | passer le `Readable` (`vm.x`, `vm.x.map(...)`) |
 | Oublier une source de `computed` | la valeur ne suit pas ce changement | lister toutes les `Observable` lues par la fonction |
 | Mettre un popup ou un `Loading` **avant** le `Shortcut` de l'écran | Échap quitte l'écran au lieu de fermer le popup | les placer après : le dernier enfant reçoit les touches en premier |
 | Modifier un Observable dans le thread d'une requête | l'écran est modifié pendant qu'il se dessine | renvoyer le résultat et l'appliquer dans `on_done` (`Tasks.run`) |
+| Un callback qu'un service appelle depuis son thread (le serveur de jeu) modifie l'écran | même problème | `lambda: self.tasks.later(self.on_update)` (voir `GameViewModel`) |
 | Attendre une réponse avec un `Ticker` qui teste une variable | du code de sondage dans chaque view model | `Tasks.run(job, on_done)` |
 | Une traduction qui suit la langue avec `text(key)` | le texte reste dans l'ancienne langue | `vm.language.map(lambda _: text(key))` (voir `SettingsView._translated`) |
 
@@ -1107,8 +1177,14 @@ popup affiché par son hôte : `[node.view for node in root.walk() if isinstance
 - [`tests/unit/ui/test_controls.py`](../../../tests/unit/ui/test_controls.py) : `Row`, `TextField`, `ListBox`,
   `Loading`, `Modal`, `Dynamic`, `PopupHost`, `Ticker`…
 - [`tests/unit/shared/test_tasks.py`](../../../tests/unit/shared/test_tasks.py) : `MainThreadExecutor` et `Tasks`.
-- [`tests/unit/views/`](../../../tests/unit/views/) : `test_pause_menu_view.py`, `test_home_view.py`,
-  `test_login_view.py`, `test_settings_view.py`, `test_leaderboard_view.py`,
-  `test_admin_users_view.py` sont des exemples de tests de vue composée. `UpdateSpy` (dans `services/RedrawCheck.py`) enregistre les zones
-  envoyées à l'écran, ce qui permet de vérifier qu'une action ne rafraîchit que ce qu'elle change.
+- [`tests/unit/views/`](../../../tests/unit/views/) : un fichier par vue composée
+  (`test_home_view.py`, `test_game_view.py`, `test_new_game_view.py`, `test_load_game_view.py`…)
+  et par popup (`test_pause_menu_popup_view.py`, `test_end_game_popup_view.py`…, montrés sur un
+  écran de test : [`fakes/PopupScreen.py`](../../../tests/fakes/PopupScreen.py)). `UpdateSpy`
+  (dans `services/RedrawCheck.py`) enregistre les zones envoyées à l'écran, ce qui permet de
+  vérifier qu'une action ne rafraîchit que ce qu'elle change.
   Pensez aussi à vérifier que `dispose()` remet `subscriber_count` à 0.
+- [`tests/functional/`](../../../tests/functional/) : des scénarios d'écran en écran. Leur
+  `AppDriver` vérifie les zones redessinées à chaque étape, et appelle
+  `MainThreadExecutor.run_pending()` après chaque événement et à chaque image, comme la boucle du
+  jeu (sinon un `tasks.later`, comme un état du serveur de jeu, n'arrive jamais).

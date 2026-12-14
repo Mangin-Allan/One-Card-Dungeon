@@ -1,4 +1,4 @@
-"""The content and the actions of the pause menu, independent from pygame."""
+"""The content and the actions of the pause menu of the game, independent from pygame."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from ocd_app.ui.Observable import Observable
 
 if TYPE_CHECKING:
-    from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
+    from ocd_app.managers.NavigationManager import NavigationManager
 
 
 class PauseMenuMessage(Enum):
@@ -21,12 +21,12 @@ class PauseMenuMessage(Enum):
 
 class PauseMenuViewModel:
     """
-    The content of the popup opened by the settings button of the game.
+    The content of the popup opened by the settings button of the game, over the game screen.
 
     Attributes:
-        navigation_manager (NavigationManager): The manager used to change view.
+        navigation_manager (NavigationManager): The manager used to go back to the main menu.
         on_save (Callable[[], bool]): Saves the current game, True if it is saved.
-        resume_view (ViewFactory): Builds the game view to go back to.
+        on_resume (Callable[[], object]): Closes the popup: the game goes on.
         on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
         has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
         on_ended (Callable[[], object]): Leaves the game cut by the other player (its crash copy is kept).
@@ -34,7 +34,7 @@ class PauseMenuViewModel:
 
     Methods:
         resume(self) -> None:
-            Go back to the game, or to the main menu if the other player has left it.
+            Close the popup, or go back to the main menu if the other player has left the game.
         leave_if_ended(self) -> bool:
             Go back to the main menu if the other player has left the game meanwhile.
         save_and_exit(self) -> None:
@@ -47,7 +47,7 @@ class PauseMenuViewModel:
         self,
         navigation_manager: NavigationManager,
         on_save: Callable[[], bool],
-        resume_view: ViewFactory,
+        on_resume: Callable[[], object],
         on_exit: Callable[[], object] = lambda: None,
         has_ended: Callable[[], bool] = lambda: False,
         on_ended: Callable[[], object] = lambda: None,
@@ -56,9 +56,9 @@ class PauseMenuViewModel:
         Create the content of the popup.
 
         Args:
-            navigation_manager (NavigationManager): The manager used to change view.
+            navigation_manager (NavigationManager): The manager used to go back to the main menu.
             on_save (Callable[[], bool]): Saves the current game, True if it is saved.
-            resume_view (ViewFactory): Builds the game view to go back to.
+            on_resume (Callable[[], object]): Closes the popup: the game goes on.
             on_exit (Callable[[], object]): Leaves the game (ends it for the other player in multiplayer).
             has_ended (Callable[[], bool]): Whether the other player has left the game meanwhile.
             on_ended (Callable[[], object]): Leaves the game cut by the other player (its crash copy is kept).
@@ -66,15 +66,15 @@ class PauseMenuViewModel:
         self.navigation_manager = navigation_manager
         self.on_save = on_save
         self.message: Observable[PauseMenuMessage] = Observable(PauseMenuMessage.NONE)
-        self.resume_view = resume_view
+        self.on_resume = on_resume
         self.on_exit = on_exit
         self.has_ended = has_ended
         self.on_ended = on_ended
 
     def resume(self) -> None:
-        """Go back to the game, or to the main menu if the other player has left it."""
+        """Close the popup, or go back to the main menu if the other player has left the game."""
         if not self.leave_if_ended():
-            self.navigation_manager.goto(self.resume_view)
+            self.on_resume()
 
     def leave_if_ended(self) -> bool:
         """

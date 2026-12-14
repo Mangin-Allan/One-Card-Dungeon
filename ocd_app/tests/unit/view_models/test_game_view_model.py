@@ -2,7 +2,6 @@ from collections.abc import Callable
 from ctypes import ArgumentError
 from unittest.mock import Mock
 
-import ocd_app.views.EndGameView as end_game_module
 import pytest
 from fakes.FakeGameManagerService import FakeGameManagerService
 from fakes.FakeSaveService import FakeSaveService
@@ -10,6 +9,7 @@ from ocd_app.services.AutoSave import AutoSave
 from ocd_app.services.LocalCoopGameManagerService import LocalCoopGameManagerService
 from ocd_app.services.SoundEffect import SoundEffect
 from ocd_app.view_models.BotDriver import BotDriver
+from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.DiceAssignmentViewModel import DiceAssignmentViewModel
 from ocd_app.view_models.DiceSlot import DiceSlot
 from ocd_app.view_models.GameViewModel import GameViewModel, WaitingButtonStatus
@@ -63,8 +63,8 @@ def test_game_view_model_initialization_and_properties() -> None:
     assert vm.level == 0
     assert vm.turn_number == 1
     assert vm.grid_size == (3, 3)
-    assert len(vm.monster_stats) == 4
-    assert len(vm.player_stats) == 4
+    assert vm.monster_stats == (vm.monster.move, vm.monster.attack, vm.monster.defense, vm.monster.range)
+    assert vm.player_stats.move == vm.player.move_total
     assert vm.player_dice == (0, 0, 0)
 
 
@@ -72,7 +72,7 @@ def test_turn_number_is_preserved_when_the_game_view_model_is_recreated() -> Non
     gm, vm, _ = build_with_audio(StateMonster)
     gm.on_next = lambda: gm.set_state(StateRollDice)
 
-    assert vm.end_turn_monster()
+    vm.roll_dice()
     assert vm.turn_number == 2
     assert GameViewModel(gm).turn_number == 2
 
@@ -482,7 +482,7 @@ def test_a_game_cut_by_the_partner_keeps_its_crash_copy(save_service: FakeSaveSe
     assert crash_copies(save_service) == [gm.serialise()]
     assert gm.left
     next_turn(gm)
-    vm.end_turn_monster()
+    vm.roll_dice()
     assert '"turn": 0' in crash_copies(save_service)[0]
 
 
@@ -550,11 +550,39 @@ def test_player_2_keeps_no_crash_copy(save_service: FakeSaveService) -> None:
 
 
 def test_player_2_can_not_open_the_pause_menu() -> None:
+    vm = GameViewModel(build_player_2_game_manager(), navigation_manager=Mock())
+
+    vm.open_pause_menu()
+
+    assert vm.pause_menu.value is None
+
+
+def test_the_pause_menu_opens_over_the_game_and_resume_closes_it() -> None:
     navigation = Mock()
+    vm = GameViewModel(build_game_manager(), navigation_manager=navigation)
 
-    GameViewModel(build_player_2_game_manager(), navigation_manager=navigation).open_pause_menu(Mock())
+    vm.pause()
+    menu = vm.pause_menu.value
+    assert menu is not None
+    menu.resume()
 
+    assert vm.pause_menu.value is None
     navigation.goto.assert_not_called()
+
+
+def test_the_bots_wait_while_the_pause_menu_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    gm = build_game_manager()
+    vm = GameViewModel(gm, navigation_manager=Mock())
+    played = Mock()
+    monkeypatch.setattr(gm, "play_partner_bot", played)
+
+    vm.pause()
+    vm.on_bot_step()
+    played.assert_not_called()
+
+    vm.pause_menu.value = None
+    vm.on_bot_step()
+    played.assert_called_once_with()
 
 
 def test_player_1_has_the_settings() -> None:
@@ -654,16 +682,16 @@ def test_a_monster_out_of_range_plays_nothing() -> None:
     audio.play.assert_not_called()
 
 
-def test_the_end_of_the_monster_turn_plays_nothing() -> None:
+def test_the_end_of_the_monster_turn_plays_only_the_dice() -> None:
     gm, vm, audio = build_with_audio(StatePlayer)
     player = gm.map.players[0]
     player.posx, player.posy = 2, 1
     gm.set_state(StateMonster)
     gm.on_next = lambda: gm.set_state(StateRollDice)
 
-    vm.end_turn_monster()
+    vm.roll_dice()
 
-    audio.play.assert_not_called()
+    audio.play.assert_called_once_with(SoundEffect.DICE)
 
 
 # --- end of level reward ----------------------------------------------------------
@@ -695,21 +723,29 @@ def test_the_game_is_won_in_state_win() -> None:
     assert vm.is_won
 
 
-def test_open_victory_shows_the_won_end_of_game(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_open_victory_shows_the_won_end_of_game() -> None:
     gm = build_game_manager()
     gm.set_state(StateWin)
     navigation = Mock()
     vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
-    end_game_view = Mock()
-    monkeypatch.setattr(end_game_module, "EndGameView", end_game_view)
 
     vm.open_victory()
-    open_end = navigation.goto.call_args.args[0]
-    open_end("screen", "manager")
 
-    end_game_view.assert_called_once_with(
-        "screen", "manager", won=True, level=vm.level, game_manager=gm
-    )
+    end = vm.end_game.value
+    assert end is not None
+    assert (end.won, end.level, end.game_manager, end.navigation_manager) == (True, vm.level, gm, navigation)
+    navigation.goto.assert_not_called()  # the popup opens over the game
+
+
+def test_the_end_of_the_game_follows_the_server_in_a_group_of_the_screen() -> None:
+    vm = GameViewModel(build_game_manager(), Mock(), navigation_manager=Mock())
+    vm.open_game_over()
+    end = vm.end_game.value
+    assert end is not None and not end.won
+
+    vm.tasks.cancel()  # the game screen goes away
+
+    assert end.tasks.cancelled
 
 
 # --- help zones -------------------------------------------------------------------
@@ -875,7 +911,7 @@ def test_assign_dice_executes_the_actions_of_the_assignment() -> None:
 
     assert [type(action) for action in gm.executed] == [RangerAction, AssignDiceAction]
     player = gm.map.players[0]
-    assert vm.player_stats[3] == player.range + 1  # the range card shows the range of the turn
+    assert vm.player_stats.range == player.range + 1  # the range card shows the range of the turn
 
 
 def test_assign_dice_refuses_an_incomplete_assignment() -> None:
@@ -946,6 +982,7 @@ def test_can_rollback_last_action_uses_the_local_player_and_one_action() -> None
     gm.set_state(StatePlayer)
     gm.can_reverse_result = True
     vm = GameViewModel(gm)
+    gm.can_reverse_calls.clear()  # already asked once, to show the undo button
 
     assert vm.can_rollback_last_action()
     assert gm.can_reverse_calls == [(gm.player_index, 1)]
@@ -976,16 +1013,20 @@ def test_rollback_last_action_returns_false_when_the_manager_refuses(
     reverse.assert_called_once_with(1)
 
 
-def test_open_game_over_and_end_level() -> None:
+def test_the_reward_closes_its_popup_and_the_game_goes_on() -> None:
     gm = build_game_manager()
-    navigation = Mock()
-    vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
+    gm.set_state(StateEndLvl)
+    gm.on_next = lambda: gm.set_state(StateRollDice)
+    vm = GameViewModel(gm, Mock(), navigation_manager=Mock())
 
-    vm.open_game_over()
-    assert navigation.goto.call_count == 1
+    vm.open_end_level()
+    rewards = vm.end_level.value
+    assert rewards is not None
+    rewards.choose_stat(0)
 
-    vm.open_end_level(Mock())
-    assert navigation.goto.call_count == 2
+    assert vm.end_level.value is None
+    assert gm.next_calls == 1
+    assert vm.controls.value.can_roll_dice
 
 
 
@@ -1028,6 +1069,40 @@ def test_a_solo_player_dead_after_the_monsters_has_lost() -> None:
 
     assert vm.is_spectating is False
     assert vm.is_game_over is True
+
+
+def test_a_game_left_while_the_reward_is_chosen_goes_back_to_the_main_menu() -> None:
+    from ocd_app.views.HomeView import HomeView
+
+    gm = build_game_manager()
+    gm.set_state(StateEndLvl)
+    navigation = Mock()
+    vm = GameViewModel(gm, Mock(), navigation_manager=navigation)
+    vm.open_end_level()
+    rewards = vm.end_level.value
+    assert rewards is not None
+
+    gm.ended = True  # the other player left meanwhile
+    rewards.choose_stat(0)
+
+    assert gm.left
+    navigation.goto.assert_called_once_with(HomeView)
+
+
+def test_the_pause_menu_closes_when_the_end_of_the_level_opens(monkeypatch: pytest.MonkeyPatch) -> None:
+    gm = build_game_manager()
+    gm.multiplayer = True
+    gm.set_state(StateRollDice)
+    vm = GameViewModel(gm, Mock(), navigation_manager=Mock())
+    vm.pause()
+    assert vm.pause_menu.value is not None
+
+    gm.set_state(StateEndLvl)  # a state of the game server, received under the menu
+    monkeypatch.setattr(gm, "consume_dirty", lambda: True)
+    vm.on_network_update()
+
+    assert vm.pause_menu.value is None
+    assert vm.end_level.value is not None
 
 
 def test_the_reward_popup_is_not_opened_again_once_the_reward_is_chosen() -> None:
@@ -1105,7 +1180,10 @@ def test_the_panel_of_a_solo_player_shows_the_pseudo_of_the_account() -> None:
 def bot_game(state_type: type[AbcState] = StateRollDice) -> FakeGameManagerService:
     gm = build_game_manager()
     gm.set_state(state_type)
-    gm.bot_driver = Mock(spec=BotDriver)
+    driver = Mock(spec=BotDriver)
+    driver.paused = False
+    driver.speed = BotSpeed.NORMAL
+    gm.bot_driver = driver
     return gm
 
 
@@ -1152,11 +1230,13 @@ def test_the_die_put_on_the_range_by_the_bot_ranger_goes_to_the_range_slot() -> 
     assert assignment.is_complete
 
 
-def game_with_a_bot_partner(game_id: str = "game_bot_3f9a1c2e") -> LocalCoopGameManagerService:
+def game_with_a_bot_partner(
+    game_id: str = "game_bot_3f9a1c2e", character: str = "PlayerBase"
+) -> LocalCoopGameManagerService:
     """A real game of the player (player 1) with a bot partner (player 2), at the dice roll."""
     tiles = [[Tile(True, char == "M", char == "P") for char in row] for row in ["P...", "P...", "...M"]]
     grid = Grid(tiles=tiles, monster=Monster(5, 2, 2, 1, 1, 0, 0, "Goblin"))
-    players = [PlayerFactory.create_default("PlayerBase"), PlayerFactory.create_default("Ranger")]
+    players = [PlayerFactory.create_default(character), PlayerFactory.create_default("Ranger")]
     return LocalCoopGameManagerService(
         GameManager(Board([grid], players, 0)), game_id, BotPlayer(Genome.default(), player=1)
     )
@@ -1193,3 +1273,22 @@ def test_no_turn_indicator_while_the_bot_plays_the_game() -> None:
     coop.turn.end_turn(0)  # au tour du bot partenaire
 
     assert GameViewModel(coop).waiting_button_state == (False, None)
+
+
+def test_the_skill_is_gone_once_the_dice_are_given_while_the_partner_still_places_theirs() -> None:
+    coop = game_with_a_bot_partner(character="Witch")
+    vm = GameViewModel(coop, audio=Mock())
+    vm.roll()
+    assert vm.controls.value.skill_shown
+    assert vm.can_use_skill
+
+    assignment = vm.new_dice_assignment()
+    for die, slot in enumerate((DiceSlot.MOVE, DiceSlot.ATTACK, DiceSlot.DEFENSE)):
+        assignment.assign(die, slot)
+    assert vm.assign_dice(assignment)
+    vm.refresh()
+
+    assert vm.is_state_active(StateAssignDice)  # the partner has not assigned yet
+    assert not vm.controls.value.skill_shown
+    assert not vm.can_use_skill
+    assert not vm.use_skill()

@@ -11,14 +11,15 @@ from ocd_app.ui.Column import Column
 from ocd_app.ui.controls.ButtonNode import ButtonNode
 from ocd_app.ui.controls.Decor import Decor
 from ocd_app.ui.controls.Label import Label
-from ocd_app.ui.controls.ListBox import ListBox, ListItem
+from ocd_app.ui.controls.ListBox import ListBox
 from ocd_app.ui.controls.Panel import Panel
 from ocd_app.ui.controls.ScrollBar import ScrollBar
 from ocd_app.ui.controls.Shortcut import Shortcut
 from ocd_app.ui.controls.TextField import TextField
+from ocd_app.ui.controls.TextRow import TextRow
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
-from ocd_app.ui.Observable import computed
+from ocd_app.ui.Observable import Readable, computed
 from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
 from ocd_app.view_models.AdminUsersViewModel import AdminStatus, AdminUsersViewModel
@@ -75,10 +76,15 @@ class AdminUsersView(ComposedView):
         """The back button and the title, the list, the password and the actions, then the status."""
         theme, vm, text = self.theme, self.view_model, self.i18n.getValue
         grid = theme.GRID
-        rows = computed(
+        rows: Readable[tuple[Node, ...]] = computed(
             lambda: tuple(
-                ListItem(self._player_label(player), player.id == vm.selected_id.value)
-                for player in vm.players.value
+                TextRow(
+                    theme,
+                    self._player_label(player),
+                    selected=player.id == vm.selected_id.value,
+                    on_click=lambda index=index: vm.select_row(index),
+                )
+                for index, player in enumerate(vm.players.value)
             ),
             vm.players,
             vm.selected_id,
@@ -88,7 +94,7 @@ class AdminUsersView(ComposedView):
         confirming = vm.confirming_delete
 
         self.back_button = ButtonNode(theme, "<", vm.back, width=64, height=56)
-        self.player_list = ListBox(theme, rows, on_select=vm.select_row, row_height=self.ROW_HEIGHT)
+        self.player_list = ListBox(rows, row_height=self.ROW_HEIGHT)
         self.scroll_bar = ScrollBar(theme, self.player_list, width=self.SCROLLBAR_WIDTH)
         self.password_field = TextField(
             theme,

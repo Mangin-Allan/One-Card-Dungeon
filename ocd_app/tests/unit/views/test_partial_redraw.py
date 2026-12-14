@@ -24,7 +24,7 @@ from ocd_app.services.RedrawCheck import (
     motion,
     play,
 )
-from ocd_app.views.EndGameView import EndGameView
+from ocd_app.ui.controls.ButtonNode import ButtonNode
 from ocd_app.views.HomeView import HomeView
 from ocd_app.views.NewGameView import NewGameView
 from pygame import Rect, Surface
@@ -75,8 +75,13 @@ def test_home_view_pushes_only_what_changes(screen: Surface) -> None:
 def test_new_game_view_pushes_only_what_changes(screen: Surface) -> None:
     view = make_view(screen, NewGameView)
     assert isinstance(view, NewGameView)
-    left_arrow, right_arrow = view.buttons[0].rect.center, view.buttons[1].rect.center
-    difficulty = next(iter(view.difficulty_buttons.values())).rect.center
+    centers = {
+        label: next(node.rect.center for node in view.root.walk() if isinstance(node, ButtonNode) and node.label == label)
+        for label in (">", "new_game_easy")
+    }
+    # the first "<" is the back button, the second one is the previous character of the first row
+    left_arrow = [node.rect.center for node in view.root.walk() if isinstance(node, ButtonNode) and node.label == "<"][1]
+    right_arrow, difficulty = centers[">"], centers["new_game_easy"]
 
     with UpdateSpy(screen) as spy:
         updates = play(view, spy, [
@@ -92,23 +97,6 @@ def test_new_game_view_pushes_only_what_changes(screen: Surface) -> None:
 
     assert updates[1] == []
     assert updates[4] == []
-    assert not any(is_full_screen(rects, screen) for rects in updates)
-
-
-def test_end_game_view_pushes_only_the_hovered_buttons(screen: Surface) -> None:
-    view = make_view(screen, lambda surface, manager: EndGameView(surface, manager, True, 1))
-    assert isinstance(view, EndGameView)
-    first, second = view.buttons[0].rect.center, view.buttons[1].rect.center
-
-    with UpdateSpy(screen) as spy:
-        updates = play(view, spy, [
-            motion(first),
-            motion((first[0] + 1, first[1])),  # same button: nothing to redraw
-            motion(second),
-            motion((5, 5)),
-        ])
-
-    assert updates[1] == []
     assert not any(is_full_screen(rects, screen) for rects in updates)
 
 

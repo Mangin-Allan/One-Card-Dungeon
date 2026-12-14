@@ -87,8 +87,9 @@ class BotDriver:
     def update(self, dt_ms: int, ready: bool = True) -> BotStep | None:
         """
         The step to play now: once the delay of the speed is over, while not paused and while the
-        screen is ready (no dice rolling). The dice choice, the longest one, is computed in the
-        background as soon as the dice are rolled.
+        screen is ready (no dice rolling). The reward of the end of a level is chosen even while
+        paused: its popup hides the button that resumes the bot. The dice choice, the longest one,
+        is computed in the background as soon as the dice are rolled.
 
         Args:
             dt_ms (int): The time since the last update, in milliseconds.
@@ -103,7 +104,7 @@ class BotDriver:
         state = self.game.state
         if isinstance(state, StateAssignDice) and self._my_part():
             self._thinking.think_dice(self.game)
-        if self.paused or not ready:
+        if not ready or (self.paused and not isinstance(state, StateEndLvl)):
             return None
         self._elapsed_ms += dt_ms
         if self._elapsed_ms < self.speed.delay_ms:

@@ -3,13 +3,13 @@
 from collections.abc import Callable
 
 from ocd_app.services.Themes import Theme
-from ocd_app.views.AbcView import AbcView
+from ocd_app.views.ComposedView import ComposedView
 from pygame.surface import Surface
 
 # Something that builds a view from the screen and the manager: a view class
 # (``HomeView``), or a function giving extra arguments
-# (``lambda screen, manager: EndGameView(screen, manager, won=True, level=2)``).
-ViewFactory = Callable[[Surface, "NavigationManager"], AbcView]
+# (``lambda screen, manager: NewGameView(screen, manager, player_count=2)``).
+ViewFactory = Callable[[Surface, "NavigationManager"], ComposedView]
 
 
 class NavigationManager:
@@ -19,7 +19,7 @@ class NavigationManager:
     The game loop calls the active view directly (current_view.handle_event, current_view.update).
 
     Attributes:
-        current_view (AbcView): The view shown.
+        current_view (ComposedView): The view shown.
         screen (Surface): The surface shared by all the views.
         theme (Theme): The graphic charter shared by all the views.
 
@@ -30,7 +30,7 @@ class NavigationManager:
             Use a new screen when the window changed shape.
     """
     
-    current_view: AbcView
+    current_view: ComposedView
     screen: Surface
     theme: Theme
     
@@ -44,7 +44,6 @@ class NavigationManager:
         """
         self.screen = screen
         self.theme = theme
-        self._current_factory = start_view
         self.current_view = start_view(self.screen, self)
 
     def goto(self, view: ViewFactory) -> None:
@@ -53,19 +52,15 @@ class NavigationManager:
         Args:
             view: The view class (or factory) to instantiate and display.
         """
-        self._current_factory = view
         previous = self.current_view
         previous.dispose()  # before the new view: it may subscribe to the same view model
         self.current_view = view(self.screen, self)
 
     def set_screen(self, screen: Surface) -> None:
-        """Use a new screen (the window changed shape). The current view adapts to it if it can,
-        otherwise it is created again on it.
+        """Use a new screen (the window changed shape): the current view lays itself out again on it.
 
         Args:
             screen: The new Pygame surface shared by all views.
         """
         self.screen = screen
-        if not self.current_view.resize(screen):
-            self.current_view.dispose()
-            self.current_view = self._current_factory(self.screen, self)
+        self.current_view.resize(screen)

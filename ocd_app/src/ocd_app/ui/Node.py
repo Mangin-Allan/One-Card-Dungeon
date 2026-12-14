@@ -197,6 +197,9 @@ class Node:
         self.invalidate_tree()  # what it draws now
         if self.parent is not None and self.parent.packs_children:
             self.parent.invalidate_layout()  # the other children take or give its space
+        root = self.root
+        if root is not None:
+            root.request_hover_refresh()  # the mouse may be over what appeared, or over what is hidden
 
     # --- Drawing ----------------------------------------------------------------------
 

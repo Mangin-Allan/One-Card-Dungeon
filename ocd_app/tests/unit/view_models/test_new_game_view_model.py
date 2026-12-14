@@ -19,8 +19,8 @@ def test_default_is_valid_solo_easy() -> None:
 
 def test_personalized_requires_file() -> None:
     vm = NewGameViewModel()
-    vm.select_difficulty(Difficulty.PERSONALIZED)
-    assert not vm.can_start
+    vm.difficulty.value = Difficulty.PERSONALIZED
+    assert not vm.can_start.value
     with pytest.raises(ValueError):
         vm.build_config()
     vm.set_custom_file(Path("map.json"))
@@ -29,15 +29,22 @@ def test_personalized_requires_file() -> None:
 
 def test_character_wraps() -> None:
     vm = NewGameViewModel()
-    vm.cycle_character(0, -1)
+    vm.choose_character(0, -1)
     assert vm.characters == ("Witch",)
 
 
 def test_coop_each_player_picks_a_character() -> None:
     vm = NewGameViewModel(player_count=2)
-    vm.cycle_character(1, 3)
-    vm.cycle_character(0, 1)
+    vm.character_indices.value = (1, 3)  # what the lobby says: each player chose their own character
     assert vm.build_config().characters == ("Barbarian", "Ranger")
+
+
+def test_coop_a_player_only_chooses_their_own_character() -> None:
+    vm = NewGameViewModel(player_count=2)
+    vm.choose_character(1 - vm.my_slot.value, 1)
+    assert vm.build_config().characters == ("PlayerBase", "PlayerBase")
+    vm.choose_character(vm.my_slot.value, 1)
+    assert vm.characters[vm.my_slot.value] == "Barbarian"
 
 
 @pytest.mark.parametrize("count", [0, 3])
@@ -60,8 +67,8 @@ def test_back_without_navigation_does_nothing() -> None:
 
 def test_the_bot_plays_with_the_chosen_character_and_difficulty() -> None:
     vm = NewGameViewModel()
-    vm.cycle_character(0, 1)
-    vm.select_difficulty(Difficulty.HARD)
+    vm.choose_character(0, 1)
+    vm.difficulty.value = Difficulty.HARD
 
     vm.toggle_bot()
 
@@ -69,18 +76,18 @@ def test_the_bot_plays_with_the_chosen_character_and_difficulty() -> None:
     assert config.bot is True
     assert config.characters == ("Barbarian",)
     assert config.difficulty is Difficulty.HARD
-    assert vm.player_label_key == "new_game_ai"
+    assert vm.bot.value
 
 
 def test_the_choices_can_still_be_changed_once_the_bot_plays() -> None:
     vm = NewGameViewModel()
     vm.toggle_bot()
 
-    vm.cycle_character(0, 4)
-    vm.select_difficulty(Difficulty.EASY)
+    vm.choose_character(0, 4)
+    vm.difficulty.value = Difficulty.EASY
 
     assert vm.characters == ("Witch",)
-    assert vm.difficulty is Difficulty.EASY
+    assert vm.difficulty.value is Difficulty.EASY
 
 
 def test_the_bot_can_not_play_a_coop_game() -> None:
@@ -89,7 +96,7 @@ def test_the_bot_can_not_play_a_coop_game() -> None:
     vm.toggle_bot()
 
     assert vm.can_choose_bot is False
-    assert vm.bot is False
+    assert vm.bot.value is False
 
 
 def test_the_player_plays_again_once_the_bot_is_unselected() -> None:
@@ -98,7 +105,7 @@ def test_the_player_plays_again_once_the_bot_is_unselected() -> None:
     vm.toggle_bot()
 
     assert vm.build_config().bot is False
-    assert vm.player_label_key == "new_game_human"
+    assert not vm.bot.value
 
 
 def test_a_bot_drives_only_the_games_it_plays() -> None:
@@ -119,23 +126,23 @@ def test_a_bot_drives_only_the_games_it_plays() -> None:
 
 def test_a_bot_partner_adds_a_second_player_on_the_two_player_maps() -> None:
     vm = NewGameViewModel()
-    assert vm.map_folder == "onePlayer" and vm.partner_label_key == "new_game_add_bot"
+    assert vm.map_folder == "onePlayer" and not vm.bot_partner.value
 
     vm.toggle_bot_partner()
-    vm.cycle_character(1, 4)
+    vm.choose_character(1, 4)
 
     config = vm.build_config()
     assert config.bot_partner is True
     assert config.characters == ("PlayerBase", "Witch")
     assert vm.map_folder == "twoPlayer"
-    assert vm.partner_label_key == "new_game_remove_bot"
+    assert vm.bot_partner.value
     assert [player.name for player in vm.build_players()] == ["PlayerBase", "Witch"]
 
 
 def test_the_bot_partner_plays_player_two_with_its_character() -> None:
     vm = NewGameViewModel()
     vm.toggle_bot_partner()
-    vm.cycle_character(1, 1)
+    vm.choose_character(1, 1)
 
     partner = vm.build_partner()
 
@@ -173,4 +180,4 @@ def test_an_online_coop_game_has_no_bot_partner() -> None:
 
     vm.toggle_bot_partner()
 
-    assert vm.can_add_bot_partner is False and vm.bot_partner is False
+    assert vm.can_add_bot_partner is False and vm.bot_partner.value is False

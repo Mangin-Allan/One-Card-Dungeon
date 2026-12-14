@@ -385,6 +385,9 @@ async def _handle_lobby_message(
                 )
 
             case "SET_DIFFICULTY":
+                # TODO: only the leader of the party may change the difficulty. The app already hides
+                #  it from the guest, but the server must refuse the message too (check the leader
+                #  in lobby_manager.set_difficulty, and answer with an ERROR).
                 await lobby_manager.set_difficulty(
                     pseudo=pseudo,
                     difficulty=data["difficulty"],

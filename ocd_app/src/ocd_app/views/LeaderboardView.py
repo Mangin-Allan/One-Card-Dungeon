@@ -8,9 +8,10 @@ from ocd_app.ui.Align import Align
 from ocd_app.ui.controls.ButtonNode import ButtonNode
 from ocd_app.ui.controls.Decor import Decor
 from ocd_app.ui.controls.Label import Label
-from ocd_app.ui.controls.ListBox import ListBox, ListItem
+from ocd_app.ui.controls.ListBox import ListBox
 from ocd_app.ui.controls.Panel import Panel
 from ocd_app.ui.controls.Shortcut import Shortcut
+from ocd_app.ui.controls.TextRow import TextRow
 from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.view_models.LeaderboardViewModel import LeaderboardViewModel
@@ -68,7 +69,7 @@ class LeaderboardView(ComposedView):
             border=theme.CUIVRE,
             width=self.TABLE_WIDTH,
             children=[
-                ListBox(theme, vm.entries.map(lambda entries: tuple(ListItem(entry) for entry in entries))),
+                ListBox(vm.entries.map(lambda entries: tuple(TextRow(theme, entry) for entry in entries))),
                 self.empty_message,
             ],
         )

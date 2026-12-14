@@ -9,7 +9,7 @@ from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_lib.actions.RewardHpAction import RewardHpAction
 from ocd_lib.actions.RewardStatAction import RewardStatAction
 
-_STATS = (("move", 1, "move"), ("attack", 1, "attack"), ("defense", 1, "defense"), ("range", 1, "range"))
+_STATS = (("move", 1), ("attack", 1), ("defense", 1), ("range", 1))
 
 
 def test_a_living_player_chooses_any_reward() -> None:
@@ -27,7 +27,7 @@ def test_a_dead_player_can_only_heal_to_come_back() -> None:
 
 
 def test_a_base_stat_at_6_can_not_be_chosen() -> None:
-    stats = (("move", 1, "move"), ("attack", 6, "attack"), ("defense", 5, "defense"), ("range", 2, "range"))
+    stats = (("move", 1), ("attack", 6), ("defense", 5), ("range", 2))
     vm = EndLvlViewModel(3, 6, stats, Mock(), Mock())
 
     assert [option.available for option in vm.stat_options] == [True, False, True, True]
@@ -73,3 +73,25 @@ def test_the_player_chooses_when_there_is_no_bot() -> None:
     assert vm.is_bot_choice is False
     assert vm.update_bot(10_000) is False
 
+
+
+def test_a_chosen_reward_closes_the_popup() -> None:
+    on_chosen = Mock()
+    heal = EndLvlViewModel(3, 6, _STATS, Mock(), Mock(), on_chosen=on_chosen)
+    stat = EndLvlViewModel(3, 6, _STATS, Mock(), Mock(), on_chosen=on_chosen)
+
+    heal.choose_heal()
+    stat.choose_stat(2)
+
+    assert on_chosen.call_count == 2
+
+
+def test_the_reward_of_the_bot_closes_the_popup_at_the_tick_of_its_timer() -> None:
+    on_chosen = Mock()
+    driver = bot_choosing(BotStep(BotStepKind.REWARD, RewardHpAction(0)))
+    driver.speed = Mock(delay_ms=700)
+    vm = EndLvlViewModel(3, 6, _STATS, Mock(), Mock(), bot_driver=driver, on_chosen=on_chosen)
+
+    assert vm.on_bot_step() is True
+    driver.update.assert_called_once_with(700)
+    on_chosen.assert_called_once_with()
