@@ -82,7 +82,6 @@ class StateSerializer:
                 for idx, action in enumerate(gm.state.past_actions)
             },
             "level": getattr(board, "current_map_index", 0),
-            "round": getattr(room, "round", 0),
             "active_player_index": getattr(room, "active_player_index", 0),
             "rolled_players": sorted(raw_rolled),
             "assigned_players": sorted(raw_assigned),
@@ -142,7 +141,7 @@ class StateSerializer:
         previous = self._last_snapshot
         current = self.build_full_snapshot(gm, room)  # Met aussi à jour _last_snapshot
 
-        if previous is None or current["level"] != previous["level"] or current["round"] != previous["round"]:
+        if previous is None or current["level"] != previous["level"]:
             return {
                 "type": "FULL_STATE",
                 "player_pseudos": list(getattr(room, "player_pseudos", [])),

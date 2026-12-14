@@ -17,11 +17,9 @@ from ocd_lib.interfaces.IActionError import IActionError
 from ocd_lib.models.entities.AbcPlayer import AbcPlayer
 from ocd_lib.state.StateAssignDice import StateAssignDice
 from ocd_lib.state.StateEndLvl import StateEndLvl
-from ocd_lib.state.StateGameOver import StateGameOver
 from ocd_lib.state.StateMonster import StateMonster
 from ocd_lib.state.StatePlayer import StatePlayer
 from ocd_lib.state.StateRollDice import StateRollDice
-from ocd_lib.state.StateWin import StateWin
 from socketio.async_server import AsyncServer
 
 
@@ -73,9 +71,8 @@ def _next_alive_player_index(players: list[AbcPlayer], start_index: int) -> int 
     return None
 
 
-# What a dead player (a spectator until the next level) can still do: save, choose its reward,
-# and start the game again once it is over.
-_DEAD_PLAYER_ACTIONS = ("SAVE_GAME", "REWARD_HP", "REWARD_STAT", "RESTART")
+# What a dead player (a spectator until the next level) can still do: save, and choose its reward.
+_DEAD_PLAYER_ACTIONS = ("SAVE_GAME", "REWARD_HP", "REWARD_STAT")
 
 
 def _start_next_level_once_rewarded(room: GameRoom, num_players: int) -> None:
@@ -468,27 +465,6 @@ async def _handle_game_message(
                     "type": "GAME_SAVED",
                     "save_data": json.loads(gm.serialise()),
                 })
-                return
-
-            # Fin de partie : seul le joueur 1 choisit de rejouer (ou de quitter, en se déconnectant)
-            if action_type == "RESTART":
-                if player_index != 0:
-                    await emit_to_sid(sid, {
-                        "type": "ERROR",
-                        "message": "Seul le joueur 1 peut relancer la partie.",
-                    })
-                    return
-                if not isinstance(gm.state, (StateGameOver, StateWin)):
-                    return
-                room.restart()
-                gm = room.game_manager
-                await room.broadcast({
-                    "type": "FULL_STATE",
-                    "room_id": room.room_id,
-                    "player_pseudos": room.player_pseudos,
-                    "state": room.serializer.build_full_snapshot(gm, room),
-                })
-                await _send_turn_save(room)
                 return
 
             # 2. Phase de dés
