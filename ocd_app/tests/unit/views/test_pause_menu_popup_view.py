@@ -114,6 +114,68 @@ def test_tutorial_tooltip_avoids_a_target_when_a_corner_is_free(screen: Surface)
     assert not tooltip.rect.colliderect(target.rect)
 
 
+def test_tutorial_tooltip_can_be_dragged_by_its_header(screen: Surface) -> None:
+    popup, navigation, _ = make_menu(screen)
+    popup.view_model.start_tutorial()
+    placement = next(node for node in popup.content.walk() if isinstance(node, TutorialTooltipPosition))
+    before = placement.children[0].rect.copy()
+
+    navigation.current_view.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            button=1,
+            pos=(before.left + 20, before.top + 20),
+        )
+    )
+    navigation.current_view.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEMOTION,
+            pos=(before.left + 120, before.top + 100),
+            rel=(100, 80),
+            buttons=(1, 0, 0),
+        )
+    )
+    navigation.current_view.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONUP,
+            button=1,
+            pos=(before.left + 120, before.top + 100),
+        )
+    )
+
+    moved = placement.children[0].rect
+    assert moved.topleft == (before.left + 100, before.top + 80)
+    assert screen.get_rect().contains(moved)
+
+
+def test_dragging_tutorial_tooltip_keeps_it_inside_the_screen(screen: Surface) -> None:
+    popup, navigation, _ = make_menu(screen)
+    popup.view_model.start_tutorial()
+    placement = next(node for node in popup.content.walk() if isinstance(node, TutorialTooltipPosition))
+    tooltip = placement.children[0]
+
+    navigation.current_view.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            button=1,
+            pos=(tooltip.rect.left + 20, tooltip.rect.top + 20),
+        )
+    )
+    navigation.current_view.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEMOTION,
+            pos=(-500, -500),
+            rel=(-500, -500),
+            buttons=(1, 0, 0),
+        )
+    )
+    navigation.current_view.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(-500, -500))
+    )
+
+    assert screen.get_rect().contains(tooltip.rect)
+
+
 def test_tutorial_body_wraps_between_words() -> None:
     body = TutorialBody(Theme(), "short words must not be split across lines")
     body.arrange(Rect(0, 0, 180, 120))
