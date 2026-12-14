@@ -1,10 +1,9 @@
 """Position a tutorial tooltip to avoid covering highlighted game regions."""
 
 import pygame
+from ocd_app.ui.Node import Node
 from pygame.event import Event
 from pygame.rect import Rect
-
-from ocd_app.ui.Node import Node
 
 
 class TutorialTooltipPosition(Node):

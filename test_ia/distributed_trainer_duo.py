@@ -20,7 +20,7 @@ if "--depart" in sys.argv:
     os.environ["OCD_DEPART_DUO"] = sys.argv[position + 1]
     del sys.argv[position : position + 2]
 
-from distributed_trainer import main  # noqa: E402  (après le choix du mode)
+from distributed_trainer import main
 
 if __name__ == "__main__":
     main()

@@ -10,9 +10,6 @@ from unittest.mock import MagicMock
 import pygame
 import pytest
 from fakes.PopupScreen import PopupScreen
-from pygame import Surface
-from pygame.rect import Rect
-
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.RedrawCheck import (
     UpdateSpy,
@@ -28,6 +25,8 @@ from ocd_app.ui.TutorialBody import TutorialBody
 from ocd_app.ui.TutorialTooltipPosition import TutorialTooltipPosition
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuViewModel
 from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
+from pygame import Surface
+from pygame.rect import Rect
 
 SCREEN_SIZE: tuple[int, int] = (640, 480)
 
