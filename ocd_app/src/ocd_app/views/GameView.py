@@ -3,6 +3,13 @@
 from collections.abc import Callable
 from typing import TypeVar
 
+from ocd_lib.state.AbcState import AbcState
+from ocd_lib.state.StateAssignDice import StateAssignDice
+from ocd_lib.state.StateMonster import StateMonster
+from ocd_lib.state.StatePlayer import StatePlayer
+from ocd_lib.state.StateRollDice import StateRollDice
+from pygame.surface import Surface
+
 from ocd_app.managers.NavigationManager import NavigationManager
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
@@ -31,7 +38,7 @@ from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable, computed
 from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
-from ocd_app.ui.TutorialSpotlight import TutorialSpotlight
+from ocd_app.ui.tutorial.TutorialSpotlight import TutorialSpotlight
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.game.model.GameControls import GameControls
@@ -43,12 +50,6 @@ from ocd_app.views.ComposedView import ComposedView
 from ocd_app.views.game.EndGamePopupView import EndGamePopupView
 from ocd_app.views.game.EndLevelPopupView import EndLevelPopupView
 from ocd_app.views.game.PauseMenuPopupView import PauseMenuPopupView
-from ocd_lib.state.AbcState import AbcState
-from ocd_lib.state.StateAssignDice import StateAssignDice
-from ocd_lib.state.StateMonster import StateMonster
-from ocd_lib.state.StatePlayer import StatePlayer
-from ocd_lib.state.StateRollDice import StateRollDice
-from pygame.surface import Surface
 
 T = TypeVar("T")
 

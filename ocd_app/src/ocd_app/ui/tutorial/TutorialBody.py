@@ -1,4 +1,4 @@
-"""A wrapped, scrollable body of tutorial text."""
+"""A wrapped, scrollable body of rules tutorial text."""
 
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.controls.ListBox import ListBox

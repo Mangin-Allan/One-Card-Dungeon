@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 import pygame
+
 from ocd_app.services.InternationalisationService import InternationalisationService
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Align import Align
@@ -18,8 +19,8 @@ from ocd_app.ui.Insets import Insets
 from ocd_app.ui.Node import Node
 from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
-from ocd_app.ui.TutorialBody import TutorialBody
-from ocd_app.ui.TutorialTooltipPosition import TutorialTooltipPosition
+from ocd_app.ui.tutorial.TutorialBody import TutorialBody
+from ocd_app.ui.tutorial.TutorialTooltipPosition import TutorialTooltipPosition
 from ocd_app.view_models.PauseMenuViewModel import PauseMenuMessage, PauseMenuViewModel
 from ocd_app.views.PopupView import PopupView
 
