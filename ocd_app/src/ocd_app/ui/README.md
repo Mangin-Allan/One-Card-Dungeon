@@ -3,8 +3,8 @@
 Ce dossier contient un système pour construire les écrans du jeu **en décrivant leur
 contenu** au lieu de le dessiner à la main.
 
-Une vue classique (`AbcView`) fait tout elle-même : elle calcule les positions au pixel près,
-dessine chaque élément, regarde où est la souris et pense à rafraîchir l'écran.
+Sans lui, chaque écran ferait tout lui-même : calculer les positions au pixel près, dessiner
+chaque élément, regarder où est la souris et penser à rafraîchir l'écran.
 Une vue composée (`ComposedView`) se contente de décrire un **arbre de nodes** (« un titre,
 un message et trois boutons empilés, au centre »). Les nodes se placent, se dessinent, réagissent
 à la souris et se mettent à jour toutes seules quand les données du view model changent.
@@ -69,7 +69,7 @@ Qui fait quoi :
 | `Observable` | une donnée du view model qui prévient ses abonnés quand elle change | [Observable.py](Observable.py) |
 | `Node` | une brique de l'écran : un rectangle qui se dessine, a des enfants et réagit aux événements | [Node.py](Node.py) |
 | `RootNode` | le sommet de l'arbre : place les nodes, distribue les événements, note les zones à rafraîchir | [RootNode.py](RootNode.py) |
-| `ComposedView` | relie l'arbre au reste de l'application (`AbcView`, `NavigationManager`) | [../views/ComposedView.py](../views/ComposedView.py) |
+| `ComposedView` | la classe de base de chaque écran : relie l'arbre au reste de l'application (`NavigationManager`, affichage) | [../views/ComposedView.py](../views/ComposedView.py) |
 | `PopupView` | un popup avec son propre view model, décrit comme une `ComposedView` | [../views/PopupView.py](../views/PopupView.py) |
 | `PopupHost` | la node qui place une `PopupView` dans l'arbre d'un écran (sur l'écran assombri avec `veil=True`) | [controls/PopupHost.py](controls/PopupHost.py) |
 
@@ -664,7 +664,7 @@ sequenceDiagram
 > limiter le dessin à une zone (`set_clip`) n'est pas fiable : avec pygame-ce 2.5.8, les contours
 > (`draw.rect` avec une épaisseur) et les lignes lissées (`draw.aaline`) ne donnent pas les mêmes
 > pixels avec et sans zone, ce qui laisse des défauts au bord des zones (voir
-> `AbcView.refresh_rects`). Si un écran devient lent à dessiner, on pourra ne dessiner que les
+> `ComposedView.refresh_rects`). Si un écran devient lent à dessiner, on pourra ne dessiner que les
 > nodes qui touchent une zone changée, sans `set_clip`.
 
 **Si seule une partie de la node change**, ne réécrivez pas `invalidate()`. Découpez plutôt la
@@ -906,27 +906,24 @@ Pour une node cliquable, prenez [`ButtonNode`](controls/ButtonNode.py) comme mod
 
 ## Les ComposedView
 
-[`ComposedView`](../views/ComposedView.py) hérite d'`AbcView` : pour le `NavigationManager`, c'est
-une vue comme les autres. Une vue qui en hérite n'a qu'une méthode à écrire : **`compose()`**,
+[`ComposedView`](../views/ComposedView.py) est la classe de base de tous les écrans : c'est elle
+que le `NavigationManager` affiche. Une vue qui en hérite n'a qu'une méthode à écrire : **`compose()`**,
 qui renvoie son arbre. Tout le reste (`draw`, `handle_event`, `update`, `resize`, `dispose`) est
 déjà fait.
 
 ```mermaid
 classDiagram
-    class AbcView {
-        <<abstract>>
-        +refresh()
-        +refresh_rects(rects)
-        +handle_event(event)
-        +update(dt_ms)
-        +resize(screen) bool
-        +dispose()
-        +draw()
-    }
     class ComposedView {
         <<abstract>>
         +root RootNode
         +compose()* Node
+        +handle_event(event)
+        +update(dt_ms)
+        +draw()
+        +refresh()
+        +refresh_rects(rects)
+        +resize(screen)
+        +dispose()
     }
     class GameView {
         +compose() Node
@@ -938,7 +935,6 @@ classDiagram
         +compose() Node
     }
     class RootNode
-    AbcView <|-- ComposedView
     ComposedView <|-- GameView
     ComposedView <|-- HomeView
     ComposedView <|-- LoginView
@@ -974,13 +970,11 @@ sequenceDiagram
     alt la fenêtre change de forme
         NM->>V: resize(screen)
         V->>R: arrange(nouvel écran)
-        V-->>NM: True (vue gardée)
     end
 ```
 
-- **`resize(screen)`** : par défaut, garde le même arbre et le replace sur le nouvel écran ; l'état
-  des nodes (texte, survol…) est conservé. Renvoyer `False` demande au `NavigationManager` de
-  recréer la vue.
+- **`resize(screen)`** : garde le même arbre et le replace sur le nouvel écran ; l'état des nodes
+  (texte, survol…) est conservé.
 - **`dispose()`** : appelé par le `NavigationManager` **avant** de créer la vue suivante (qui peut
   s'abonner au même view model). Après, la vue ne dessine plus rien, même si un clic de cet
   écran vient d'en ouvrir un autre. Les `tasks` du view model sont annulées : une réponse de

@@ -26,7 +26,7 @@ def main(start_view: ViewFactory = LoginView) -> None:
 
     Args:
         start_view (ViewFactory): The first view shown (LoginView by default). Another
-            view can be given to try it on its own, e.g. the view template.
+            view can be given to try it on its own.
     """
     pygame.init()
     pygame.display.set_mode(Config.MIN_WINDOW_SIZE, pygame.RESIZABLE)

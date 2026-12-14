@@ -316,7 +316,7 @@ def test_the_screen_keeps_the_dice_when_the_window_is_resized() -> None:
     place_dice(view)
     tap(view, view.dice.dice[0].rect.center)
 
-    assert view.resize(pygame.display.set_mode((1024, 768)))
+    view.resize(pygame.display.set_mode((1024, 768)))
 
     assert view.player_panel.rect.right == 1024 - GameView.SCREEN_MARGIN
     assert view.view_model.dice.slots.value == (DiceSlot.MOVE, None, None)
@@ -329,7 +329,7 @@ def test_the_dice_of_a_character_with_a_skill_are_in_the_tray_even_if_it_was_hid
     following: dict[type[AbcState], type[AbcState]] = {StateMonster: StateRollDice, StateRollDice: StateAssignDice}
     game.on_next = lambda: game.set_state(following[type(game.state())])
     view = show(game)  # the tray is hidden until the dice are rolled
-    assert view.resize(pygame.display.set_mode((1024, 768)))
+    view.resize(pygame.display.set_mode((1024, 768)))
 
     press(view, view.action_buttons[StateMonster].rect.center)
 

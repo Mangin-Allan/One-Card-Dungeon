@@ -11,7 +11,7 @@ from ocd_app.services.RedrawCheck import UpdateSpy, key, motion, play
 from ocd_app.services.RedrawCheck import click as click_event
 from ocd_app.services.Themes import Theme
 from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
-from ocd_app.views.AbcView import AbcView
+from ocd_app.views.ComposedView import ComposedView
 from pygame import Surface
 from pygame.event import Event
 
@@ -39,7 +39,7 @@ class AppDriver:
         self.navigation = NavigationManager(start_view, screen, Theme())
 
     @property
-    def view(self) -> AbcView:
+    def view(self) -> ComposedView:
         """The view shown now."""
         return self.navigation.current_view
 

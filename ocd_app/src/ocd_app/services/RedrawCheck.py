@@ -22,7 +22,7 @@ from typing import cast, final
 import pygame
 from ocd_app.managers.NavigationManager import NavigationManager, ViewFactory
 from ocd_app.services.Themes import Theme
-from ocd_app.views.AbcView import AbcView
+from ocd_app.views.ComposedView import ComposedView
 from pygame.event import Event
 from pygame.rect import Rect
 from pygame.surface import Surface
@@ -108,7 +108,7 @@ def key(key_code: int) -> Event:
     return Event(pygame.KEYDOWN, key=key_code, mod=0, unicode="", scancode=0)
 
 
-def make_view(screen: Surface, factory: ViewFactory) -> AbcView:
+def make_view(screen: Surface, factory: ViewFactory) -> ComposedView:
     """
     Create a view through a NavigationManager, as the app does, and return it.
 
@@ -117,7 +117,7 @@ def make_view(screen: Surface, factory: ViewFactory) -> AbcView:
         factory (ViewFactory): The view class (or factory).
 
     Returns:
-        AbcView: The created view, already drawn.
+        ComposedView: The created view, already drawn.
     """
     return NavigationManager(factory, screen, Theme()).current_view
 
@@ -155,12 +155,12 @@ def changed_pixels_outside(before: Surface, after: Surface, rects: Sequence[Rect
     return outside
 
 
-def play(view: AbcView, spy: UpdateSpy, events: Sequence[Event]) -> list[list[Rect]]:
+def play(view: ComposedView, spy: UpdateSpy, events: Sequence[Event]) -> list[list[Rect]]:
     """
     Send the events to the view one by one and check that each one pushed every pixel it changed.
 
     Args:
-        view (AbcView): The view under test.
+        view (ComposedView): The view under test.
         spy (UpdateSpy): The active spy (inside its ``with`` block).
         events (Sequence[Event]): The events to send.
 
