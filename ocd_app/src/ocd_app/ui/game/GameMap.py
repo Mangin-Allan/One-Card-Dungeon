@@ -21,7 +21,7 @@ class GameMap(Node):
     """
     The map of the level, scaled to its rectangle (given by BoardArea), with see-through veils over
     the zones of the player: green where they can move, red over the monsters they can attack.
-    A left click on a tile plays it (see GameViewModel.click_tile).
+    A left click on a tile plays it (see GameCommands.click_tile).
 
     The map is drawn once in a surface (MapSurface). When an entity moves or loses hp, only its
     tiles are drawn again, and only they are pushed to the screen, with the tiles whose veil
@@ -65,12 +65,12 @@ class GameMap(Node):
         self.surface = self._new_surface()
         self._scaled: Surface = self.surface
         self._veils: dict[VeilKey, Surface] = {}
-        self._board: BoardInfo = view_model.board_info.value
-        self.bind(view_model.board_info, self.show)
+        self._board: BoardInfo = view_model.screen.board_info.value
+        self.bind(view_model.screen.board_info, self.show)
 
     def _new_surface(self) -> MapSurface:
         vm = self.view_model
-        return MapSurface(vm.current_map, vm.level, self._redrawn, vm.player_index)
+        return MapSurface(vm.context.current_map, vm.context.level, self._redrawn, vm.context.player_index)
 
     @property
     def natural_size(self) -> tuple[int, int]:
@@ -132,7 +132,7 @@ class GameMap(Node):
         """
         if not self.rect.collidepoint(position):
             return None
-        columns, rows = self.view_model.grid_size
+        columns, rows = self.view_model.info.grid_size
         if columns <= 0 or rows <= 0 or self.rect.width <= 0 or self.rect.height <= 0:
             return None
         column = int((position[0] - self.rect.left) * columns / self.rect.width)
@@ -150,7 +150,7 @@ class GameMap(Node):
         Returns:
             Rect: The tile, in screen pixels.
         """
-        columns, rows = self.view_model.grid_size
+        columns, rows = self.view_model.info.grid_size
         width, height = self.rect.size
         left = self.rect.left + round(column * width / columns)
         top = self.rect.top + round(row * height / rows)
@@ -174,7 +174,7 @@ class GameMap(Node):
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             tile = self.tile_at(event.pos)
             if tile is not None:
-                self.view_model.click_tile(*tile)
+                self.view_model.commands.click_tile(*tile)
             return True
         return False
 

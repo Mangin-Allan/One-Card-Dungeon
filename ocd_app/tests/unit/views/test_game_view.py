@@ -127,7 +127,7 @@ def shown_popups(view: GameView, kind: type[P]) -> list[P]:
 
 def place_dice(view: GameView) -> None:
     """The dice (4, 2, 6) are rolled and wait in the tray to be assigned."""
-    view.view_model.dice.set_assignment(DiceAssignmentViewModel((4, 2, 6)))
+    view.view_model.screen.dice.set_assignment(DiceAssignmentViewModel((4, 2, 6)))
 
 
 # --- The map ------------------------------------------------------------------------------
@@ -203,7 +203,7 @@ def test_a_move_redraws_only_what_changes() -> None:
 def test_a_click_puts_a_die_in_the_first_free_slot_and_another_one_puts_it_back() -> None:
     view, _, _ = create_game_view(StateAssignDice)
     place_dice(view)
-    dice = view.view_model.dice
+    dice = view.view_model.screen.dice
     die = view.dice.dice[0]
     move_slot = view.player_panel.slot_rect(DiceSlot.MOVE)
 
@@ -221,7 +221,7 @@ def test_a_click_puts_a_die_in_the_first_free_slot_and_another_one_puts_it_back(
 def test_a_die_dropped_on_a_slot_goes_there_and_elsewhere_goes_back_to_the_tray() -> None:
     view, _, _ = create_game_view(StateAssignDice)
     place_dice(view)
-    dice = view.view_model.dice
+    dice = view.view_model.screen.dice
     die = view.dice.dice[1]
     attack_slot = view.player_panel.slot_rect(DiceSlot.ATTACK)
 
@@ -251,7 +251,7 @@ def test_a_dragged_die_redraws_only_what_it_crosses() -> None:
     with UpdateSpy(view.screen) as spy:
         updates = play(view, spy, events)
 
-    assert view.view_model.dice.slots.value == (DiceSlot.DEFENSE, None, None)
+    assert view.view_model.screen.dice.slots.value == (DiceSlot.DEFENSE, None, None)
     assert not any(is_full_screen(rects, view.screen) for rects in updates)
 
 
@@ -270,7 +270,7 @@ def test_the_assign_button_appears_once_every_die_is_placed() -> None:
     press(view, assign.rect.center)
 
     assert isinstance(game.state(), StatePlayer)
-    assert view.view_model.dice.assignment is None
+    assert view.view_model.screen.dice.assignment is None
     assert not view.dice.visible
     assert view.action_buttons[StatePlayer].visible
 
@@ -288,7 +288,7 @@ def test_after_the_monsters_the_roll_button_rolls_the_dice_of_the_next_turn() ->
 
     assert [type(action) for action in game.executed] == [RollDiceAction]
     assert isinstance(game.state(), StateAssignDice)
-    assert view.view_model.dice.rolling.value
+    assert view.view_model.screen.dice.rolling.value
     assert not roll.visible
 
 
@@ -296,7 +296,7 @@ def test_the_dice_can_be_placed_once_they_have_stopped_rolling() -> None:
     game = build_game(StateRollDice)
     game.on_next = lambda: game.set_state(StateAssignDice)
     view = show(game)
-    dice = view.view_model.dice
+    dice = view.view_model.screen.dice
     press(view, view.action_buttons[StateRollDice].rect.center)
     die = view.dice.dice[0]
 
@@ -306,7 +306,7 @@ def test_the_dice_can_be_placed_once_they_have_stopped_rolling() -> None:
     wait(view, DiceRollAnimation.DURATION_MS)
 
     assert not dice.rolling.value
-    assert dice.faces.value == view.view_model.player_dice
+    assert dice.faces.value == view.view_model.info.player_dice
     tap(view, die.rect.center)
     assert dice.slots.value == (DiceSlot.MOVE, None, None)
 
@@ -319,7 +319,7 @@ def test_the_screen_keeps_the_dice_when_the_window_is_resized() -> None:
     view.resize(pygame.display.set_mode((1024, 768)))
 
     assert view.player_panel.rect.right == 1024 - GameView.SCREEN_MARGIN
-    assert view.view_model.dice.slots.value == (DiceSlot.MOVE, None, None)
+    assert view.view_model.screen.dice.slots.value == (DiceSlot.MOVE, None, None)
     assert view.dice.dice[0].rect == view.player_panel.slot_rect(DiceSlot.MOVE)
 
 
@@ -374,7 +374,7 @@ def test_a_new_turn_redraws_its_line_not_the_monster_panel(monkeypatch: pytest.M
 
     game.board().turn_number = 2
     with UpdateSpy(view.screen) as spy:
-        view.view_model.refresh()
+        view.view_model.screen.refresh()
         view.update(FRAME_MS)
 
     assert panel.turn_label.text == "TURN 2"
@@ -391,7 +391,7 @@ def test_a_stat_of_the_partner_redraws_only_its_value() -> None:
 
     game_map.players[1].attack_total = 9
     with UpdateSpy(view.screen) as spy:
-        view.view_model.refresh()
+        view.view_model.screen.refresh()
         view.update(FRAME_MS)
 
     assert panel.stat_labels[1].text == "9"
@@ -419,7 +419,7 @@ def test_the_undo_button_is_shown_when_the_last_action_can_be_reversed() -> None
     assert not view.rollback_button.visible
 
     game.can_reverse_result = True
-    view.view_model.refresh()
+    view.view_model.screen.refresh()
     assert view.rollback_button.visible
 
     press(view, view.rollback_button.rect.center)
@@ -432,12 +432,12 @@ def test_the_gear_opens_the_pause_menu_between_two_turns_only() -> None:
     assert not view.settings_button.enabled
 
     game.set_state(StateRollDice)
-    view.view_model.refresh()
+    view.view_model.screen.refresh()
     assert view.settings_button.enabled
     press(view, view.settings_button.rect.center)
 
     (menu,) = shown_popups(view, PauseMenuPopupView)
-    assert menu.view_model is view.view_model.pause_menu.value
+    assert menu.view_model is view.view_model.popups.pause_menu.value
     assert view.navigation_manager.current_view is view  # the game stays behind the menu
 
 
@@ -487,8 +487,8 @@ def test_the_reward_of_a_cleared_level_closes_its_popup_and_shows_the_next_level
 
     assert not shown_popups(view, EndLevelPopupView)
     assert [type(action) for action in game.executed] == [RewardStatAction]
-    assert view.view_model.board_info.value.level == 1
-    assert view.view_model.current_map is game.board().current_map
+    assert view.view_model.screen.board_info.value.level == 1
+    assert view.view_model.context.current_map is game.board().current_map
     assert view.action_buttons[StateRollDice].visible
 
 
@@ -508,7 +508,7 @@ def test_the_turn_of_the_monsters_is_waited_for_once_the_turn_is_ended_in_multip
     assert view.waiting_button.label == "game_monster_turn"
 
     game.set_state(StateRollDice)  # the game server made the monsters play
-    view.view_model.on_network_update()
+    view.view_model.commands.on_network_update()
 
     assert not view.waiting_button.visible
     assert view.action_buttons[StateRollDice].visible
@@ -519,7 +519,7 @@ def test_a_state_of_the_game_server_is_shown_at_the_next_frame() -> None:
     game.multiplayer = True
     game.synced = False
     view = show(game)
-    syncing = view.view_model.syncing
+    syncing = view.view_model.screen.syncing
     assert syncing.value
     assert game.on_state_updated is not None
 
@@ -565,7 +565,7 @@ def test_the_bot_plays_at_the_ticks_of_its_timer_once_the_dice_have_stopped_roll
 
     driver.update.assert_called_once_with(BotSpeed.NORMAL.delay_ms, ready=True)
 
-    view.view_model.dice.start_roll((4, 2, 6), DiceAssignmentViewModel((4, 2, 6)))
+    view.view_model.screen.dice.start_roll((4, 2, 6), DiceAssignmentViewModel((4, 2, 6)))
     driver.update.reset_mock()
     view.handle_event(Event(BOT_STEP_READY))
 
@@ -580,13 +580,13 @@ def test_the_dice_placed_by_the_bot_are_shown_in_their_slots_and_given_to_its_st
     assignment.assign(0, DiceSlot.MOVE)
     assignment.assign(1, DiceSlot.ATTACK)
     assignment.assign(2, DiceSlot.DEFENSE)
-    vm.dice_assignment_of = MagicMock(return_value=assignment)
-    vm.assign_dice = MagicMock(return_value=False)
+    vm.bot.dice_assignment_of = MagicMock(return_value=assignment)
+    vm.turn.assign_dice = MagicMock(return_value=False)
 
-    vm.play_bot_step(BotStep(BotStepKind.ASSIGN, AssignDiceAction(0, 0, 1, 2)))
+    vm.bot.play_bot_step(BotStep(BotStepKind.ASSIGN, AssignDiceAction(0, 0, 1, 2)))
 
-    assert vm.dice.assignment is assignment
-    vm.assign_dice.assert_called_once_with(assignment)
+    assert vm.screen.dice.assignment is assignment
+    vm.turn.assign_dice.assert_called_once_with(assignment)
     assert view.dice.dice[1].rect == view.player_panel.slot_rect(DiceSlot.ATTACK)
 
 
@@ -596,7 +596,7 @@ def test_the_dice_of_the_bot_can_not_be_placed_by_hand() -> None:
 
     tap(view, view.dice.dice[0].rect.center)
 
-    assert view.view_model.dice.slots.value == (None, None, None)
+    assert view.view_model.screen.dice.slots.value == (None, None, None)
 
 
 def test_the_buttons_of_a_game_played_by_the_bot_pause_it_speed_it_up_and_leave_it() -> None:
@@ -644,7 +644,7 @@ def test_the_bot_chooses_its_reward_at_the_ticks_of_its_timer() -> None:
     game, driver = bot_game(StateEndLvl)
     game.on_next = lambda: go_to_the_next_level(game)
     view = show(game)
-    view.view_model.open_end_level()
+    view.view_model.popups.open_end_level()
     (rewards,) = shown_popups(view, EndLevelPopupView)
     driver.update.return_value = BotStep(BotStepKind.REWARD, RewardStatAction(0, defense=1))
 
@@ -655,7 +655,7 @@ def test_the_bot_chooses_its_reward_at_the_ticks_of_its_timer() -> None:
     driver.update.assert_called_once_with(BotSpeed.NORMAL.delay_ms)
     assert [type(action) for action in game.executed] == [RewardStatAction]
     assert not shown_popups(view, EndLevelPopupView)
-    assert view.view_model.level == 1
+    assert view.view_model.context.level == 1
 
 
 def test_a_game_without_bot_stops_the_clock_left_by_a_previous_one(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -687,10 +687,14 @@ def test_a_closed_screen_stops_following_the_game() -> None:
     listeners = [len(entity._change_listeners) for entity in entities]
     view = show(game)
     vm = view.view_model
-    assert vm.board_info.subscriber_count > 0
+    assert vm.screen.board_info.subscriber_count > 0
 
     view.dispose()
 
     assert [len(entity._change_listeners) for entity in entities] == listeners
-    followed = (vm.board_info, vm.monster_info, vm.player_info, vm.controls, vm.syncing, vm.dice.faces, vm.dice.slots)
+    screen = vm.screen
+    followed = (
+        screen.board_info, screen.monster_info, screen.player_info, screen.controls, screen.syncing,
+        screen.dice.faces, screen.dice.slots,
+    )
     assert all(observable.subscriber_count == 0 for observable in followed)
