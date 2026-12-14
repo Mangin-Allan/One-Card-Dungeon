@@ -149,7 +149,7 @@ def _activer_ecriture_directe() -> None:
                 return
         ecriture_lente(self, nom, valeur)
 
-    setattr(AbcEntity, "__setattr__", ecrire)
+    AbcEntity.__setattr__ = ecrire
 
 
 def _copie_rapide(self: Any) -> Any:
@@ -208,5 +208,5 @@ def activer_caches() -> None:
     VerifManager.has_line_of_sight = staticmethod(_avec_cache_ligne_de_vue(VerifManager.has_line_of_sight))
     _activer_lecture_directe()
     _activer_ecriture_directe()
-    setattr(AbcEntity, "copy_for_simulation", _copie_rapide)
-    setattr(MonsterManager, "_firing_tiles", staticmethod(_cases_de_tir))
+    AbcEntity.copy_for_simulation = _copie_rapide
+    MonsterManager._firing_tiles = staticmethod(_cases_de_tir)

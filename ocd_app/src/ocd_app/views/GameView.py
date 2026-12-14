@@ -31,6 +31,7 @@ from ocd_app.ui.Node import Node
 from ocd_app.ui.Observable import Readable, computed
 from ocd_app.ui.Row import Row
 from ocd_app.ui.Spacer import Spacer
+from ocd_app.ui.tutorial.TutorialSpotlight import TutorialSpotlight
 from ocd_app.view_models.EndGameViewModel import EndGameViewModel
 from ocd_app.view_models.EndLvlViewModel import EndLvlViewModel
 from ocd_app.view_models.game.model.GameControls import GameControls
@@ -160,7 +161,24 @@ class GameView(ComposedView):
         ])
 
     def _pause_menu(self, popup: PauseMenuViewModel | None) -> Node | None:
-        return None if popup is None else PopupHost(PauseMenuPopupView(self.theme, popup), veil=True)
+        if popup is None:
+            return None
+        targets: dict[str, tuple[Node, ...]] = {
+            "map": (self.map,),
+            "energy": (self.dice_tray, self.player_panel),
+            "player": (self.player_panel,),
+            "combat": (self.map, self.monster_panel, self.player_panel),
+            "monsters": (self.map, self.monster_panel),
+            "level": (self.map, self.monster_panel),
+        }
+        view = PauseMenuPopupView(self.theme, popup, targets)
+        spotlight = TutorialSpotlight(
+            self.theme,
+            popup.tutorial_step,
+            targets,
+            tuple(target_name for _, _, target_name in view.TUTORIAL_STEPS),
+        )
+        return PopupHost(view, veil=spotlight)
 
     def _end_level(self, popup: EndLvlViewModel | None) -> Node | None:
         return None if popup is None else PopupHost(EndLevelPopupView(self.theme, popup), veil=True)

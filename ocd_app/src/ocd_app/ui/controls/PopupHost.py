@@ -17,7 +17,8 @@ class PopupHost(Modal):
     """
     The link between a ``PopupView`` and the tree of a screen: the content of the popup is
     centered over a ``Modal`` layer, so the screen under it no longer reacts. With ``veil=True``,
-    the screen is also darkened under the popup (the pause menu, the end of the game...).
+    the screen is darkened under the popup; a custom full-screen node can be supplied for a
+    different overlay, such as the rules tutorial spotlight.
 
     When the host leaves the tree (a ``Dynamic`` replaces it, or the screen goes away), the
     bindings of the popup are cancelled with the tree, then the popup is disposed: the tasks of its
@@ -30,18 +31,19 @@ class PopupHost(Modal):
         view (PopupView[Any]): The popup shown.
     """
 
-    def __init__(self, view: PopupView[Any], *, veil: bool = False) -> None:
+    def __init__(self, view: PopupView[Any], *, veil: bool | Node = False) -> None:
         """
         Show a popup.
 
         Args:
             view (PopupView[Any]): The popup; its content keeps its size and is centered.
-            veil (bool): Whether the screen is darkened under the popup.
+            veil (bool | Node): Whether to draw the standard veil, or a custom full-screen layer.
         """
         self.view = view
         content: Node = Align(view.content)
-        if veil:
-            content = Node(children=[Veil(view.theme), content])
+        overlay = Veil(view.theme) if veil is True else veil
+        if isinstance(overlay, Node):
+            content = Node(children=[overlay, content])
         super().__init__(content)
 
     def on_disposed(self) -> None:

@@ -23,6 +23,7 @@ from ocd_app.services.Themes import Theme
 from ocd_app.shared.MainThreadExecutor import MainThreadExecutor
 from ocd_app.ui.controls.PopupHost import PopupHost
 from ocd_app.ui.game.BotEvents import BOT_STEP_READY
+from ocd_app.ui.tutorial.TutorialSpotlight import TutorialSpotlight
 from ocd_app.view_models.BotSpeed import BotSpeed
 from ocd_app.view_models.BotStep import BotStep
 from ocd_app.view_models.BotStepKind import BotStepKind
@@ -439,6 +440,23 @@ def test_the_gear_opens_the_pause_menu_between_two_turns_only() -> None:
     (menu,) = shown_popups(view, PauseMenuPopupView)
     assert menu.view_model is view.view_model.popups.pause_menu.value
     assert view.navigation_manager.current_view is view  # the game stays behind the menu
+
+
+def test_rules_tutorial_uses_composable_game_targets() -> None:
+    view, _, game = create_game_view(StatePlayer)
+    game.set_state(StateRollDice)
+    view.view_model.screen.refresh()
+    press(view, view.settings_button.rect.center)
+    (menu,) = shown_popups(view, PauseMenuPopupView)
+
+    press(view, menu.buttons[1].rect.center)
+
+    assert menu.view_model.tutorial_step.value == 0
+    (spotlight,) = [
+        node for node in view.root.walk() if isinstance(node, TutorialSpotlight)
+    ]
+    assert spotlight._step == 0
+    assert spotlight._targets_by_name["map"] == (view.map,)
 
 
 def test_the_game_under_the_pause_menu_waits_until_it_is_resumed() -> None:
