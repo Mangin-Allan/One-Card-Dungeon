@@ -42,7 +42,6 @@ class GearButton(ButtonNode):
             enabled (Prop[bool]): Whether it reacts to clicks, fixed or followed from the view model.
             visible (Prop[bool]): Whether it is shown, fixed or followed from the view model.
         """
-        self.theme = theme
         super().__init__(theme, "", on_click, enabled=enabled, width=size, height=size, visible=visible)
 
     def draw(self, surface: Surface) -> None:

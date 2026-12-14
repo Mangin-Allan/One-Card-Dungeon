@@ -177,6 +177,20 @@ def test_a_button_follows_its_selection(theme: Theme) -> None:
     assert root.take_dirty() == [french.rect]
 
 
+def test_a_disabled_button_still_shows_that_it_is_selected(theme: Theme) -> None:
+    def background(button: ButtonNode) -> tuple[int, int, int]:
+        mount(Align(button, anchor="top"))
+        surface = pygame.Surface(SCREEN.size)
+        button.draw(surface)
+        return surface.get_at((button.rect.left + 5, button.rect.top + 5))[:3]
+
+    greyed = background(ButtonNode(theme, "Go", lambda: None, enabled=False, width=100))
+    selected = background(ButtonNode(theme, "Go", lambda: None, enabled=False, selected=True, width=100))
+
+    assert selected != greyed
+    assert selected == background(ButtonNode(theme, "Go", lambda: None, primary=True, width=100))
+
+
 def test_a_long_label_is_cut_at_the_border_of_its_button(theme: Theme) -> None:
     enabled = Observable(True)
     button = ButtonNode(theme, "A VERY LONG TRANSLATION", lambda: None, enabled=enabled, width=40)

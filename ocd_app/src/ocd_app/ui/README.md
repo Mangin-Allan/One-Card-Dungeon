@@ -741,7 +741,7 @@ flowchart TD
 | [`Decor`](controls/Decor.py) | le fond des écrans plein écran (charbon et cadre décoré), sous son contenu | — |
 | [`Label`](controls/Label.py) | une ligne de texte, centrée ou contre un bord (`align`) ; avec `min_size`, un texte trop large est écrit plus petit ; `antialias=True` lisse le texte | `text`, `color` |
 | [`Paragraph`](controls/Paragraph.py) | un texte sur plusieurs lignes, coupé à la largeur, centré ou en haut (`valign`) | `text` |
-| [`ButtonNode`](controls/ButtonNode.py) | un bouton (même aspect que `components/Button`), avec une `icon` éventuelle | `label`, `enabled`, `selected` |
+| [`ButtonNode`](controls/ButtonNode.py) | un bouton, avec une `icon` éventuelle | `label`, `enabled`, `selected` |
 | [`TextField`](controls/TextField.py) | un champ de saisie ; il prévient le view model (`on_type`, `on_erase`, `on_submit`, `on_focus`), qui décide du texte (longueur, mot de passe masqué) | `text`, `focused`, `placeholder` |
 | [`ListBox`](controls/ListBox.py) | des lignes (des `Node` données par la vue, reconstruites quand `items` change) qui défilent à la molette ; chaque ligne gère son clic ; `row_height` fixe (autant de lignes que possible) ou `rows` fixe (lignes plus petites sur un écran court) | `items` |
 | [`TextRow`](controls/TextRow.py) | une ligne de texte pour une `ListBox`, surlignée si `selected`, `on_click` au clic | — |

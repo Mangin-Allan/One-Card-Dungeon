@@ -1,15 +1,14 @@
-"""A button of a composed view: the look of the Button component, driven by bindings."""
+"""A clickable button, driven by bindings."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
 import pygame
-from ocd_app.components.Button import Button
+from ocd_app.components.TextLayout import fit_text_font
 from ocd_app.services.Themes import Theme
 from ocd_app.ui.Node import Node, Prop
 from pygame.event import Event
-from pygame.rect import Rect
 from pygame.surface import Surface
 
 
@@ -19,17 +18,20 @@ class ButtonNode(Node):
 
     The hover is given by the root (the node never reads the mouse), and each change of state
     invalidates the button: no view has to know when to redraw it.
-    It is drawn by the Button component, so both kinds of views have the same buttons.
-    A label wider than the button is cut at its border: the button never draws outside its
-    rectangle (a cut label means the text is too long or the button too small).
+    A label too wide for the button takes a smaller font, then is cut at its border: the button
+    never draws outside its rectangle (a cut label means the text is too long or the button too
+    small).
 
     Attributes:
+        theme (Theme): The colors and the font of the button.
+        primary (bool): Whether it uses the accent color (main action of the screen).
+        icon (Surface | None): A picture drawn at the center, over the label.
         on_click (Callable[[], object]): Called when the enabled button is clicked (its result
             is ignored, so a view model method that tells whether something changed fits).
     """
 
     interactive = True
-    BORDER_WIDTH: int = 2  # the border drawn by the Button component
+    BORDER_WIDTH: int = 2
 
     def __init__(
         self,
@@ -63,9 +65,13 @@ class ButtonNode(Node):
         super().__init__(
             width=width, height=theme.BUTTON_HEIGHT if height is None else height, visible=visible
         )
+        self.theme = theme
         self.on_click = on_click
+        self.primary = primary
         self.icon = icon
-        self._look = Button(self.rect, theme, "", lambda: None, primary=primary)
+        self._label = ""
+        self._enabled = True
+        self._selected = False
         self.bind_prop(label, self.set_label)
         self.bind_prop(enabled, self.set_enabled)
         self.bind_prop(selected, self.set_selected)
@@ -73,57 +79,69 @@ class ButtonNode(Node):
     @property
     def label(self) -> str:
         """The text of the button."""
-        return self._look.label
+        return self._label
 
     @property
     def enabled(self) -> bool:
         """Whether the button reacts to clicks."""
-        return self._look.enabled
+        return self._enabled
 
     def set_label(self, label: str) -> None:
         """Show another text."""
-        if label != self._look.label:
-            self._look.label = label
+        if label != self._label:
+            self._label = label
             self.invalidate()
 
     @property
     def selected(self) -> bool:
         """Whether the button is highlighted as the current choice."""
-        return self._look.selected
+        return self._selected
 
     def set_enabled(self, enabled: bool) -> None:
         """Enable or disable (grey out) the button."""
-        if enabled != self._look.enabled:
-            self._look.enabled = enabled
+        if enabled != self._enabled:
+            self._enabled = enabled
             self.invalidate()
 
     def set_selected(self, selected: bool) -> None:
         """Highlight the button as the current choice, or not."""
-        if selected != self._look.selected:
-            self._look.selected = selected
+        if selected != self._selected:
+            self._selected = selected
             self.invalidate()
 
-    def on_arranged(self) -> None:
-        self._look.rect = Rect(self.rect)
-
     def on_hover_changed(self) -> None:
-        self._look.hovered = self.hovered
         self.invalidate()
 
     def handle_event(self, event: Event) -> bool:
         """A left click calls on_click if the button is enabled; the click is consumed anyway."""
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if self._look.enabled:
+            if self._enabled:
                 self.on_click()
             return True
         return False
 
     def draw(self, surface: Surface) -> None:
+        """Draw the button: its colors depend on its state (selected, disabled, primary, hovered)."""
+        theme = self.theme
+        if self._selected or (self._enabled and self.primary):  # a disabled button still shows the current choice
+            background, text_color = theme.CUIVRE_CLAIR, theme.CHARBON
+        elif not self._enabled:
+            background, text_color = theme.FER_NOIR, theme.GRIS_BORD
+        elif self.hovered:
+            background, text_color = theme.CUIVRE, theme.OS_CLAIR
+        else:
+            background, text_color = theme.FER_NOIR, theme.OS_CLAIR
+
         previous_clip = surface.get_clip()
         surface.set_clip(self.rect.clip(previous_clip))
-        self._look.draw(surface)
+        pygame.draw.rect(surface, background, self.rect)
+        font = fit_text_font(
+            self._label, theme.get_font, self.rect.width - 2 * theme.GRID, theme.GRID * 2, theme.GRID
+        )
+        text = font.render(self._label, False, text_color)
+        surface.blit(text, text.get_rect(center=self.rect.center))
         if self.icon is not None:
             surface.blit(self.icon, self.icon.get_rect(center=self.rect.center))
         surface.set_clip(previous_clip)
-        # A long label covers the border: the border is drawn again over it.
-        pygame.draw.rect(surface, self._look.theme.GRIS_BORD, self.rect, width=self.BORDER_WIDTH)
+        # Drawn last: a long label does not cover it.
+        pygame.draw.rect(surface, theme.GRIS_BORD, self.rect, width=self.BORDER_WIDTH)
