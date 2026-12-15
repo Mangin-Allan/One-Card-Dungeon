@@ -41,7 +41,7 @@ class InternationalisationService:
                     f"{language} language file not found : {path}"
                 )
 
-            with open(path,"r") as file:
+            with open(path,"r", encoding="utf-8") as file:
                 data = json.load(file)
                 if not self._is_dict_str_str(data): 
                     raise ValueError(f"Json data of the file {path} is invalid.")
