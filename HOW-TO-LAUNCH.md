@@ -5,8 +5,17 @@
 - python -m build --wheel --outdir dist ocd_app
 
 ## Lancer avec les .whl
+### Manuellement
 - pip install --find-links=. *.whl
 - one-card-dungeon
+
+### Script
+Les commandes de construction ci-dessus placent les wheels dans `dist/`. Depuis la racine du projet, lancer le script avec Bash :
+
+- Linux/macOS : `bash launch-wheels.sh`
+- Windows : `bash launch-wheels.sh` depuis Git Bash, MSYS2 ou Cygwin
+
+Le script détecte le système, crée `.venv`, installe les wheels de `dist/`, puis lance `one-card-dungeon`.
 
 # Binaire
 
