@@ -290,6 +290,29 @@ build_wheels:
     - if: '$CI_COMMIT_BRANCH'
       when: on_success
 
+bundle_wheels:
+  image: python:3.11
+  stage: build
+  needs:
+    - job: build_wheels
+      artifacts: true
+  script:
+    - mkdir -p package/dist
+    - cp dist/*.whl package/dist/
+    - cp launch-wheels.sh package/
+    - (cd package && python -m zipfile -c ../dist/one-card-dungeon.zip launch-wheels.sh dist)
+  artifacts:
+    name: "one-card-dungeon-zip-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/one-card-dungeon.zip
+    expire_in: never
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+
+
 build_api:
   extends: .python-job
   stage: build
@@ -369,21 +392,6 @@ sonarqube-vulnerability-report:
 
 
 # ---------- publish/push ----------
-publish_wheels:
-  image: python:3.11
-  stage: push
-  script:
-    - pip install twine
-    - TWINE_PASSWORD=${CI_JOB_TOKEN} TWINE_USERNAME=gitlab-ci-token python -m twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi dist/*.whl
-  needs:
-    - job: build_wheels
-      artifacts: true
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"' 
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
-
-
 push-api-rest:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
