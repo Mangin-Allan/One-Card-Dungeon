@@ -1,5 +1,10 @@
 # One card dungeun
 
+## Télécharger
+
+[Télécharger le ZIP (les deux wheels et le script de lancement)](https://codefirst.iut.uca.fr/IUT_INF63/projets-etudiants/OneCardDungeon/one-card-dungeon/-/jobs/artifacts/main/raw/dist/one-card-dungeon.zip?job=bundle_wheels)
+
+Le lien pointe vers la dernière version construite sur `main`.
 
 ## Conventions
 
