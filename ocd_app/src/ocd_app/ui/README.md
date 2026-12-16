@@ -652,16 +652,38 @@ sequenceDiagram
   redessiner tout l'écran. C'est ce qu'on utilise quand une node apparaît ou disparaît.
 
 > À savoir : quand des zones ont changé, tout l'arbre est **redessiné en mémoire** (`render`) ;
-> seul l'envoi à l'écran (`pygame.display.update`) est limité à ces zones. C'est cet envoi qui
-> coûte cher. Si rien n'a changé, rien n'est ni dessiné ni envoyé.
+> seul l'envoi à l'écran (`pygame.display.update`) est limité à ces zones. Si rien n'a changé,
+> rien n'est ni dessiné ni envoyé.
 >
 > Le **placement**, lui, n'est pas refait à chaque fois (voir
 > [Quand le placement est-il refait ?](#quand-le-placement-est-il-refait-)) : redessiner, c'est
 > seulement appeler les `draw` avec les rectangles déjà calculés.
 >
+> Ce que coûte une image (en ms, médianes ; deux nombres : menus / partie). Mesuré dans une vraie
+> fenêtre X11, avec pygame-ce 2.5.8, sur un cœur rapide d'un Intel Raptor Lake, à 60 images par
+> seconde comme le jeu, les étapes l'une après l'autre dans la même image :
+>
+> | fenêtre (canvas) | dessin de l'arbre | mise à l'échelle | un bouton change : envoi d'une zone 120x40 | total (`refresh_rects`) | toute la fenêtre : envoi | total (`refresh`) |
+> |---|---|---|---|---|---|---|
+> | 600x466 (600x466) | 0,35 / 0,75 | 0,2 | 0,09 | 0,67 / 1,03 | 0,18 | 0,76 / 1,15 |
+> | 1200x932 (600x466) | 0,36 / 0,77 | 0,7 | 0,14 | 1,20 / 1,60 | 0,52 | 1,60 / 1,95 |
+> | 1920x1011 (885x466) | 0,40 / 0,94 | 1,2 | 0,16 | 1,77 / 2,28 | 0,85 | 2,43 / 3,02 |
+>
+> - Le **dessin de l'arbre** (`view.draw()`) ne dépend presque pas de la fenêtre : le canvas
+>   garde 466 pixels de haut, seule sa largeur suit la forme de la fenêtre.
+> - La **mise à l'échelle** (`ResponsiveDisplay`) agrandit **tout** le canvas à la taille de la
+>   fenêtre à chaque envoi, même pour une petite zone. C'est elle qui grossit avec la fenêtre :
+>   dès 1200x932, c'est la plus grosse part. En petite fenêtre, c'est le dessin de l'arbre.
+> - **Envoyer seulement les zones changées est rentable** : une zone coûte 0,1 à 0,16 ms, toute la
+>   fenêtre jusqu'à 0,85 ms ; en 1920x1011, une image où un bouton change coûte 0,7 ms de moins.
+> - Au pire, une image coûte environ 3 ms sur les 16,6 ms d'une image à 60 fps.
+> - Les étapes coûtent un peu plus l'une après l'autre que mesurées seules : la mise à l'échelle
+>   écrit toute la fenêtre, ce qui chasse du cache ce dont le dessin a besoin, et l'envoi lit des
+>   pixels qui viennent d'être écrits. Mesurées ainsi, elles s'additionnent au total.
+>
 > Pourquoi ne pas redessiner seulement les zones changées ? Dessiner tout l'arbre prend moins de
-> 0,5 ms pour les menus, et de 0,7 à 1,5 ms pour la partie (selon la taille de la fenêtre). Et
-> limiter le dessin à une zone (`set_clip`) n'est pas fiable : avec pygame-ce 2.5.8, les contours
+> 0,5 ms pour les menus, et de 0,75 à 0,95 ms pour la partie (voir le tableau). Et limiter le
+> dessin à une zone (`set_clip`) n'est pas fiable : avec pygame-ce 2.5.8, les contours
 > (`draw.rect` avec une épaisseur) et les lignes lissées (`draw.aaline`) ne donnent pas les mêmes
 > pixels avec et sans zone, ce qui laisse des défauts au bord des zones (voir
 > `ComposedView.refresh_rects`). Si un écran devient lent à dessiner, on pourra ne dessiner que les

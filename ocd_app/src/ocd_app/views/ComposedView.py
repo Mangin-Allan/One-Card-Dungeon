@@ -138,12 +138,13 @@ class ComposedView(ABC):
     def refresh_rects(self, rects: Iterable[RectLike]) -> None:
         """Draw the whole tree and push only the changed regions to the display.
 
-        The expensive part is sending pixels to the window, so only the changed
-        regions are sent. The tree itself is drawn again in memory without any
-        clip (under 0.5 ms for the menus): with a clip, pygame-ce 2.5.8 draws
-        rect outlines (draw.rect with a width) and antialiased lines (draw.aaline)
-        with different pixels than without, which would leave artefacts at the
-        border of the regions.
+        Only the changed regions are sent to the window: a button costs about
+        0.1 ms to send, the whole window up to 0.85 ms (see the costs in the UI
+        README). The tree itself is drawn again in memory without any clip
+        (under 0.5 ms for the menus, under 1 ms for the game): with a clip,
+        pygame-ce 2.5.8 draws rect outlines (draw.rect with a width) and
+        antialiased lines (draw.aaline) with different pixels than without,
+        which would leave artefacts at the border of the regions.
 
         Args:
             rects (Iterable[RectLike]): The regions that changed, in screen pixels. Empty or
