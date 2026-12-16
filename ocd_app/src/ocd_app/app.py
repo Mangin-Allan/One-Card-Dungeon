@@ -52,7 +52,7 @@ def main(start_view: ViewFactory = LoginView) -> None:
     display.install()
     screen = display.canvas
     theme = Theme()  # created after pygame.init(): its fonts need pygame
-    AudioManager.instance(Path(Config.SOUNDS_FOLDER), preferences).start_music()
+    AudioManager.instance(assets_dir / "sounds", preferences).start_music()
     navigator = NavigationManager(start_view, screen, theme)
 
     while running:

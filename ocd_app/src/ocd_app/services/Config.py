@@ -21,7 +21,6 @@ class Config:
     WINDOW_ASPECT_RATIO = 9 / 7
     MIN_WINDOW_SIZE = (600, 466)
 
-    SOUNDS_FOLDER = "ocd_app/assets/sounds"  # like AssetManager: the game is run from the repository root
     PREFERENCES_FILE = "./preferences.json"  # not settings.json: that name is the VS Code one
 
     API_URL = os.getenv("OCD_API_URL", "https://codefirst.iut.uca.fr/kubernetes/iut-inf63-projets-etudiants-onecarddungeon/api-rest")
