@@ -1,0 +1,508 @@
+stages:
+  - lint
+  - test
+  - build
+  - sonar
+  - push
+  - deploy
+
+include:
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: postgres-db
+      container_image_path: postgres:16
+      container_http_port: "5432"
+      is_public: false
+      has_persistence: true
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      container_ram: "100M"
+      job_name: deploy-db
+
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy-adminer@main
+    inputs:
+      stage: deploy
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-adminer
+
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/docker-build@main
+    inputs:
+      dockerfile_relative_path: /ocd_api_rest/Dockerfile
+      dockerfile_context_path: ${CI_PROJECT_DIR}/ocd_api_rest/
+      destination_image_name: $CI_REGISTRY_IMAGE/ocd_api_rest
+      stage: push
+      job_name: push-api-rest
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/documentation-build@main
+    inputs:
+      doc_type: SWAGGER
+      swagger_json_path: docs/openapi.json
+      destination_image_name: $CI_REGISTRY_IMAGE/doc-api-rest
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: api-rest
+      container_image_path: $CI_REGISTRY_IMAGE/ocd_api_rest:$CI_COMMIT_REF_SLUG
+      container_http_port: "3000"
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      container_cpu: "0.25"
+      job_name: deploy-api-rest
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: api-rest-docs
+      container_image_path: $CI_REGISTRY_IMAGE/doc-api-rest:$CI_COMMIT_REF_SLUG
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      job_name: deploy-doc
+
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/docker-build@main
+    inputs:
+      dockerfile_relative_path: /ocd_storage/Dockerfile
+      dockerfile_context_path: ${CI_PROJECT_DIR}/ocd_storage/
+      destination_image_name: $CI_REGISTRY_IMAGE/ocd_storage
+      stage: push
+      job_name: push-storage
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: storage
+      container_image_path: $CI_REGISTRY_IMAGE/ocd_storage:$CI_COMMIT_REF_SLUG
+      container_http_port: "8333"
+      is_public: false
+      has_persistence: "true"
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      container_cpu: "0.15"
+      container_ram: 400M
+      job_name: deploy-storage
+
+  - component : $CI_SERVER_FQDN/iut_inf63/generic-ci/docker-build@main
+    inputs:
+      dockerfile_relative_path: /ocd_api_websocket/Dockerfile
+      dockerfile_context_path: ${CI_PROJECT_DIR}/
+      destination_image_name: $CI_REGISTRY_IMAGE/ocd_api_websocket
+      stage: push
+      job_name: push-api-websocket
+
+  - component: $CI_SERVER_FQDN/iut_inf63/generic-ci/deploy@main
+    inputs:
+      stage: deploy
+      container_name: api-websocket
+      container_image_path: $CI_REGISTRY_IMAGE/ocd_api_websocket:$CI_COMMIT_REF_SLUG
+      container_http_port: "8000"
+      is_websocket: "true"
+      namespace_name: $KUBE_NAMESPACE
+      namespace_token: $KUBE_TOKEN
+      container_cpu: "0.05"
+      job_name: deploy-api-websocket
+
+variables:
+  API_PUBLIC_URL: "https://codefirst.iut.uca.fr/kubernetes/iut-inf63-projets-etudiants-onecarddungeon/api-rest/"
+
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - .cache/pip
+    - .venv/
+
+.python-job:
+  image: python:3.11
+  before_script:
+    - python -m venv .venv
+    - source .venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r packages.txt
+    - pip install -e ./ocd_lib
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+.lint-rules:
+  before_script:
+    - !reference [.python-job, before_script]
+    - pip install ruff pyright
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: always
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
+      when: always
+    - if: '$CI_COMMIT_BRANCH'
+      when: manual   
+
+
+# ---------- lint ----------
+
+ocd_lib_fast_lint:
+  extends: 
+    - .python-job
+    - .lint-rules
+  stage: lint
+  script:
+    - ruff check ocd_lib/
+    - pyright --warnings -p ocd_lib/pyproject.toml
+  allow_failure: false
+
+ocd_app_fast_lint:
+  extends:
+    - .python-job
+    - .lint-rules
+  stage: lint
+  script:
+    - ruff check ocd_app/
+    - pyright --createstub socketio
+    - pyright --warnings -p ocd_app/pyproject.toml
+  allow_failure: false
+
+ocd_api_rest_fast_lint:
+  extends:
+    - .python-job
+    - .lint-rules
+  stage: lint
+  script:
+    - pip install -r ocd_api_rest/requirements.txt
+    - pip install ruff pyright pytest httpx2
+    - ruff check ocd_api_rest/
+    - pyright --warnings -p ocd_api_rest/pyproject.toml
+  allow_failure: false
+
+ocd_api_websocket_fast_lint:
+  extends:
+    - .python-job
+    - .lint-rules
+  stage: lint
+  script:
+    - pip install -r ocd_api_websocket/requirements.txt
+    - ruff check ocd_api_websocket/
+    - pyright --createstub socketio
+    - pyright --warnings -p ocd_api_websocket/pyproject.toml
+  allow_failure: false
+
+# ---------- tests ----------
+
+ocd_lib_run_tests:
+  extends: .python-job
+  stage: test
+  script:
+    - pip install pytest pytest-cov pytest-mock
+    - pytest ocd_lib/tests --cov=ocd_lib --cov-report=term-missing --cov-report=xml:ocd_lib/coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_lib/coverage.xml
+    paths:
+      - ocd_lib/coverage.xml
+    expire_in: 30 days
+  needs:
+    - job: ocd_lib_fast_lint
+      artifacts: false
+
+ocd_app_run_tests:
+  extends: .python-job
+  stage: test
+  script:
+    - pip install pytest pytest-cov pytest-mock
+    - pytest ocd_app/tests --cov=ocd_app --cov-report=term-missing --cov-report=xml:ocd_app/coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_app/coverage.xml
+    paths:
+      - ocd_app/coverage.xml
+  needs:
+    - job: ocd_app_fast_lint
+      artifacts: false
+
+ocd_api_websocket_run_tests:
+  extends: .python-job
+  stage: test
+  script:
+    - pip install pytest pytest-cov pytest-mock
+    - pip install -r ocd_api_websocket/requirements.txt
+    - pytest ocd_api_websocket/tests --cov=ocd_api_websocket --cov-report=term-missing --cov-report=xml:ocd_api_websocket/coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_api_websocket/coverage.xml
+    paths:
+      - ocd_api_websocket/coverage.xml
+  needs:
+    - job: ocd_api_websocket_fast_lint
+      artifacts: false
+
+
+ocd_api_rest_run_tests:
+  extends: .python-job
+  stage: test
+  script:
+    - pip install -r ocd_api_rest/requirements.txt
+    - pip install pytest pytest-cov httpx2
+    - cd ocd_api_rest/
+    - python -m pytest tests --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: ocd_api_rest/coverage.xml
+    paths:
+      - ocd_api_rest/coverage.xml
+    expire_in: 30 days
+  needs:
+    - job: ocd_api_rest_fast_lint
+      artifacts: false
+
+# ---------- build ----------
+build_wheels:
+  extends: .python-job
+  stage: build
+  needs: []
+  script:
+    - pip install build
+    - sed -i "s/^version = .*/version = \"0.1.0.dev${CI_PIPELINE_IID}\"/" ocd_lib/pyproject.toml
+    - sed -i "s/^version = .*/version = \"0.1.0.dev${CI_PIPELINE_IID}\"/" ocd_app/pyproject.toml
+    - python -m build --wheel --outdir dist ocd_lib
+    - python -m build --wheel --outdir dist ocd_app
+
+    - deactivate
+    - python -m venv .test_venv
+    - source .test_venv/bin/activate
+    - pip install --find-links=dist/ dist/*.whl
+    - SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 5s one-card-dungeon || [ $? -eq 124 ]
+  artifacts:
+    name: "one-card-dungeon-wheels-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/*.whl
+    expire_in: 30 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH'
+      when: on_success
+
+bundle_wheels:
+  image: python:3.11
+  stage: build
+  needs:
+    - job: build_wheels
+      artifacts: true
+  script:
+    - mkdir -p package/dist
+    - cp dist/*.whl package/dist/
+    - cp launch-wheels.sh package/
+    - (cd package && python -m zipfile -c ../dist/one-card-dungeon.zip launch-wheels.sh dist)
+  artifacts:
+    name: "one-card-dungeon-zip-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/one-card-dungeon.zip
+    expire_in: never
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+
+
+build_api:
+  extends: .python-job
+  stage: build
+  needs: []
+  script:
+    - pip install -r ocd_api_rest/requirements.txt
+    - mkdir -p docs
+    - cd ocd_api_rest/src
+    - python -c "import json; from ocd_api_rest.main import app; json.dump(app.openapi(), open('../../docs/openapi.json', 'w'), indent=2)"
+  artifacts:
+    paths:
+      - docs/openapi.json
+    expire_in: 30 days
+ 
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      needs:
+      - job: ocd_api_rest_run_tests
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH'
+      needs:
+      - job: ocd_api_rest_run_tests
+      when: on_success
+
+build-documentation:
+  stage: build
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: build_api
+      artifacts: true
+  when: on_success
+
+# ---------- sonarqube ----------
+
+sonarqube-check:
+  image:
+    name: sonarsource/sonar-scanner-cli:11
+    entrypoint: [""]
+  stage: sonar
+  variables:
+    SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"
+    GIT_DEPTH: "0"
+  script:
+    - sonar-scanner -Dsonar.host.url="${SONAR_HOST_URL}"
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+
+sonarqube-vulnerability-report:
+  image:
+    name: sonarsource/sonar-scanner-cli:11
+    entrypoint: [""]
+  stage: sonar
+  variables:
+    SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"
+    GIT_DEPTH: "0"
+  script:
+    - 'curl -u "${SONAR_TOKEN}:" "${SONAR_HOST_URL}/api/issues/gitlab_sast_export?projectKey=OneCardDungeon&branch=${CI_COMMIT_BRANCH}&pullRequest=${CI_MERGE_REQUEST_IID}" -o gl-sast-sonar-report.json'
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  artifacts:
+    expire_in: 1 day
+    reports:
+      sast: gl-sast-sonar-report.json
+
+
+# ---------- publish/push ----------
+push-api-rest:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+  needs: []
+  when: manual
+
+push-documentation:
+  stage: push
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+      when: manual
+  needs:
+    - job: build-documentation
+    - job: build_api
+      artifacts: true
+  when: on_success
+
+push-api-websocket:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs: []
+  when: manual
+
+
+# ---------- deploy ----------
+deploy-api-rest:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-api-rest
+      artifacts: false
+  variables:
+    CONTAINER_ENV_VAR_DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-db:5432/${POSTGRES_DB}"
+    CONTAINER_ENV_VAR_SEAWEEDFS3_ENDPOINT_URL: "http://storage:8333"
+    CONTAINER_ENV_VAR_SEAWEEDFS3_BUCKET: "one-card-dungeon"
+    CONTAINER_ENV_VAR_SEAWEEDFS3_ACCESS_KEY: $S3_ACCESS_KEY
+    CONTAINER_ENV_VAR_SEAWEEDFS3_SECRET_KEY: $S3_SECRET_KEY
+    CONTAINER_ENV_VAR_AUTH_SECRET_KEY: $AUTH_SECRET_KEY
+    CONTAINER_ENV_VAR_API_PUBLIC_URL: $API_PUBLIC_URL
+
+deploy-doc:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-documentation
+      artifacts: false
+  when: on_success
+
+deploy-api-websocket:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-api-websocket
+      artifacts: false
+  variables:
+    CONTAINER_ENV_VAR_AUTH_SECRET_KEY: $AUTH_SECRET_KEY
+  when: manual
+
+
+# ---------- deploy one time ----------
+deploy-db:
+  needs: []
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  
+  variables:
+    CONTAINER_ENV_VAR_POSTGRES_USER: $POSTGRES_USER
+    CONTAINER_ENV_VAR_POSTGRES_PASSWORD: $POSTGRES_PASSWORD
+    CONTAINER_ENV_VAR_POSTGRES_DB: $POSTGRES_DB
+    CONTAINER_ENV_VAR_PGDATA: /data/pgdata
+
+deploy-adminer:
+  needs: []
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+
+push-storage:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs: []
+  when: manual
+
+deploy-storage:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH =~ /^ci/'
+  needs:
+    - job: push-storage
+      artifacts: false
+  variables:
+    CONTAINER_ENV_VAR_AWS_ACCESS_KEY_ID: $S3_ACCESS_KEY
+    CONTAINER_ENV_VAR_AWS_SECRET_ACCESS_KEY: $S3_SECRET_KEY

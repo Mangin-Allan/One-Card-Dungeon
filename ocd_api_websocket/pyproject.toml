@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "one-card-dungeon-api-websocket"
+version = "0.1.0"
+description = "Websocket Api for One Card Dungeon"
+requires-python = ">=3.11"
+dependencies = [
+    "one-card-dungeon",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ocd_api_websocket"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["./src"]
+extraPaths = ["../ocd_lib/src", "./src"]
+stubPath = "../typings"
